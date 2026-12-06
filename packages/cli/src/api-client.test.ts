@@ -1,5 +1,6 @@
 import { describe, test as baseTest, expect, vi } from 'vitest';
 import { CanupClient } from './api-client.js';
+import { RateLimitedError } from './rate-limit.js';
 import { CanupError } from '@canup/contracts';
 
 // ──────────────────────────────────────────────
@@ -29,6 +30,15 @@ function errorResponse(code: string, message: string, status = 400) {
     ok: false,
     status,
     json: () => Promise.resolve({ ok: false, error: { code, message } }),
+  };
+}
+
+/** A 429 rate-limit envelope, with a `Retry-After` header when one is given. */
+function rateLimitedResponse(retryAfter?: string) {
+  return {
+    ...errorResponse('RATE_LIMITED', 'Too many requests. Try again in 30 s.', 429),
+    statusText: 'Too Many Requests',
+    headers: new Headers(retryAfter === undefined ? {} : { 'Retry-After': retryAfter }),
   };
 }
 
@@ -182,6 +192,54 @@ describe('CanupClient', () => {
       const client = createClient();
 
       await expect(client.getMe()).rejects.toThrow();
+    });
+
+    test.for([
+      { header: '12', expected: 12 },
+      { header: undefined, expected: undefined },
+      { header: 'Wed, 21 Oct 2026 07:28:00 GMT', expected: undefined },
+    ])('429 carries Retry-After $header as retryAfterSeconds', async ({ header, expected }) => {
+      mockFetch.mockResolvedValueOnce(rateLimitedResponse(header));
+      const client = createClient();
+
+      const err = await client.listApps().catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(RateLimitedError);
+      expect((err as RateLimitedError).code).toBe('RATE_LIMITED');
+      expect((err as RateLimitedError).httpStatus).toBe(429);
+      expect((err as RateLimitedError).retryAfterSeconds).toBe(expected);
+    });
+
+    test('a proxy 429 without a JSON body is a rate-limit error', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Retry-After': '9' }),
+        json: () => Promise.reject(new SyntaxError('Unexpected token')),
+      });
+      const client = createClient();
+
+      const err = await client.listApps().catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(RateLimitedError);
+      expect((err as RateLimitedError).code).toBe('TRANSPORT_ERROR');
+      expect((err as RateLimitedError).retryAfterSeconds).toBe(9);
+    });
+
+    test.for([
+      { name: 'a 401', response: errorResponse('UNAUTHENTICATED', 'Unauthorized', 401) },
+      {
+        name: 'a 429 that is not a rate limit',
+        response: errorResponse('APP_CONCURRENCY_EXCEEDED', 'Too many concurrent runs', 429),
+      },
+    ])('$name is not a rate-limit error', async ({ response }) => {
+      mockFetch.mockResolvedValueOnce(response);
+      const client = createClient();
+
+      const err = await client.listApps().catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(CanupError);
+      expect(err).not.toBeInstanceOf(RateLimitedError);
     });
   });
 
@@ -488,6 +546,30 @@ describe('CanupClient', () => {
       expect((err as CanupError).message).toBe('Invalid token');
       expect((err as CanupError).httpStatus).toBe(401);
       expect((err as CanupError).code).toBe('AuthError');
+    });
+
+    test('carries Retry-After on a 429', async () => {
+      mockFetch.mockResolvedValueOnce(rateLimitedResponse('7'));
+      const client = createClient();
+
+      const err = await client.testCode('a1', 'code', 'nodejs', {}).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(RateLimitedError);
+      expect((err as RateLimitedError).retryAfterSeconds).toBe(7);
+    });
+
+    test('keeps a 429 that is not a rate limit as a plain CanupError', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ...errorResponse('APP_MONTHLY_CAP_EXCEEDED', 'Monthly cap reached', 429),
+        headers: new Headers({ 'Retry-After': '7' }),
+      });
+      const client = createClient();
+
+      const err = await client.testCode('a1', 'code', 'nodejs', {}).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(CanupError);
+      expect(err).not.toBeInstanceOf(RateLimitedError);
+      expect((err as CanupError).code).toBe('APP_MONTHLY_CAP_EXCEEDED');
     });
 
     test('falls back to statusText and TRANSPORT_ERROR when response is not JSON', async () => {

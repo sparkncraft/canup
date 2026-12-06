@@ -4,7 +4,12 @@ import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { basename, join, resolve } from 'node:path';
 import { input, select, Separator } from '@inquirer/prompts';
-import { loadCredentials, saveApiKey } from '../auth/token-store.js';
+import {
+  loadApiKey,
+  loadCredentials,
+  saveApiKey,
+  type UserCredentials,
+} from '../auth/token-store.js';
 import { performLogin } from '../auth/perform-login.js';
 import { CanupClient } from '../api-client.js';
 import {
@@ -12,9 +17,11 @@ import {
   saveProjectConfig,
   CANUP_DIR,
   DEFAULT_ACTIONS_DIR,
+  type LoadedProject,
 } from '../config/project-config.js';
 import { isCanupError } from '@canup/contracts';
 import { success, error, hint, info, label } from '../ui/output.js';
+import { reportApiError } from '../ui/api-errors.js';
 
 const API_KEY_SOURCE = 'canup-cli';
 
@@ -35,12 +42,62 @@ function detectCanvaAppId(): string | null {
   }
 }
 
+/** The stored login, or a new one from the browser login flow when there is none. */
+async function loadOrPerformLogin(): Promise<UserCredentials> {
+  const credentials = loadCredentials();
+  if (credentials) return credentials;
+  info('Not logged in. Starting login...');
+  return performLogin();
+}
+
+/**
+ * True when the API accepts the project key. A rejected key (401) is false;
+ * any other failure (network, 5xx, rate limiting) is thrown, so an outage
+ * never leads to a new key being created.
+ */
+async function isProjectKeyAccepted(appId: string, apiKey: string): Promise<boolean> {
+  try {
+    await new CanupClient({ token: apiKey }).getAppInfo(appId);
+    return true;
+  } catch (err) {
+    if (isCanupError(err) && err.httpStatus === 401) return false;
+    throw err;
+  }
+}
+
+/**
+ * Re-running `init` in a linked project keeps a project key the API accepts.
+ * Without one (a fresh clone, another machine, a revoked key) it creates a new
+ * key for the configured app with the user's login, logging in first if
+ * needed. canup.json is left as is
+ * and the app is not registered again.
+ */
+async function ensureProjectKey({ config, canupDir }: LoadedProject): Promise<void> {
+  const apiKey = loadApiKey(config.appId);
+  if (apiKey && (await isProjectKeyAccepted(config.appId, apiKey))) {
+    info('Project already initialized.');
+    label('App ID', config.appId);
+    label('Config', join(canupDir, 'canup.json'));
+    return;
+  }
+
+  const credentials = await loadOrPerformLogin();
+  const client = new CanupClient({ token: credentials.userKey });
+  const { key, prefix } = await client.createApiKey(config.appId, API_KEY_SOURCE);
+  saveApiKey(config.appId, key);
+
+  success('Created a new API key for this project.');
+  label('App ID', config.appId);
+  label('API Key', `${prefix}...`);
+}
+
 /**
  * Register the `init` command.
  *
  * Creates the canup/ folder structure, auto-triggers login when needed,
  * detects CANVA_APP_ID from .env, shows an app picker for existing apps,
- * and links the directory to a Canva App.
+ * and links the directory to a Canva App. In an already linked project it
+ * only makes sure this machine has a working project key.
  */
 export function registerInitCommand(program: Command): void {
   program
@@ -50,22 +107,15 @@ export function registerInitCommand(program: Command): void {
     .option('--name <name>', 'Display name for the app (skip interactive prompt)')
     .action(async (opts: { appId?: string; name?: string }) => {
       try {
-        // a. Check if already initialized
+        // a. Already linked: make sure this machine has a working project key
         const existing = loadProjectConfig();
         if (existing) {
-          info('Project already initialized.');
-          label('App ID', existing.config.appId);
-          label('Config', join(existing.canupDir, 'canup.json'));
+          await ensureProjectKey(existing);
           return;
         }
 
         // b. Auto-login: check for stored credentials, trigger login if missing
-        let credentials = loadCredentials();
-        if (!credentials) {
-          info('Not logged in. Starting login...');
-          credentials = await performLogin();
-        }
-
+        const credentials = await loadOrPerformLogin();
         const client = new CanupClient({ token: credentials.userKey });
 
         // Resolve the display name for a newly registered app: use --name if
@@ -227,9 +277,7 @@ export function registerInitCommand(program: Command): void {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
 
-        if (isCanupError(err) && err.code === 'UNAUTHENTICATED') {
-          error('Session expired.');
-          hint('Run `canup login` to re-authenticate.');
+        if (reportApiError(err, 'user')) {
           process.exit(1);
         }
 

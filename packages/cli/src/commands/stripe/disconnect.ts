@@ -2,6 +2,7 @@ import * as readline from 'node:readline';
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { success, error } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 
 /**
  * Prompt user for confirmation via readline.
@@ -40,8 +41,10 @@ export function registerStripeDisconnectAction(stripeCommand: Command): void {
         await client.disconnectStripe(config.appId);
         success('Stripe disconnected. Webhook endpoint removed.');
       } catch (err) {
-        const e = err as Error;
-        error(e.message);
+        if (!reportApiError(err, 'app')) {
+          const e = err as Error;
+          error(e.message);
+        }
         process.exit(1);
       }
     });

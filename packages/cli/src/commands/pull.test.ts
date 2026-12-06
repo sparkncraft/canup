@@ -263,8 +263,10 @@ describe('pull command', () => {
 
     await runPull();
 
-    expect(output.error).toHaveBeenCalledWith('Unauthorized');
-    expect(output.hint).toHaveBeenCalledWith('Run `canup init` to re-authenticate.');
+    expect(output.error).toHaveBeenCalledWith('Not authenticated.');
+    expect(output.hint).toHaveBeenCalledWith(
+      'Run `canup init` to create a new key for this project.',
+    );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 

@@ -2,8 +2,8 @@ import type { Command } from 'commander';
 import { requireClient } from '../config/require-project.js';
 import { getActionsDir } from '../config/project-config.js';
 import { discoverActions } from '../config/actions-discovery.js';
-import { isCanupError } from '@canup/contracts';
-import { error, hint, dim } from '../ui/output.js';
+import { error, dim } from '../ui/output.js';
+import { reportApiError } from '../ui/api-errors.js';
 
 /**
  * Relative timestamp helper for status dashboard.
@@ -148,9 +148,7 @@ export function registerStatusCommand(program: Command): void {
 
         console.log();
       } catch (err) {
-        if (isCanupError(err) && err.code === 'UNAUTHENTICATED') {
-          error('Not authenticated.');
-          hint('Run `canup login` to re-authenticate.');
+        if (reportApiError(err, 'app')) {
           process.exit(1);
         }
         error(`Status failed: ${err instanceof Error ? err.message : String(err)}`);

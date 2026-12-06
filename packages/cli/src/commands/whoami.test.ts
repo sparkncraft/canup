@@ -87,7 +87,7 @@ describe('whoami command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
-  test('prints session expired on 401 error', async ({ client: c, processMocks }) => {
+  test('prints not authenticated on 401 error', async ({ client: c, processMocks }) => {
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
 
     const error = new CanupError('UNAUTHENTICATED', 'Invalid or expired session', 401);
@@ -101,9 +101,8 @@ describe('whoami command', () => {
 
     await program.parseAsync(['whoami'], { from: 'user' });
 
-    expect(processMocks.error).toHaveBeenCalledWith(
-      'Session expired. Run `canup login` to re-authenticate.',
-    );
+    expect(processMocks.error).toHaveBeenCalledWith(expect.stringContaining('Not authenticated.'));
+    expect(processMocks.error).toHaveBeenCalledWith(expect.stringContaining('Run `canup login`.'));
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 });

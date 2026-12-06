@@ -5,8 +5,8 @@ import { requireClient } from '../../config/require-project.js';
 import { getActionsDir } from '../../config/project-config.js';
 import { discoverActions, resolveActionByName } from '../../config/actions-discovery.js';
 import type { CanupClient } from '../../api-client.js';
-import { isCanupError } from '@canup/contracts';
 import { error, hint, label, success, info } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 import { withSpinner } from '../../ui/spinner.js';
 
 /**
@@ -143,9 +143,8 @@ export function registerActionsDeployAction(actionsCommand: Command): void {
           await deployAll(actionsDir, config.appId, client, remoteActions);
         }
       } catch (err) {
-        error(err instanceof Error ? err.message : String(err));
-        if (isCanupError(err) && err.code === 'UNAUTHENTICATED') {
-          hint('Run `canup init` to re-authenticate.');
+        if (!reportApiError(err, 'app')) {
+          error(err instanceof Error ? err.message : String(err));
         }
         process.exit(1);
       }

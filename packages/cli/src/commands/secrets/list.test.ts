@@ -1,4 +1,5 @@
 import { describe, expect, vi } from 'vitest';
+import { CanupError } from '@canup/contracts';
 import { test, client, output, project } from '#test/fixtures.js';
 
 // Mock require-project
@@ -63,5 +64,24 @@ describe('secrets list command', () => {
 
     expect(output.info).toHaveBeenCalledWith('No secrets found.');
     expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('canup secrets set'));
+  });
+
+  test('reports a rejected app key and exits', async ({ client, output, processMocks }) => {
+    client.listSecrets.mockRejectedValue(new CanupError('UNAUTHENTICATED', 'Unauthorized', 401));
+
+    const { Command } = await import('commander');
+    const { registerSecretsListAction } = await import('../../commands/secrets/list.js');
+
+    const program = new Command();
+    const secrets = program.command('secrets');
+    registerSecretsListAction(secrets);
+
+    await program.parseAsync(['secrets', 'list'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledWith('Not authenticated.');
+    expect(output.hint).toHaveBeenCalledWith(
+      'Run `canup init` to create a new key for this project.',
+    );
+    expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 });

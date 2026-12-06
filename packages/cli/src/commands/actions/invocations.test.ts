@@ -209,7 +209,9 @@ describe('actions invocations command', () => {
     await program.parseAsync(['actions', 'invocations'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
-    expect(output.hint).toHaveBeenCalledWith('Run `canup init` to re-authenticate.');
+    expect(output.hint).toHaveBeenCalledWith(
+      'Run `canup init` to create a new key for this project.',
+    );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 

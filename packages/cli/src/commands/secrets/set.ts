@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { readSecretInput } from '../../lib/input.js';
 import { success, error, hint } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerSecretsSetAction(secretsCommand: Command): void {
   secretsCommand
@@ -31,8 +32,10 @@ export function registerSecretsSetAction(secretsCommand: Command): void {
           hint('Warning: Lambda sync failed. Secret will be synced on next operation.');
         }
       } catch (err) {
-        const e = err as Error;
-        error(e.message);
+        if (!reportApiError(err, 'app')) {
+          const e = err as Error;
+          error(e.message);
+        }
         process.exit(1);
       }
     });

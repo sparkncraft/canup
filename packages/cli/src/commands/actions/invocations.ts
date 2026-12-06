@@ -4,6 +4,7 @@ import { isCanupError } from '@canup/contracts';
 import type { CanupClient } from '../../api-client.js';
 import { requireClient } from '../../config/require-project.js';
 import { error, hint, info, label, dim, formatTable } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 
 /**
  * Simple relative time formatting.
@@ -59,9 +60,7 @@ export function registerActionsInvocationsAction(actionsCommand: Command): void 
             await showInvocationsList(client, config.appId, slug, limit, options.search);
           }
         } catch (err) {
-          if (isCanupError(err) && err.code === 'UNAUTHENTICATED') {
-            error('Not authenticated.');
-            hint('Run `canup init` to re-authenticate.');
+          if (reportApiError(err, 'app')) {
             process.exit(1);
           }
           if (isCanupError(err) && err.code === 'INVOCATION_NOT_FOUND') {

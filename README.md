@@ -128,14 +128,14 @@ function MyComponent() {
 
 ## CLI Commands
 
-| Command        | Description                                                      |
-| -------------- | ---------------------------------------------------------------- |
-| `canup init`   | Initialize a project (auto-login, app linking, dependency setup) |
-| `canup login`  | Authenticate via GitHub OAuth                                    |
-| `canup logout` | Clear stored credentials                                        |
-| `canup whoami` | Show current user identity                                       |
-| `canup status` | Show project and app status                                      |
-| `canup pull`   | Download deployed action scripts                                 |
+| Command        | Description                                                                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `canup init`   | Initialize a project (auto-login, app linking, dependency setup). Re-run it in a linked project to get a new API key on another machine or after a key is revoked |
+| `canup login`  | Authenticate via GitHub OAuth                                                                                                                                     |
+| `canup logout` | Clear stored credentials                                                                                                                                          |
+| `canup whoami` | Show current user identity                                                                                                                                        |
+| `canup status` | Show project and app status                                                                                                                                       |
+| `canup pull`   | Download deployed action scripts                                                                                                                                  |
 
 ### Actions
 
