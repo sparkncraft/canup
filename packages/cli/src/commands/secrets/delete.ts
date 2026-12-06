@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { isCanupError } from '@canup/contracts';
 import { requireClient } from '../../config/require-project.js';
 import { success, error, hint } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerSecretsDeleteAction(secretsCommand: Command): void {
   secretsCommand
@@ -21,7 +22,7 @@ export function registerSecretsDeleteAction(secretsCommand: Command): void {
       } catch (err) {
         if (isCanupError(err) && err.code === 'SECRET_NOT_FOUND') {
           error(`Secret "${name}" not found.`);
-        } else {
+        } else if (!reportApiError(err, 'app')) {
           error(err instanceof Error ? err.message : String(err));
         }
         process.exit(1);

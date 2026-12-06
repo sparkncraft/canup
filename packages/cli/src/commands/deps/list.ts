@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { info, label, formatTable } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 import { assertLanguage, formatBytes, MAX_LAYER_SIZE_DISPLAY } from './_shared.js';
 
 export function registerDepsListAction(depsCommand: Command): void {
@@ -14,21 +15,26 @@ export function registerDepsListAction(depsCommand: Command): void {
 
       const { config, client } = requireClient();
 
-      const result = await client.listDeps(config.appId, language);
+      try {
+        const result = await client.listDeps(config.appId, language);
 
-      if (result.packages.length === 0) {
-        info(`No packages installed for ${language}`);
-        return;
-      }
+        if (result.packages.length === 0) {
+          info(`No packages installed for ${language}`);
+          return;
+        }
 
-      const table = formatTable(
-        ['Package', 'Version'],
-        result.packages.map((pkg) => [pkg.name, pkg.version ?? 'latest']),
-      );
-      console.log(table);
+        const table = formatTable(
+          ['Package', 'Version'],
+          result.packages.map((pkg) => [pkg.name, pkg.version ?? 'latest']),
+        );
+        console.log(table);
 
-      if (result.layerSize != null) {
-        label('Layer', `${formatBytes(result.layerSize)} / ${MAX_LAYER_SIZE_DISPLAY}`);
+        if (result.layerSize != null) {
+          label('Layer', `${formatBytes(result.layerSize)} / ${MAX_LAYER_SIZE_DISPLAY}`);
+        }
+      } catch (err) {
+        if (!reportApiError(err, 'app')) throw err;
+        process.exit(1);
       }
     });
 }

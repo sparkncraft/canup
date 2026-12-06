@@ -36,7 +36,30 @@ import type {
   User,
 } from '@canup/contracts';
 import { CLI_USER_AGENT } from './version.js';
-import { CanupError, unwrapResponse, DEFAULT_CANUP_URL, API_VERSION } from '@canup/contracts';
+import {
+  CanupError,
+  isCanupError,
+  unwrapResponse,
+  DEFAULT_CANUP_URL,
+  API_VERSION,
+} from '@canup/contracts';
+import { isRateLimitError, RateLimitedError } from './rate-limit.js';
+
+const RETRY_AFTER_HEADER = 'Retry-After';
+
+/** `Retry-After` in its delta-seconds form; the HTTP-date form is not used by the API. */
+const RETRY_AFTER_SECONDS_PATTERN = /^\d+$/;
+
+function parseRetryAfterSeconds(header: string | null): number | undefined {
+  const value = header?.trim();
+  return value && RETRY_AFTER_SECONDS_PATTERN.test(value) ? Number(value) : undefined;
+}
+
+/** On a rate-limited 429 response, attach the `Retry-After` header to the API error. */
+function withRetryAfter(err: CanupError, res: Response): CanupError {
+  if (res.status !== 429 || !isRateLimitError(err)) return err;
+  return new RateLimitedError(err, parseRetryAfterSeconds(res.headers.get(RETRY_AFTER_HEADER)));
+}
 
 export class CanupClient {
   private apiUrl: string;
@@ -203,10 +226,13 @@ export class CanupClient {
       } catch {
         // non-JSON error response
       }
-      throw new CanupError(
-        body?.error?.code ?? 'TRANSPORT_ERROR',
-        body?.error?.message ?? res.statusText,
-        res.status,
+      throw withRetryAfter(
+        new CanupError(
+          body?.error?.code ?? 'TRANSPORT_ERROR',
+          body?.error?.message ?? res.statusText,
+          res.status,
+        ),
+        res,
       );
     }
 
@@ -416,6 +442,10 @@ export class CanupClient {
       signal: options?.signal,
     });
 
-    return unwrapResponse<T>(res);
+    try {
+      return await unwrapResponse<T>(res);
+    } catch (err) {
+      throw isCanupError(err) ? withRetryAfter(err, res) : err;
+    }
   }
 }

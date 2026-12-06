@@ -1,4 +1,5 @@
 import { describe, expect, vi } from 'vitest';
+import { CanupError } from '@canup/contracts';
 import { test, output, client, project } from '#test/fixtures.js';
 
 vi.mock('../../config/require-project.js', () => ({
@@ -91,5 +92,39 @@ describe('actions list command', () => {
     await program.parseAsync(['actions', 'list'], { from: 'user' });
 
     expect(output.info).toHaveBeenCalledWith('No actions found.');
+  });
+
+  test('reports rate limiting and exits', async ({ client, output, processMocks }) => {
+    client.listActions.mockRejectedValue(
+      new CanupError('RATE_LIMITED', 'Too many requests. Try again in 5 s.', 429),
+    );
+
+    const { Command } = await import('commander');
+    const { registerActionsListAction } = await import('../../commands/actions/list.js');
+
+    const program = new Command();
+    const actions = program.command('actions');
+    registerActionsListAction(actions);
+
+    await program.parseAsync(['actions', 'list'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledWith('Too many requests.');
+    expect(output.hint).toHaveBeenCalledWith('Try again in a moment.');
+    expect(processMocks.exit).toHaveBeenCalledWith(1);
+  });
+
+  test('rethrows other API errors', async ({ client, processMocks }) => {
+    const apiError = new CanupError('INTERNAL_ERROR', 'Server error', 500);
+    client.listActions.mockRejectedValue(apiError);
+
+    const { Command } = await import('commander');
+    const { registerActionsListAction } = await import('../../commands/actions/list.js');
+
+    const program = new Command();
+    const actions = program.command('actions');
+    registerActionsListAction(actions);
+
+    await expect(program.parseAsync(['actions', 'list'], { from: 'user' })).rejects.toBe(apiError);
+    expect(processMocks.exit).not.toHaveBeenCalled();
   });
 });

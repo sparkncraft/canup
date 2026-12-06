@@ -1,6 +1,7 @@
 import { describe, expect, vi } from 'vitest';
 import { CanupError } from '@canup/contracts';
 import { test, output, client, tokenStore, projectConfig } from '#test/fixtures.js';
+import { CanupClient } from '../api-client.js';
 
 // Local mocks referenced in vi.mock() factories -- must be hoisted
 const {
@@ -101,24 +102,147 @@ describe('init command', () => {
     expect(output.label).toHaveBeenCalledWith('App ID', 'AAFtest');
   });
 
-  test('shows re-init message when project already initialized', async ({ output }) => {
-    projectConfig.loadProjectConfig.mockReturnValue({
+  describe('in an already linked project', () => {
+    const LINKED_PROJECT = {
       config: { appId: 'existing-app-id' },
       projectRoot: '/fake/project',
       canupDir: '/fake/project/canup',
+    };
+
+    async function runInit() {
+      const { Command } = await import('commander');
+      const { registerInitCommand } = await import('../commands/init.js');
+
+      const program = new Command();
+      registerInitCommand(program);
+
+      await program.parseAsync(['init', '--app-id', 'AAFtest'], { from: 'user' });
+    }
+
+    test('keeps an accepted project key and reports the project as initialized', async ({
+      output,
+    }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue('cnup_project_key');
+
+      await runInit();
+
+      expect(vi.mocked(CanupClient)).toHaveBeenCalledWith({ token: 'cnup_project_key' });
+      expect(client.getAppInfo).toHaveBeenCalledWith('existing-app-id');
+      expect(output.info).toHaveBeenCalledWith('Project already initialized.');
+      expect(output.label).toHaveBeenCalledWith('App ID', 'existing-app-id');
+      expect(output.label).toHaveBeenCalledWith('Config', '/fake/project/canup/canup.json');
+      expect(client.createApiKey).not.toHaveBeenCalled();
+      expect(tokenStore.saveApiKey).not.toHaveBeenCalled();
     });
 
-    const { Command } = await import('commander');
-    const { registerInitCommand } = await import('../commands/init.js');
+    test('creates a key when this machine has none', async ({ output, processMocks }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue(null);
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_user', keyId: 'apikey_user' });
+      client.createApiKey.mockResolvedValue({ key: 'cnup_new_key', prefix: 'cnup_new' });
 
-    const program = new Command();
-    registerInitCommand(program);
+      await runInit();
 
-    await program.parseAsync(['init', '--app-id', 'AAFtest'], { from: 'user' });
+      expect(client.getAppInfo).not.toHaveBeenCalled();
+      expect(vi.mocked(CanupClient)).toHaveBeenCalledWith({ token: 'cnup_user' });
+      expect(client.createApiKey).toHaveBeenCalledWith('existing-app-id', 'canup-cli');
+      expect(tokenStore.saveApiKey).toHaveBeenCalledWith('existing-app-id', 'cnup_new_key');
+      expect(output.success).toHaveBeenCalledWith('Created a new API key for this project.');
+      expect(output.label).toHaveBeenCalledWith('API Key', 'cnup_new...');
+      expect(client.registerApp).not.toHaveBeenCalled();
+      expect(mockSaveProjectConfig).not.toHaveBeenCalled();
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
 
-    expect(output.info).toHaveBeenCalledWith('Project already initialized.');
-    expect(output.label).toHaveBeenCalledWith('App ID', 'existing-app-id');
-    expect(output.label).toHaveBeenCalledWith('Config', '/fake/project/canup/canup.json');
+    test('replaces a key the API rejects', async ({ output, processMocks }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue('cnup_revoked_key');
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_user', keyId: 'apikey_user' });
+      client.getAppInfo.mockRejectedValue(new CanupError('UNAUTHENTICATED', 'Unauthorized', 401));
+      client.createApiKey.mockResolvedValue({ key: 'cnup_new_key', prefix: 'cnup_new' });
+
+      await runInit();
+
+      expect(client.createApiKey).toHaveBeenCalledWith('existing-app-id', 'canup-cli');
+      expect(tokenStore.saveApiKey).toHaveBeenCalledWith('existing-app-id', 'cnup_new_key');
+      expect(output.success).toHaveBeenCalledWith('Created a new API key for this project.');
+      expect(output.info).not.toHaveBeenCalledWith('Project already initialized.');
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test('logs in first when a key is needed and there is no login', async ({
+      output,
+      processMocks,
+    }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue(null);
+      tokenStore.loadCredentials.mockReturnValue(null);
+      mockPerformLogin.mockResolvedValue({ userKey: 'cnup_fresh', keyId: 'apikey_fresh' });
+      client.createApiKey.mockResolvedValue({ key: 'cnup_new_key', prefix: 'cnup_new' });
+
+      await runInit();
+
+      expect(output.info).toHaveBeenCalledWith('Not logged in. Starting login...');
+      expect(mockPerformLogin).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(CanupClient)).toHaveBeenCalledWith({ token: 'cnup_fresh' });
+      expect(client.createApiKey).toHaveBeenCalledWith('existing-app-id', 'canup-cli');
+      expect(tokenStore.saveApiKey).toHaveBeenCalledWith('existing-app-id', 'cnup_new_key');
+      expect(output.success).toHaveBeenCalledWith('Created a new API key for this project.');
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test('creates nothing when the login fails', async ({ output, processMocks }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue(null);
+      tokenStore.loadCredentials.mockReturnValue(null);
+      mockPerformLogin.mockRejectedValue(new Error('Login timed out'));
+
+      await runInit();
+
+      expect(output.error).toHaveBeenCalledWith('Init failed: Login timed out');
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(client.createApiKey).not.toHaveBeenCalled();
+      expect(tokenStore.saveApiKey).not.toHaveBeenCalled();
+    });
+
+    test.for([
+      {
+        name: 'a network error',
+        err: new CanupError('TRANSPORT_ERROR', 'fetch failed'),
+        expectedError: 'Init failed: fetch failed',
+      },
+      {
+        name: 'a 5xx',
+        err: new CanupError('INTERNAL_ERROR', 'Server error', 500),
+        expectedError: 'Init failed: Server error',
+      },
+      {
+        name: 'a 404',
+        err: new CanupError('APP_NOT_FOUND', 'App not found', 404),
+        expectedError: 'Init failed: App not found',
+      },
+      {
+        name: 'rate limiting',
+        err: new CanupError('RATE_LIMITED', 'Too many requests. Try again in 30 s.', 429),
+        expectedError: 'Too many requests.',
+      },
+    ])(
+      'does not create a key when the check fails with $name',
+      async ({ err, expectedError }, { output, processMocks }) => {
+        projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+        tokenStore.loadApiKey.mockReturnValue('cnup_project_key');
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_user', keyId: 'apikey_user' });
+        client.getAppInfo.mockRejectedValue(err);
+
+        await runInit();
+
+        expect(output.error).toHaveBeenCalledWith(expectedError);
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+        expect(client.createApiKey).not.toHaveBeenCalled();
+        expect(tokenStore.saveApiKey).not.toHaveBeenCalled();
+      },
+    );
   });
 
   test('auto-triggers login when no session token exists', async ({ output, processMocks }) => {
@@ -286,7 +410,7 @@ describe('init command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
-  test('handles 401 session expired during init', async ({ output, processMocks }) => {
+  test('handles 401 during init', async ({ output, processMocks }) => {
     tokenStore.loadCredentials.mockReturnValue({
       userKey: 'cnup_expired',
       keyId: 'apikey_expired',
@@ -306,8 +430,8 @@ describe('init command', () => {
       from: 'user',
     });
 
-    expect(output.error).toHaveBeenCalledWith('Session expired.');
-    expect(output.hint).toHaveBeenCalledWith('Run `canup login` to re-authenticate.');
+    expect(output.error).toHaveBeenCalledWith('Not authenticated.');
+    expect(output.hint).toHaveBeenCalledWith('Run `canup login`.');
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 

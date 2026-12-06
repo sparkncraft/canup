@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { error, hint, warn, label } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerStripeStatusAction(stripeCommand: Command): void {
   stripeCommand
@@ -43,8 +44,10 @@ export function registerStripeStatusAction(stripeCommand: Command): void {
           label('Last checked', status.lastCheckedAt);
         }
       } catch (err) {
-        const e = err as Error;
-        error(e.message);
+        if (!reportApiError(err, 'app')) {
+          const e = err as Error;
+          error(e.message);
+        }
         process.exit(1);
       }
     });

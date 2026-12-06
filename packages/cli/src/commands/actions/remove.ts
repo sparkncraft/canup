@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { isCanupError } from '@canup/contracts';
 import { requireClient } from '../../config/require-project.js';
 import { success, error, hint } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerActionsRemoveAction(actionsCommand: Command): void {
   actionsCommand
@@ -17,7 +18,7 @@ export function registerActionsRemoveAction(actionsCommand: Command): void {
         if (isCanupError(err) && err.code === 'ACTION_NOT_FOUND') {
           error(`Action not found: ${name}`);
           hint('Run `canup actions list` to see deployed actions.');
-        } else {
+        } else if (!reportApiError(err, 'app')) {
           error(err instanceof Error ? err.message : String(err));
         }
         process.exit(1);

@@ -10,6 +10,7 @@ import {
   actionsDiscovery,
 } from '#test/fixtures.js';
 import { CanupError } from '@canup/contracts';
+import { RateLimitedError } from '../../rate-limit.js';
 
 const { mockReadFileSync } = vi.hoisted(() => ({
   mockReadFileSync: vi.fn(),
@@ -352,8 +353,39 @@ describe('actions deploy command', () => {
 
     await program.parseAsync(['actions', 'deploy', 'my-script'], { from: 'user' });
 
-    expect(output.error).toHaveBeenCalledWith('Unauthorized');
-    expect(output.hint).toHaveBeenCalledWith('Run `canup init` to re-authenticate.');
+    expect(output.error).toHaveBeenCalledWith('Not authenticated.');
+    expect(output.hint).toHaveBeenCalledWith(
+      'Run `canup init` to create a new key for this project.',
+    );
+    expect(processMocks.exit).toHaveBeenCalledWith(1);
+  });
+
+  test('reports rate limiting without a re-auth hint', async ({ client, output, processMocks }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    actionsDiscovery.discoverActions.mockReturnValue([
+      { name: 'first', filePath: '/project/canup/actions/first.py', language: 'python' },
+      { name: 'second', filePath: '/project/canup/actions/second.py', language: 'python' },
+    ]);
+    mockReadFileSync.mockReturnValue('def handler(params, context): pass');
+
+    const apiError = new RateLimitedError(
+      new CanupError('RATE_LIMITED', 'Too many requests. Try again in 30 s.', 429),
+      30,
+    );
+    client.deployAction.mockResolvedValueOnce({}).mockRejectedValueOnce(apiError);
+
+    const { Command } = await import('commander');
+    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+
+    const program = new Command();
+    const actions = program.command('actions');
+    registerActionsDeployAction(actions);
+
+    await program.parseAsync(['actions', 'deploy'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledWith('Too many requests.');
+    expect(output.hint).toHaveBeenCalledWith('Try again in 30 s.');
+    expect(output.hint).not.toHaveBeenCalledWith(expect.stringContaining('canup init'));
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 

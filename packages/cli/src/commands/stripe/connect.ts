@@ -3,6 +3,7 @@ import { requireClient } from '../../config/require-project.js';
 import { isCanupError } from '@canup/contracts';
 import { readSecretInput } from '../../lib/input.js';
 import { success, error } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 import { createSpinner } from '../../ui/spinner.js';
 
 export function registerStripeConnectAction(stripeCommand: Command): void {
@@ -34,7 +35,7 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
           error('Invalid Stripe API key. Check that you copied the full key.');
         } else if (isCanupError(err) && err.code === 'STRIPE_PERMISSION_ERROR') {
           error(`Stripe key lacks required permissions: ${err.message}`);
-        } else {
+        } else if (!reportApiError(err, 'app')) {
           error(err instanceof Error ? err.message : String(err));
         }
 

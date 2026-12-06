@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { info, hint, formatTable } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerSecretsListAction(secretsCommand: Command): void {
   secretsCommand
@@ -9,18 +10,23 @@ export function registerSecretsListAction(secretsCommand: Command): void {
     .action(async () => {
       const { config, client } = requireClient();
 
-      const secrets = await client.listSecrets(config.appId);
+      try {
+        const secrets = await client.listSecrets(config.appId);
 
-      if (secrets.length === 0) {
-        info('No secrets found.');
-        hint('Run `canup secrets set KEY` to add your first secret.');
-        return;
+        if (secrets.length === 0) {
+          info('No secrets found.');
+          hint('Run `canup secrets set KEY` to add your first secret.');
+          return;
+        }
+
+        const table = formatTable(
+          ['Name', 'Value'],
+          secrets.map((s) => [s.name, s.maskedValue]),
+        );
+        console.log(table);
+      } catch (err) {
+        if (!reportApiError(err, 'app')) throw err;
+        process.exit(1);
       }
-
-      const table = formatTable(
-        ['Name', 'Value'],
-        secrets.map((s) => [s.name, s.maskedValue]),
-      );
-      console.log(table);
     });
 }

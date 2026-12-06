@@ -433,6 +433,9 @@ describe('actions test command', () => {
       await runTest('my-script.py', '--remote');
 
       expect(output.error).toHaveBeenCalledWith('Not authenticated.');
+      expect(output.hint).toHaveBeenCalledWith(
+        'Run `canup init` to create a new key for this project.',
+      );
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
 

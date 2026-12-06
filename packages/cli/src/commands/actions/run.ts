@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { isCanupError } from '@canup/contracts';
 import { requireClient } from '../../config/require-project.js';
 import { error, hint } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 import { withSpinner } from '../../ui/spinner.js';
 import { parseParams, displayTestResult } from './_shared.js';
 
@@ -48,9 +49,7 @@ export function registerActionsRunAction(actionsCommand: Command): void {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
 
-        if (isCanupError(err) && err.code === 'UNAUTHENTICATED') {
-          error('Not authenticated.');
-          hint('Run `canup login` to re-authenticate.');
+        if (reportApiError(err, 'app')) {
           process.exit(1);
         }
 

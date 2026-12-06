@@ -1,7 +1,8 @@
 import type { Command } from 'commander';
 import { isCanupError } from '@canup/contracts';
 import { requireClient } from '../../config/require-project.js';
-import { success, error, info } from '../../ui/output.js';
+import { success, error } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
 import { assertLanguage, pollLayerBuild } from './_shared.js';
 
 export function registerDepsRemoveAction(depsCommand: Command): void {
@@ -36,11 +37,8 @@ export function registerDepsRemoveAction(depsCommand: Command): void {
       } catch (err) {
         if (isCanupError(err) && err.code === 'PACKAGE_NOT_FOUND') {
           error(`Package not found.`);
-        } else {
+        } else if (!reportApiError(err, 'app')) {
           error(err instanceof Error ? err.message : String(err));
-        }
-        if (isCanupError(err) && err.code === 'UNAUTHENTICATED') {
-          info('Run `canup init` to re-authenticate.');
         }
         process.exit(1);
       }
