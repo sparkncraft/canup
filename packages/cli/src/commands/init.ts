@@ -10,6 +10,7 @@ import {
   saveApiKey,
   type UserCredentials,
 } from '../auth/token-store.js';
+import { LoginCancelledError } from '../auth/oauth-server.js';
 import { performLogin } from '../auth/perform-login.js';
 import { CanupClient } from '../api-client.js';
 import {
@@ -275,6 +276,11 @@ export function registerInitCommand(program: Command): void {
           }
         }
       } catch (err) {
+        if (err instanceof LoginCancelledError) {
+          error(err.message);
+          process.exit(1);
+        }
+
         const message = err instanceof Error ? err.message : String(err);
 
         if (reportApiError(err, 'user')) {

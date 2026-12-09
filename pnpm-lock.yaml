@@ -155,8 +155,8 @@ importers:
         version: 4.21.0
     devDependencies:
       '@canup/contracts':
-        specifier: ^0.2.1
-        version: 0.2.1
+        specifier: ^0.2.3
+        version: 0.2.3
       '@types/node':
         specifier: ^22.13.4
         version: 22.19.15
@@ -291,6 +291,9 @@ packages:
 
   '@canup/contracts@0.2.1':
     resolution: {integrity: sha512-N68U4i0k/tZ9JUHBXsKIFVZHbHBYIUrU73o1lkpNV2yP8QJ7eHjMxafhmmFs10wnc7MnUAh50lzIc6dNKyeDDQ==}
+
+  '@canup/contracts@0.2.3':
+    resolution: {integrity: sha512-Fu1kcH5J+w9556crRmuT9DkCNdnHz4g0wpYyFu6LIQ1DTqKGi/tc2MLfhJMOa4Roaeex+QSkk3e79f3hpzu3VA==}
 
   '@canva/app-hooks@0.0.0-beta.4':
     resolution: {integrity: sha512-QPIoVyIRz55Ta0PNxD07OHvyGOD7R1irwEPfs1T7At21TJHFAnlTt/Je8IfZcm6lrNR6oOSBBZrRiFeJA49PEg==}
@@ -3931,6 +3934,8 @@ snapshots:
   '@braidai/lang@1.1.2': {}
 
   '@canup/contracts@0.2.1': {}
+
+  '@canup/contracts@0.2.3': {}
 
   '@canva/app-hooks@0.0.0-beta.4(@canva/design@2.8.0(@canva/error@2.2.1))(@canva/platform@2.2.2(@canva/error@2.2.1))(react@19.2.4)':
     dependencies:

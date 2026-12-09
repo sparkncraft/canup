@@ -12,6 +12,7 @@ import type { Mock } from 'vitest';
 export interface MockCanupClient {
   getMe: Mock;
   revokeUserKey: Mock;
+  exchangeCliLoginCode: Mock;
   registerApp: Mock;
   getAppInfo: Mock;
   listApps: Mock;
@@ -49,6 +50,7 @@ export function resetMockCanupClient(client: MockCanupClient): void {
     createdAt: '2026-01-01T00:00:00Z',
   });
   client.revokeUserKey.mockResolvedValue(undefined);
+  client.exchangeCliLoginCode.mockResolvedValue({ key: 'cnup_userkey', keyId: 'apikey_test' });
   client.registerApp.mockResolvedValue({
     id: 'AAFtest12345',
     name: 'Test App',
@@ -142,6 +144,7 @@ export function createMockCanupClient(overrides?: Partial<MockCanupClient>): Moc
       createdAt: '2026-01-01T00:00:00Z',
     }),
     revokeUserKey: vi.fn().mockResolvedValue(undefined),
+    exchangeCliLoginCode: vi.fn().mockResolvedValue({ key: 'cnup_userkey', keyId: 'apikey_test' }),
 
     // App management
     registerApp: vi.fn().mockResolvedValue({ id: 'AAFtest12345', name: 'Test App' }),

@@ -14,6 +14,8 @@ import type {
   App,
   AppListItem,
   Build,
+  CliTokenRequest,
+  CliTokenResult,
   CursorPage,
   DeleteActionResult,
   DeployActionResult,
@@ -90,6 +92,18 @@ export class CanupClient {
       `/${API_VERSION}/me/api-keys/${encodeURIComponent(keyId)}`,
       { method: 'DELETE', signal: init?.signal },
     );
+  }
+
+  /**
+   * Redeem the one-time code from the `canup login` browser redirect for a
+   * user-level API key, proving it with the PKCE verifier. The request needs
+   * no token, so call this on a client created without one.
+   */
+  async exchangeCliLoginCode(body: CliTokenRequest): Promise<CliTokenResult> {
+    return this.request<CliTokenResult>(`/${API_VERSION}/cli/token`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
   }
 
   // ──────────────────────────────────────────────

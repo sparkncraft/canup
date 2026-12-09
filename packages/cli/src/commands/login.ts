@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import { LoginCancelledError } from '../auth/oauth-server.js';
 import { performLogin } from '../auth/perform-login.js';
 
 /**
@@ -18,7 +19,9 @@ export function registerLoginCommand(program: Command): void {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
 
-        if (message.includes('timed out')) {
+        if (err instanceof LoginCancelledError) {
+          console.error(message);
+        } else if (message.includes('timed out')) {
           console.error('Login timed out. Please try again.');
         } else {
           console.error(`Login failed: ${message}`);

@@ -1,12 +1,16 @@
-import { describe, expect, vi } from 'vitest';
-import { test, output, client, tokenStore } from '#test/fixtures.js';
+import { describe, expect, vi, type Mock } from 'vitest';
+import { CanupError, type CliTokenRequest } from '@canup/contracts';
+import { test as baseTest, output, client, tokenStore } from '#test/fixtures.js';
+import { LoginCancelledError } from './oauth-server.js';
+import { challengeFor } from './pkce.js';
 
 const { mockStartCallbackServer, mockOpen } = vi.hoisted(() => ({
   mockStartCallbackServer: vi.fn(),
   mockOpen: vi.fn(),
 }));
 
-vi.mock('../auth/oauth-server.js', () => ({
+vi.mock('../auth/oauth-server.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./oauth-server.js')>()),
   startCallbackServer: mockStartCallbackServer,
 }));
 
@@ -24,6 +28,23 @@ vi.mock('open', () => ({
   default: mockOpen,
 }));
 
+/**
+ * Every login reaches the mock API client, whose default responses are applied
+ * when its fixture runs (`mockReset` clears them between tests), so it runs
+ * for every test, used or not.
+ */
+const test = baseTest.extend<{ sharedMocks: void }>({
+  sharedMocks: [
+    async ({ client: _ }, use) => {
+      await use();
+    },
+    { auto: true },
+  ],
+});
+
+const PORT = 4444;
+const LOGIN_CODE = 'login_code';
+
 interface CapturedUrl {
   href: string;
   params: URLSearchParams;
@@ -36,54 +57,75 @@ function captureOpenedUrl(): CapturedUrl {
   return { href: arg, params: url.searchParams };
 }
 
+/** A callback server that receives the approved login's code. */
+function approvingCallbackServer(close: Mock = vi.fn()) {
+  return {
+    port: PORT,
+    callbackPromise: Promise.resolve({ code: LOGIN_CODE }),
+    close,
+  };
+}
+
+function exchangedRequest(exchange: Mock): CliTokenRequest {
+  return exchange.mock.calls[0]?.[0] as CliTokenRequest;
+}
+
 describe('performLogin', () => {
   test('opens browser at <apiUrl>/cli/login with port, host, and state', async ({ output: o }) => {
     vi.stubEnv('CANUP_URL', 'https://test.api');
-
-    let echoedState = '';
-    mockStartCallbackServer.mockImplementation(async () => {
-      return {
-        port: 4444,
-        credentialsPromise: new Promise((resolve) => {
-          // Resolve after the open() call so we can capture the state nonce.
-          setImmediate(() => {
-            echoedState = captureOpenedUrl().params.get('state') ?? '';
-            resolve({ userKey: 'cnup_user', keyId: 'apikey_x', state: echoedState });
-          });
-        }),
-        close: vi.fn(),
-      };
-    });
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
 
     const { performLogin } = await import('../auth/perform-login.js');
     await performLogin();
 
     const captured = captureOpenedUrl();
     expect(captured.href).toMatch(/^https:\/\/test\.api\/cli\/login\?/);
-    expect(captured.params.get('port')).toBe('4444');
+    expect(captured.params.get('port')).toBe(String(PORT));
     expect(captured.params.get('host')).not.toBeNull(); // os.hostname() is best-effort
     expect(captured.params.get('state')).toBeTruthy();
     expect(o.info).toHaveBeenCalledWith('Opening browser for GitHub login...');
+  });
+
+  test('opens /cli/login with code_challenge = S256(verifier) and method S256', async ({
+    client: c,
+  }) => {
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+
+    const { performLogin } = await import('../auth/perform-login.js');
+    await performLogin();
+
+    const { codeVerifier } = exchangedRequest(c.exchangeCliLoginCode);
+    const captured = captureOpenedUrl();
+    expect(captured.params.get('code_challenge')).toBe(challengeFor(codeVerifier));
+    expect(captured.params.get('code_challenge_method')).toBe('S256');
+    expect(captured.href).not.toContain(codeVerifier);
+  });
+
+  test('exchanges the callback code with the verifier and saves the key from the token response', async ({
+    client: c,
+  }) => {
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+    c.exchangeCliLoginCode.mockResolvedValue({ key: 'cnup_exchanged', keyId: 'apikey_exchanged' });
+
+    const { performLogin } = await import('../auth/perform-login.js');
+    await performLogin();
+
+    expect(c.exchangeCliLoginCode).toHaveBeenCalledWith({
+      code: LOGIN_CODE,
+      codeVerifier: expect.any(String),
+    });
+    expect(tokenStore.saveCredentials).toHaveBeenCalledWith({
+      userKey: 'cnup_exchanged',
+      keyId: 'apikey_exchanged',
+    });
   });
 
   test('saves credentials and prints "Logged in as <email>." on success', async ({
     output: o,
     client: c,
   }) => {
-    let echoedState = '';
-    mockStartCallbackServer.mockImplementation(async () => ({
-      port: 5555,
-      credentialsPromise: new Promise<{ userKey: string; keyId: string; state: string }>(
-        (resolve) => {
-          setImmediate(() => {
-            echoedState = captureOpenedUrl().params.get('state') ?? '';
-            resolve({ userKey: 'cnup_real', keyId: 'apikey_real', state: echoedState });
-          });
-        },
-      ),
-      close: vi.fn(),
-    }));
-
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+    c.exchangeCliLoginCode.mockResolvedValue({ key: 'cnup_real', keyId: 'apikey_real' });
     c.getMe.mockResolvedValue({
       id: 'u1',
       email: 'dev@example.com',
@@ -103,55 +145,50 @@ describe('performLogin', () => {
     expect(o.success).toHaveBeenCalledWith('Logged in as dev@example.com.');
   });
 
-  test('throws on state mismatch and does NOT save credentials', async () => {
+  test('the callback server expects the state sent to the login page', async () => {
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+
+    const { performLogin } = await import('../auth/perform-login.js');
+    await performLogin();
+
+    const sentState = captureOpenedUrl().params.get('state');
+    expect(sentState).toBeTruthy();
+    expect(mockStartCallbackServer).toHaveBeenCalledWith(sentState);
+  });
+
+  test('a cancelled login rejects with exactly `Login cancelled.` and saves nothing', async ({
+    client: c,
+  }) => {
     mockStartCallbackServer.mockImplementation(async () => ({
-      port: 6666,
-      credentialsPromise: Promise.resolve({
-        userKey: 'cnup_x',
-        keyId: 'apikey_x',
-        state: 'attacker-state',
-      }),
+      port: PORT,
+      callbackPromise: Promise.reject(new LoginCancelledError()),
       close: vi.fn(),
     }));
 
     const { performLogin } = await import('../auth/perform-login.js');
 
-    await expect(performLogin()).rejects.toThrow(/State mismatch/);
+    await expect(performLogin()).rejects.toThrow(/^Login cancelled\.$/);
+    expect(c.exchangeCliLoginCode).not.toHaveBeenCalled();
     expect(tokenStore.saveCredentials).not.toHaveBeenCalled();
   });
 
-  test('throws on missing state and does NOT save credentials', async () => {
-    mockStartCallbackServer.mockImplementation(async () => ({
-      port: 7777,
-      credentialsPromise: Promise.resolve({
-        userKey: 'cnup_x',
-        keyId: 'apikey_x',
-        state: undefined,
-      }),
-      close: vi.fn(),
-    }));
+  test('a rejected login code surfaces the API error and saves nothing', async ({ client: c }) => {
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+    const rejected = new CanupError(
+      'INVALID_CLI_LOGIN_CODE',
+      'This login code is invalid, expired or already used. Run `canup login` again.',
+      400,
+    );
+    c.exchangeCliLoginCode.mockRejectedValue(rejected);
 
     const { performLogin } = await import('../auth/perform-login.js');
 
-    await expect(performLogin()).rejects.toThrow(/State mismatch/);
+    await expect(performLogin()).rejects.toBe(rejected);
     expect(tokenStore.saveCredentials).not.toHaveBeenCalled();
   });
 
   test('handles browser open failure gracefully', async ({ output: o, processMocks }) => {
-    let echoedState = '';
-    mockStartCallbackServer.mockImplementation(async () => ({
-      port: 8888,
-      credentialsPromise: new Promise<{ userKey: string; keyId: string; state: string }>(
-        (resolve) => {
-          setImmediate(() => {
-            echoedState = captureOpenedUrl().params.get('state') ?? '';
-            resolve({ userKey: 'cnup_x', keyId: 'apikey_x', state: echoedState });
-          });
-        },
-      ),
-      close: vi.fn(),
-    }));
-
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
     mockOpen.mockRejectedValue(new Error('No browser found'));
 
     const { performLogin } = await import('../auth/perform-login.js');
@@ -161,23 +198,20 @@ describe('performLogin', () => {
     expect(processMocks.log).toHaveBeenCalledWith(expect.stringContaining('/cli/login'));
   });
 
+  test('a bad CANUP_URL rejects and closes the callback server', async () => {
+    vi.stubEnv('CANUP_URL', 'not a url');
+    const closeFn = vi.fn();
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer(closeFn));
+
+    const { performLogin } = await import('../auth/perform-login.js');
+
+    await expect(performLogin()).rejects.toThrow('Invalid URL');
+    expect(closeFn).toHaveBeenCalled();
+  });
+
   test('closes the callback server after receiving the result', async ({ client: c }) => {
     const closeFn = vi.fn();
-    let echoedState = '';
-
-    mockStartCallbackServer.mockImplementation(async () => ({
-      port: 9999,
-      credentialsPromise: new Promise<{ userKey: string; keyId: string; state: string }>(
-        (resolve) => {
-          setImmediate(() => {
-            echoedState = captureOpenedUrl().params.get('state') ?? '';
-            resolve({ userKey: 'cnup_x', keyId: 'apikey_x', state: echoedState });
-          });
-        },
-      ),
-      close: closeFn,
-    }));
-
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer(closeFn));
     c.getMe.mockResolvedValue({
       id: 'u1',
       email: 'a@b',

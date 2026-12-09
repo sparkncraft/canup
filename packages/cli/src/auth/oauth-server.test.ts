@@ -1,17 +1,29 @@
 import { describe, expect, vi } from 'vitest';
 import { test as baseTest } from 'vitest';
-import { startCallbackServer, type CallbackServerResult } from './oauth-server.js';
+import {
+  LoginCancelledError,
+  startCallbackServer,
+  type CallbackServerResult,
+} from './oauth-server.js';
+
+const STATE = 'nonce123';
+const NOT_FOR_THIS_LOGIN = 'not for the login in progress';
+
+async function sendCallback(
+  port: number,
+  query: Record<string, string>,
+): Promise<{ status: number; html: string }> {
+  const res = await fetch(`http://127.0.0.1:${port}/callback?${new URLSearchParams(query)}`);
+  return { status: res.status, html: await res.text() };
+}
 
 const test = baseTest
   .extend('server', async ({}, { onCleanup }) => {
     const ref: { current: CallbackServerResult | null } = { current: null };
     onCleanup(async () => {
       if (ref.current) {
-        const res = await fetch(
-          `http://127.0.0.1:${ref.current.port}/callback?error=cleanup`,
-        ).catch(() => null);
-        if (res) await res.text().catch(() => {});
-        await ref.current.credentialsPromise.catch(() => {});
+        await sendCallback(ref.current.port, { error: 'cleanup', state: STATE }).catch(() => {});
+        await ref.current.callbackPromise.catch(() => {});
         ref.current.close();
       }
     });
@@ -24,68 +36,123 @@ const test = baseTest
 
 describe('OAuth Callback Server', () => {
   test('starts and listens on 127.0.0.1 with an assigned port', async ({ server }) => {
-    server.current = await startCallbackServer();
+    server.current = await startCallbackServer(STATE);
     expect(server.current.port).toBeGreaterThan(0);
-    expect(server.current.credentialsPromise).toBeInstanceOf(Promise);
+    expect(server.current.callbackPromise).toBeInstanceOf(Promise);
     expect(typeof server.current.close).toBe('function');
   });
 
-  test('resolves credentials when callback has token + keyId + state', async ({ server }) => {
-    server.current = await startCallbackServer();
-
-    const res = await fetch(
-      `http://127.0.0.1:${server.current.port}/callback?token=cnup_userkey&keyId=apikey_xyz&state=nonce123`,
-    );
-
-    expect(res.status).toBe(200);
-    const html = await res.text();
-    expect(html).toContain('Login Successful');
-
-    const result = await server.current.credentialsPromise;
-    expect(result).toEqual({ userKey: 'cnup_userkey', keyId: 'apikey_xyz', state: 'nonce123' });
-  });
-
-  test('resolves credentials with state=undefined when callback omits state', async ({
+  test('resolves with the code when the callback carries the expected state', async ({
     server,
   }) => {
-    server.current = await startCallbackServer();
+    server.current = await startCallbackServer(STATE);
 
-    await fetch(`http://127.0.0.1:${server.current.port}/callback?token=cnup_x&keyId=apikey_y`);
+    const { status, html } = await sendCallback(server.current.port, {
+      code: 'login_code',
+      state: STATE,
+    });
 
-    const result = await server.current.credentialsPromise;
-    expect(result).toEqual({ userKey: 'cnup_x', keyId: 'apikey_y', state: undefined });
+    expect(status).toBe(200);
+    expect(html).toContain('Return to your terminal');
+    await expect(server.current.callbackPromise).resolves.toEqual({ code: 'login_code' });
   });
 
-  test('rejects when callback is missing keyId', async ({ server }) => {
-    server.current = await startCallbackServer();
+  test('a callback without state is a bad request', async ({ server }) => {
+    server.current = await startCallbackServer(STATE);
 
-    const res = await fetch(`http://127.0.0.1:${server.current.port}/callback?token=cnup_only`);
-    expect(res.status).toBe(400);
-    await res.text();
+    const { status, html } = await sendCallback(server.current.port, { code: 'login_code' });
+
+    expect(status).toBe(400);
+    expect(html).toContain(NOT_FOR_THIS_LOGIN);
   });
 
-  test('rejects when callback is missing token', async ({ server }) => {
-    server.current = await startCallbackServer();
+  test('a code with the wrong state is ignored and the login keeps waiting', async ({ server }) => {
+    server.current = await startCallbackServer(STATE);
 
-    const res = await fetch(`http://127.0.0.1:${server.current.port}/callback?keyId=apikey_only`);
-    expect(res.status).toBe(400);
-    await res.text();
+    const ignored = await sendCallback(server.current.port, {
+      code: 'other_code',
+      state: 'other-login',
+    });
+    expect(ignored.status).toBe(400);
+    expect(ignored.html).toContain(NOT_FOR_THIS_LOGIN);
+
+    await sendCallback(server.current.port, { code: 'login_code', state: STATE });
+    await expect(server.current.callbackPromise).resolves.toEqual({ code: 'login_code' });
   });
 
-  test('rejects when callback is received with error parameter', async ({ server }) => {
-    server.current = await startCallbackServer();
+  test('a cancel with the wrong state is ignored and the login keeps waiting', async ({
+    server,
+  }) => {
+    server.current = await startCallbackServer(STATE);
 
-    const res = await fetch(`http://127.0.0.1:${server.current.port}/callback?error=access_denied`);
+    const ignored = await sendCallback(server.current.port, {
+      error: 'access_denied',
+      state: 'other-login',
+    });
+    expect(ignored.status).toBe(400);
+    expect(ignored.html).toContain(NOT_FOR_THIS_LOGIN);
 
-    expect(res.status).toBe(200);
-    const html = await res.text();
+    await sendCallback(server.current.port, { code: 'login_code', state: STATE });
+    await expect(server.current.callbackPromise).resolves.toEqual({ code: 'login_code' });
+  });
+
+  test('a callback without code is a bad request and keeps waiting', async ({ server }) => {
+    server.current = await startCallbackServer(STATE);
+
+    const bad = await sendCallback(server.current.port, { state: STATE });
+    expect(bad.status).toBe(400);
+
+    await sendCallback(server.current.port, { code: 'login_code', state: STATE });
+    await expect(server.current.callbackPromise).resolves.toEqual({ code: 'login_code' });
+  });
+
+  test('a callback carrying token= is a bad request', async ({ server }) => {
+    server.current = await startCallbackServer(STATE);
+
+    const { status } = await sendCallback(server.current.port, {
+      token: 'cnup_userkey',
+      keyId: 'apikey_xyz',
+      state: STATE,
+    });
+
+    expect(status).toBe(400);
+  });
+
+  test('a cancelled login rejects with exactly "Login cancelled."', async ({ server }) => {
+    server.current = await startCallbackServer(STATE);
+
+    const { status, html } = await sendCallback(server.current.port, {
+      error: 'access_denied',
+      state: STATE,
+    });
+
+    expect(status).toBe(200);
+    expect(html).toContain('Login Cancelled');
+
+    const err = await server.current.callbackPromise.catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LoginCancelledError);
+    expect((err as Error).message).toBe('Login cancelled.');
+  });
+
+  test('rejects on any other error and shows it escaped', async ({ server }) => {
+    server.current = await startCallbackServer(STATE);
+
+    const { status, html } = await sendCallback(server.current.port, {
+      error: '<b>server_error</b>',
+      state: STATE,
+    });
+
+    expect(status).toBe(200);
     expect(html).toContain('Login Failed');
+    expect(html).toContain('&lt;b&gt;server_error&lt;/b&gt;');
 
-    await expect(server.current.credentialsPromise).rejects.toThrow('access_denied');
+    await expect(server.current.callbackPromise).rejects.toThrow(
+      'OAuth error: <b>server_error</b>',
+    );
   });
 
   test('returns 404 for non-callback paths', async ({ server }) => {
-    server.current = await startCallbackServer();
+    server.current = await startCallbackServer(STATE);
 
     const res = await fetch(`http://127.0.0.1:${server.current.port}/other`);
     expect(res.status).toBe(404);
@@ -93,10 +160,10 @@ describe('OAuth Callback Server', () => {
   });
 
   test('rejects with timeout after 120 seconds of no callback', async ({ server, timers: _ }) => {
-    server.current = await startCallbackServer();
+    server.current = await startCallbackServer(STATE);
 
     await vi.advanceTimersByTimeAsync(120_000);
 
-    await expect(server.current.credentialsPromise).rejects.toThrow('timed out');
+    await expect(server.current.callbackPromise).rejects.toThrow('timed out');
   });
 });
