@@ -1,32 +1,44 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import { URL } from 'node:url';
 
-export interface CredentialsCallbackResult {
-  userKey: string;
-  keyId: string;
-  state?: string;
+/** The `error` the login page redirects with when the user cancels instead of approving. */
+const ACCESS_DENIED_ERROR = 'access_denied';
+
+export interface AuthorizationCallback {
+  code: string;
 }
 
 export interface CallbackServerResult {
   /** The port the server is listening on (OS-assigned) */
   port: number;
-  /** Resolves with credentials when the OAuth callback is received. Throws on error. */
-  credentialsPromise: Promise<CredentialsCallbackResult>;
+  /** Resolves with the one-time code from the browser redirect. Throws on error. */
+  callbackPromise: Promise<AuthorizationCallback>;
   /** Close the server */
   close: () => void;
 }
 
-interface CredentialsOk {
+/** The user cancelled the login in the browser. */
+export class LoginCancelledError extends Error {
+  constructor() {
+    super('Login cancelled.');
+    this.name = 'LoginCancelledError';
+  }
+}
+
+interface CallbackOk {
   ok: true;
-  result: CredentialsCallbackResult;
+  result: AuthorizationCallback;
 }
 
-interface CredentialsErr {
+interface CallbackErr {
   ok: false;
-  error: string;
+  error: Error;
 }
 
-type CallbackOutcome = CredentialsOk | CredentialsErr;
+type CallbackOutcome = CallbackOk | CallbackErr;
+
+const LOGIN_TIMEOUT_MS = 120_000;
+const LOGIN_TIMEOUT_SECONDS = LOGIN_TIMEOUT_MS / 1000;
 
 /**
  * Start a local HTTP callback server for receiving the OAuth redirect.
@@ -34,76 +46,78 @@ type CallbackOutcome = CredentialsOk | CredentialsErr;
  * The server listens on 127.0.0.1 (never localhost, which can resolve to an
  * external interface) with port 0 (OS-assigned random port).
  *
- * Handles:
- * - GET /callback?token=<userKey>&keyId=<id>[&state=<x>] -> resolves credentialsPromise, serves success page
- * - GET /callback?error=...                              -> resolves with error result, serves error page
+ * Every /callback must carry `expectedState`; one without it is a reply to
+ * some other login and gets a 400 page while the server keeps waiting. With
+ * the expected state:
+ * - GET /callback?code=<code>          -> resolves callbackPromise
+ * - GET /callback?error=access_denied  -> rejects with LoginCancelledError
+ * - GET /callback?error=<other>        -> rejects with the error
+ * - GET /callback without code         -> 400 page, keeps waiting
  *
  * Automatically times out after LOGIN_TIMEOUT_SECONDS.
  */
-const LOGIN_TIMEOUT_MS = 120_000;
-const LOGIN_TIMEOUT_SECONDS = LOGIN_TIMEOUT_MS / 1000;
-
-export function startCallbackServer(): Promise<CallbackServerResult> {
+export function startCallbackServer(expectedState: string): Promise<CallbackServerResult> {
   return new Promise((resolveStart, rejectStart) => {
     let resolveOutcome: (outcome: CallbackOutcome) => void;
 
     // Result-based promise that always resolves (never rejects directly) to
-    // avoid unhandled rejection issues. The public credentialsPromise wraps
+    // avoid unhandled rejection issues. The public callbackPromise wraps
     // this to throw on error outcomes.
     const outcomePromise = new Promise<CallbackOutcome>((resolve) => {
       resolveOutcome = resolve;
     });
 
-    const credentialsPromise = outcomePromise.then((outcome) => {
+    const callbackPromise = outcomePromise.then((outcome) => {
       if (outcome.ok) return outcome.result;
-      throw new Error(outcome.error);
+      throw outcome.error;
     });
 
     // Prevent Node/Vitest unhandled-rejection warnings. The consumer still
-    // receives the rejection when they await credentialsPromise.
-    credentialsPromise.catch(() => {});
+    // receives the rejection when they await callbackPromise.
+    callbackPromise.catch(() => {});
 
     const server: Server = createServer((req, res) => {
       const url = new URL(req.url!, `http://127.0.0.1`);
 
       if (url.pathname === '/callback') {
-        const userKey = url.searchParams.get('token');
-        const keyId = url.searchParams.get('keyId');
-        const state = url.searchParams.get('state') ?? undefined;
+        const code = url.searchParams.get('code');
         const error = url.searchParams.get('error');
 
+        if (url.searchParams.get('state') !== expectedState) {
+          sendPage(res, 400, 'Bad Request', 'This reply is not for the login in progress.');
+          return;
+        }
+
+        if (error === ACCESS_DENIED_ERROR) {
+          sendPage(res, 200, 'Login Cancelled', 'You can close this tab.');
+          resolveOutcome!({ ok: false, error: new LoginCancelledError() });
+          return;
+        }
+
         if (error) {
-          res.writeHead(200, { 'Content-Type': 'text/html' });
-          res.end(`<!DOCTYPE html>
-<html><head><title>Login Failed</title></head>
-<body style="font-family: sans-serif; text-align: center; padding: 60px;">
-<h1>Login Failed</h1>
-<p>${escapeHtml(error)}</p>
-<p>You can close this tab and try again.</p>
-</body></html>`);
-          resolveOutcome!({ ok: false, error: `OAuth error: ${error}` });
+          sendPage(
+            res,
+            200,
+            'Login Failed',
+            escapeHtml(error),
+            'You can close this tab and try again.',
+          );
+          resolveOutcome!({ ok: false, error: new Error(`OAuth error: ${error}`) });
           return;
         }
 
-        if (userKey && keyId) {
-          res.writeHead(200, { 'Content-Type': 'text/html' });
-          res.end(`<!DOCTYPE html>
-<html><head><title>Login Successful</title></head>
-<body style="font-family: sans-serif; text-align: center; padding: 60px;">
-<h1>Login Successful!</h1>
-<p>You can close this tab and return to your terminal.</p>
-</body></html>`);
-          resolveOutcome!({ ok: true, result: { userKey, keyId, state } });
+        if (code) {
+          sendPage(
+            res,
+            200,
+            'Return to your terminal',
+            'The CLI is finishing your login. You can close this tab.',
+          );
+          resolveOutcome!({ ok: true, result: { code } });
           return;
         }
 
-        res.writeHead(400, { 'Content-Type': 'text/html' });
-        res.end(`<!DOCTYPE html>
-<html><head><title>Bad Request</title></head>
-<body style="font-family: sans-serif; text-align: center; padding: 60px;">
-<h1>Bad Request</h1>
-<p>Missing credentials in the callback URL.</p>
-</body></html>`);
+        sendPage(res, 400, 'Bad Request', 'Missing code in the callback URL.');
         return;
       }
 
@@ -114,7 +128,9 @@ export function startCallbackServer(): Promise<CallbackServerResult> {
     const timeout = setTimeout(() => {
       resolveOutcome!({
         ok: false,
-        error: `Login timed out. No callback received within ${LOGIN_TIMEOUT_SECONDS} seconds.`,
+        error: new Error(
+          `Login timed out. No callback received within ${LOGIN_TIMEOUT_SECONDS} seconds.`,
+        ),
       });
       server.close();
     }, LOGIN_TIMEOUT_MS);
@@ -132,7 +148,7 @@ export function startCallbackServer(): Promise<CallbackServerResult> {
       const addr = server.address() as { port: number };
       resolveStart({
         port: addr.port,
-        credentialsPromise,
+        callbackPromise,
         close,
       });
     });
@@ -141,6 +157,22 @@ export function startCallbackServer(): Promise<CallbackServerResult> {
       rejectStart(err);
     });
   });
+}
+
+/** Serve a minimal page; `paragraphs` are HTML, so escape any untrusted text first. */
+function sendPage(
+  res: ServerResponse,
+  status: number,
+  title: string,
+  ...paragraphs: string[]
+): void {
+  res.writeHead(status, { 'Content-Type': 'text/html' });
+  res.end(`<!DOCTYPE html>
+<html><head><title>${title}</title></head>
+<body style="font-family: sans-serif; text-align: center; padding: 60px;">
+<h1>${title}</h1>
+${paragraphs.map((paragraph) => `<p>${paragraph}</p>`).join('\n')}
+</body></html>`);
 }
 
 /** Escape HTML special characters to prevent XSS in error messages */

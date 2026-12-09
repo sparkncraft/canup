@@ -308,6 +308,29 @@ describe('CanupClient', () => {
     });
   });
 
+  // ──── exchangeCliLoginCode ────
+
+  describe('exchangeCliLoginCode', () => {
+    test('sends POST to /v1/cli/token with no Authorization header and returns the key', async () => {
+      const issued = { key: 'cnup_userkey', keyId: 'apikey_abc' };
+      mockFetch.mockResolvedValueOnce(okResponse(issued));
+      const client = new CanupClient({ apiUrl: 'https://test.api' });
+      const result = await client.exchangeCliLoginCode({
+        code: 'login_code',
+        codeVerifier: 'verifier',
+      });
+
+      expect(fetchUrl()).toBe('https://test.api/v1/cli/token');
+      expect(fetchOpts().method).toBe('POST');
+      expect(fetchOpts().headers).not.toHaveProperty('Authorization');
+      expect(JSON.parse(fetchOpts().body as string)).toEqual({
+        code: 'login_code',
+        codeVerifier: 'verifier',
+      });
+      expect(result).toEqual(issued);
+    });
+  });
+
   // ──── registerApp ────
 
   describe('registerApp', () => {

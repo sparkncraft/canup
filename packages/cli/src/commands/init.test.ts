@@ -2,6 +2,7 @@ import { describe, expect, vi } from 'vitest';
 import { CanupError } from '@canup/contracts';
 import { test, output, client, tokenStore, projectConfig } from '#test/fixtures.js';
 import { CanupClient } from '../api-client.js';
+import { LoginCancelledError } from '../auth/oauth-server.js';
 
 // Local mocks referenced in vi.mock() factories -- must be hoisted
 const {
@@ -204,6 +205,22 @@ describe('init command', () => {
       expect(processMocks.exit).toHaveBeenCalledWith(1);
       expect(client.createApiKey).not.toHaveBeenCalled();
       expect(tokenStore.saveApiKey).not.toHaveBeenCalled();
+    });
+
+    test('prints exactly "Login cancelled." when the login is cancelled', async ({
+      output,
+      processMocks,
+    }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue(null);
+      tokenStore.loadCredentials.mockReturnValue(null);
+      mockPerformLogin.mockRejectedValue(new LoginCancelledError());
+
+      await runInit();
+
+      expect(output.error).toHaveBeenNthCalledWith(1, 'Login cancelled.');
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(client.createApiKey).not.toHaveBeenCalled();
     });
 
     test.for([

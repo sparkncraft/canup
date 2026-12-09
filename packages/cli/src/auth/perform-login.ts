@@ -1,7 +1,8 @@
 import { hostname as osHostname } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import open from 'open';
-import { startCallbackServer } from './oauth-server.js';
+import { startCallbackServer, type AuthorizationCallback } from './oauth-server.js';
+import { createPkcePair, PKCE_CHALLENGE_METHOD } from './pkce.js';
 import { saveCredentials, type UserCredentials } from './token-store.js';
 import { CanupClient } from '../api-client.js';
 import { DEFAULT_CANUP_URL } from '@canup/contracts';
@@ -10,56 +11,55 @@ import { info, success } from '../ui/output.js';
 const STATE_NONCE_BYTES = 16;
 
 /**
- * Perform the full OAuth login flow:
+ * Perform the full OAuth login flow (authorization code with PKCE):
  *
  * 1. Start a local callback server (random OS-assigned port).
- * 2. Open the browser to the CLI login page with `port`, `host`, and a
- *    fresh `state` nonce.
- * 3. Wait for the loopback callback with `{ token, keyId, state }`.
- * 4. Verify the echoed state matches what we sent. Reject otherwise.
+ * 2. Open the browser to the CLI login page with `port`, `host`, a fresh
+ *    `state` nonce and the PKCE `code_challenge`.
+ * 3. Wait for the loopback callback carrying the state we sent and a
+ *    one-time `code`; the callback server ignores replies with any other state.
+ * 4. Exchange the code and the PKCE verifier for an API key, so the key
+ *    never travels in a URL.
  * 5. Save credentials and print "Logged in as <email>."
  *
  * Returns the saved credentials for callers/tests that want them.
  */
 export async function performLogin(): Promise<UserCredentials> {
   const apiUrl = process.env.CANUP_URL ?? DEFAULT_CANUP_URL;
-  const { port, credentialsPromise, close } = await startCallbackServer();
-
   const host = osHostname();
   const state = randomBytes(STATE_NONCE_BYTES).toString('hex');
+  const pkce = createPkcePair();
+  const { port, callbackPromise, close } = await startCallbackServer(state);
 
-  const url = new URL('/cli/login', apiUrl);
-  url.searchParams.set('port', String(port));
-  if (host) url.searchParams.set('host', host);
-  url.searchParams.set('state', state);
-  const targetUrl = url.toString();
-
-  info('Opening browser for GitHub login...');
-
+  let callback: AuthorizationCallback;
   try {
-    await open(targetUrl);
-  } catch {
-    info('Could not open browser automatically.');
-    console.log(`Please open this URL in your browser:\n\n  ${targetUrl}\n`);
-  }
+    const url = new URL('/cli/login', apiUrl);
+    url.searchParams.set('port', String(port));
+    if (host) url.searchParams.set('host', host);
+    url.searchParams.set('state', state);
+    url.searchParams.set('code_challenge', pkce.challenge);
+    url.searchParams.set('code_challenge_method', PKCE_CHALLENGE_METHOD);
+    const targetUrl = url.toString();
 
-  let result;
-  try {
-    result = await credentialsPromise;
+    info('Opening browser for GitHub login...');
+
+    try {
+      await open(targetUrl);
+    } catch {
+      info('Could not open browser automatically.');
+      console.log(`Please open this URL in your browser:\n\n  ${targetUrl}\n`);
+    }
+
+    callback = await callbackPromise;
   } finally {
     close();
   }
 
-  // Strict state check — covers both 'missing' and 'mismatched'. We always
-  // generate a nonce and the server always echoes it, so anything else is
-  // either a stripped callback or cross-session interference.
-  if (result.state !== state) {
-    throw new Error(
-      'State mismatch — possible cross-session interference or stripped callback. Try `canup login` again.',
-    );
-  }
-
-  const credentials: UserCredentials = { userKey: result.userKey, keyId: result.keyId };
+  const issued = await new CanupClient({ apiUrl }).exchangeCliLoginCode({
+    code: callback.code,
+    codeVerifier: pkce.verifier,
+  });
+  const credentials: UserCredentials = { userKey: issued.key, keyId: issued.keyId };
   saveCredentials(credentials);
 
   // Fetch identity for the success message. This also confirms the key
