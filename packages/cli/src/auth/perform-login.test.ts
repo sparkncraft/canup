@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { describe, expect, vi, type Mock } from 'vitest';
 import { CanupError, type CliTokenRequest } from '@canup/contracts';
 import { test as baseTest, output, client, tokenStore } from '#test/fixtures.js';
@@ -29,14 +30,23 @@ vi.mock('open', () => ({
 }));
 
 /**
- * Every login reaches the mock API client, whose default responses are applied
- * when its fixture runs (`mockReset` clears them between tests), so it runs
- * for every test, used or not.
+ * Set up for every test, used or not: the mock API client's default responses
+ * (its fixture applies them; `mockReset` clears them between tests), captured
+ * console output for the printed login URL, and a browser opener: `open`
+ * resolves with the process it spawned.
  */
-const test = baseTest.extend<{ sharedMocks: void }>({
+const test = baseTest.extend<{ sharedMocks: void; opener: EventEmitter }>({
   sharedMocks: [
-    async ({ client: _ }, use) => {
+    async ({ client: _, processMocks: _processMocks }, use) => {
       await use();
+    },
+    { auto: true },
+  ],
+  opener: [
+    async ({}, use) => {
+      const opener = new EventEmitter();
+      mockOpen.mockResolvedValue(opener);
+      await use(opener);
     },
     { auto: true },
   ],
@@ -187,15 +197,49 @@ describe('performLogin', () => {
     expect(tokenStore.saveCredentials).not.toHaveBeenCalled();
   });
 
-  test('handles browser open failure gracefully', async ({ output: o, processMocks }) => {
+  test('prints the login URL even when the browser opens', async ({ processMocks }) => {
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+
+    const { performLogin } = await import('../auth/perform-login.js');
+    await performLogin();
+
+    expect(processMocks.log).toHaveBeenCalledWith(expect.stringContaining(captureOpenedUrl().href));
+  });
+
+  test('when open rejects, the login still completes from the callback', async ({
+    processMocks,
+  }) => {
     mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
     mockOpen.mockRejectedValue(new Error('No browser found'));
 
     const { performLogin } = await import('../auth/perform-login.js');
     await performLogin();
 
-    expect(o.info).toHaveBeenCalledWith('Could not open browser automatically.');
     expect(processMocks.log).toHaveBeenCalledWith(expect.stringContaining('/cli/login'));
+    expect(tokenStore.saveCredentials).toHaveBeenCalled();
+  });
+
+  test('when the opener emits an error, the login neither crashes nor stops waiting', async ({
+    opener,
+  }) => {
+    let deliverCallback!: (callback: { code: string }) => void;
+    mockStartCallbackServer.mockImplementation(async () => ({
+      port: PORT,
+      callbackPromise: new Promise<{ code: string }>((resolve) => {
+        deliverCallback = resolve;
+      }),
+      close: vi.fn(),
+    }));
+
+    const { performLogin } = await import('../auth/perform-login.js');
+    const login = performLogin();
+    await vi.waitFor(() => expect(mockOpen).toHaveBeenCalled());
+
+    expect(() => opener.emit('error', new Error('spawn xdg-open ENOENT'))).not.toThrow();
+
+    deliverCallback({ code: LOGIN_CODE });
+    await login;
+    expect(tokenStore.saveCredentials).toHaveBeenCalled();
   });
 
   test('a bad CANUP_URL rejects and closes the callback server', async () => {
