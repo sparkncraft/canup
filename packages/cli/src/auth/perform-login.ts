@@ -14,8 +14,8 @@ const STATE_NONCE_BYTES = 16;
  * Perform the full OAuth login flow (authorization code with PKCE):
  *
  * 1. Start a local callback server (random OS-assigned port).
- * 2. Open the browser to the CLI login page with `port`, `host`, a fresh
- *    `state` nonce and the PKCE `code_challenge`.
+ * 2. Print the CLI login page URL, with `port`, `host`, a fresh `state`
+ *    nonce and the PKCE `code_challenge`, and try to open it in the browser.
  * 3. Wait for the loopback callback carrying the state we sent and a
  *    one-time `code`; the callback server ignores replies with any other state.
  * 4. Exchange the code and the PKCE verifier for an API key, so the key
@@ -42,13 +42,8 @@ export async function performLogin(): Promise<UserCredentials> {
     const targetUrl = url.toString();
 
     info('Opening browser for GitHub login...');
-
-    try {
-      await open(targetUrl);
-    } catch {
-      info('Could not open browser automatically.');
-      console.log(`Please open this URL in your browser:\n\n  ${targetUrl}\n`);
-    }
+    console.log(`If the browser does not open, go to:\n\n  ${targetUrl}\n`);
+    await openBrowser(targetUrl);
 
     callback = await callbackPromise;
   } finally {
@@ -75,4 +70,19 @@ export async function performLogin(): Promise<UserCredentials> {
   }
 
   return credentials;
+}
+
+/**
+ * Best effort: the URL is already on screen, so a browser that cannot be
+ * opened (SSH, containers, no `xdg-open`) must not stop the login.
+ */
+async function openBrowser(url: string): Promise<void> {
+  try {
+    const opener = await open(url);
+    // `open` reports a missing opener as an 'error' event on the spawned
+    // process, not as a rejection; left unhandled, that event crashes the CLI.
+    opener.on('error', () => {});
+  } catch {
+    // The user opens the URL by hand.
+  }
 }
