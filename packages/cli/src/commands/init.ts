@@ -288,7 +288,7 @@ export function registerInitCommand(program: Command): void {
         }
 
         if (isCanupError(err) && err.code === 'APP_OWNERSHIP_CONFLICT') {
-          error('This Canva App ID is already registered by another user.');
+          error(err.message);
           process.exit(1);
         }
 
