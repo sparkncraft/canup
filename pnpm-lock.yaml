@@ -174,8 +174,8 @@ importers:
         version: 4.1.0
     devDependencies:
       '@canup/contracts':
-        specifier: ^0.2.1
-        version: 0.2.1
+        specifier: ^0.2.2
+        version: 0.2.3
       '@canva/app-i18n-kit':
         specifier: ^1.2.0
         version: 1.2.0(@formatjs/intl@3.1.8(typescript@5.9.3))(intl-messageformat@10.7.18)(react-dom@19.2.4(react@19.2.4))(react-intl@7.1.11(react@19.2.4)(typescript@5.9.3))(react@19.2.4)
@@ -288,9 +288,6 @@ packages:
 
   '@braidai/lang@1.1.2':
     resolution: {integrity: sha512-qBcknbBufNHlui137Hft8xauQMTZDKdophmLFv05r2eNmdIv/MlPuP4TdUknHG68UdWLgVZwgxVe735HzJNIwA==}
-
-  '@canup/contracts@0.2.1':
-    resolution: {integrity: sha512-N68U4i0k/tZ9JUHBXsKIFVZHbHBYIUrU73o1lkpNV2yP8QJ7eHjMxafhmmFs10wnc7MnUAh50lzIc6dNKyeDDQ==}
 
   '@canup/contracts@0.2.3':
     resolution: {integrity: sha512-Fu1kcH5J+w9556crRmuT9DkCNdnHz4g0wpYyFu6LIQ1DTqKGi/tc2MLfhJMOa4Roaeex+QSkk3e79f3hpzu3VA==}
@@ -3932,8 +3929,6 @@ snapshots:
   '@bcoe/v8-coverage@1.0.2': {}
 
   '@braidai/lang@1.1.2': {}
-
-  '@canup/contracts@0.2.1': {}
 
   '@canup/contracts@0.2.3': {}
 

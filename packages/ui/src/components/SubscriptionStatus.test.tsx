@@ -20,6 +20,7 @@ function customer(over: Partial<ReturnType<typeof useCustomer>> = {}) {
   return {
     appName: 'Acme',
     subscriptionStatus: 'active',
+    planName: null,
     cancelAt: null,
     trialEnd: null,
     email: null,
@@ -47,16 +48,28 @@ describe('SubscriptionStatus', () => {
     expect(screen.getByTestId('manage').textContent).toBe('Acme');
   });
 
+  test("active with planName reads You're subscribed to App Plan", () => {
+    mockUseCustomer.mockReturnValue(customer({ planName: 'Pro' }));
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getByText("You're subscribed to Acme Pro.")).toBeTruthy();
+  });
+
+  test('active without planName falls back to the app name alone', () => {
+    mockUseCustomer.mockReturnValue(customer({ planName: null }));
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getByText("You're subscribed to Acme.")).toBeTruthy();
+  });
+
   test('active + cancelAt: shows the cancellation date line', () => {
     mockUseCustomer.mockReturnValue(customer({ cancelAt: '2026-08-01T00:00:00.000Z' }));
     renderWithCanva(<SubscriptionStatus />);
     expect(screen.getByText(/Subscription ends .*2026/)).toBeTruthy();
   });
 
-  test('active + email: shows the logged-in-as line', () => {
+  test('billing email line is labelled Billing email', () => {
     mockUseCustomer.mockReturnValue(customer({ email: 'user@example.com' }));
     renderWithCanva(<SubscriptionStatus />);
-    expect(screen.getByText("You're logged in as user@example.com.")).toBeTruthy();
+    expect(screen.getByText('Billing email: user@example.com.')).toBeTruthy();
   });
 
   test('trialing: shows trial status, trial-end date, and a manage CTA', () => {

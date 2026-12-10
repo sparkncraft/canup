@@ -64,8 +64,8 @@ shows a reason and a resolution. Pass `showCredits={false}` for the bare button.
 ### `<ActionCredits action>`
 
 Per-action credit status: how many credits remain, when they refresh, and — when the balance is
-exhausted — a critical alert with a "Buy credits" call to action. Renders nothing for actions that
-aren't credit-metered.
+exhausted — a critical alert with a call to action: "Buy credits" for a user without a subscription,
+"Manage subscription" for a subscriber. Renders nothing for actions that aren't credit-metered.
 
 ### `<SubscriptionStatus>`
 
@@ -79,8 +79,8 @@ For full control, the same data the components use is available directly:
 
 - `useAction(action)` — run an action and track its loading / error state.
 - `useCredits(action)` — live per-action credit balance.
-- `useCustomer()` — live customer-level billing state (app name, subscription status, trial /
-  cancellation dates, email).
+- `useCustomer()` — live customer-level billing state (app name, subscription status, plan name,
+  trial / cancellation dates, billing email).
 
 ```tsx
 import { useAction, useCredits } from '@canup/ui';

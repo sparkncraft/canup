@@ -85,6 +85,7 @@ function customer(overrides: Record<string, unknown> = {}) {
   return {
     appName: 'Acme',
     subscriptionStatus: 'active' as const,
+    planName: 'Pro',
     cancelAt: null,
     trialEnd: null,
     email: 'subscriber@example.com',
