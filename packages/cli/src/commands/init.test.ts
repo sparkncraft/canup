@@ -401,14 +401,16 @@ describe('init command', () => {
     expect(mockSaveProjectConfig).toHaveBeenCalledWith(process.cwd(), { appId: 'AAFtest100' });
   });
 
-  test('handles 409 conflict when another user owns the Canva App ID', async ({
+  test('prints the server message when another account owns the Canva App ID', async ({
     output,
     processMocks,
   }) => {
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
 
-    const apiError = new CanupError('APP_OWNERSHIP_CONFLICT', 'Conflict', 409);
+    const serverMessage =
+      "Canva app 'AAFconflict' is already registered to another CanUp account. If you own this app, contact us to have it transferred to you: https://canup.link/contact";
+    const apiError = new CanupError('APP_OWNERSHIP_CONFLICT', serverMessage, 409);
     client.registerApp.mockRejectedValue(apiError);
 
     const { Command } = await import('commander');
@@ -421,9 +423,7 @@ describe('init command', () => {
       from: 'user',
     });
 
-    expect(output.error).toHaveBeenCalledWith(
-      expect.stringContaining('already registered by another user'),
-    );
+    expect(output.error).toHaveBeenNthCalledWith(1, serverMessage);
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
