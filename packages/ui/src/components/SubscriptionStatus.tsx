@@ -9,7 +9,8 @@ import { ManageSubscriptionLink, SubscribeLink } from '../internal/billing.js';
  * Customer-level billing surface — the account-area half of Canva's
  * Monetization Status pattern. Renders the state matching the live subscription:
  *
- *  - `active`    → "subscribed" + a manage CTA (+ a cancel-scheduled line)
+ *  - `active`    → "subscribed" (naming the plan when known) + a manage CTA
+ *                   (+ a cancel-scheduled line)
  *  - `trialing`  → "on a trial" + trial-end date + a manage CTA
  *  - `past_due`  → a critical Alert + a manage CTA
  *  - `none`      → "free plan" + a subscribe CTA when Stripe is connected, else nothing
@@ -19,8 +20,16 @@ import { ManageSubscriptionLink, SubscribeLink } from '../internal/billing.js';
  * so attribution is never missing.
  */
 export function SubscriptionStatus() {
-  const { appName, subscriptionStatus, cancelAt, trialEnd, email, billingAvailable, loading } =
-    useCustomer();
+  const {
+    appName,
+    subscriptionStatus,
+    planName,
+    cancelAt,
+    trialEnd,
+    email,
+    billingAvailable,
+    loading,
+  } = useCustomer();
   const intl = useIntl();
 
   if (loading) return <TextPlaceholder size="small" />;
@@ -32,7 +41,7 @@ export function SubscriptionStatus() {
   const emailLine =
     email != null ? (
       <Text size="xsmall" tone="tertiary">
-        {intl.formatMessage(m.loggedInAs, { email })}
+        {intl.formatMessage(m.billingEmail, { email })}
       </Text>
     ) : null;
 
@@ -45,7 +54,9 @@ export function SubscriptionStatus() {
               account/billing detail lines sit 1u below, per Canva's pattern. */}
           <Rows spacing="0" align="center">
             <Text alignment="center" tone="secondary" size="small">
-              {intl.formatMessage(m.subscribed, { appName })}
+              {planName != null
+                ? intl.formatMessage(m.subscribedToPlan, { appName, planName })
+                : intl.formatMessage(m.subscribed, { appName })}
             </Text>
             <ManageSubscriptionLink appName={appName} />
           </Rows>

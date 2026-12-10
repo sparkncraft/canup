@@ -7,11 +7,14 @@ import { useCustomer } from '../hooks/use-customer.js';
 
 vi.mock('../hooks/use-credits.js', () => ({ useCredits: vi.fn() }));
 vi.mock('../hooks/use-customer.js', () => ({ useCustomer: vi.fn() }));
-// The buy CTA (gate + mint) is unit-tested in billing.test; here we only assert
-// ActionCredits renders it with the right app name.
+// The CTAs (gate + mint) are unit-tested in billing.test; here we only assert
+// which one ActionCredits renders, with the right app name.
 vi.mock('../internal/billing.js', () => ({
   BuyCreditsLink: ({ appName }: { appName: string }) => (
     <div data-testid="buy-credits">{appName}</div>
+  ),
+  ManageSubscriptionLink: ({ appName }: { appName: string }) => (
+    <div data-testid="manage">{appName}</div>
   ),
 }));
 
@@ -34,6 +37,7 @@ function customer(over: Partial<ReturnType<typeof useCustomer>> = {}) {
   return {
     appName: 'Acme',
     subscriptionStatus: 'active',
+    planName: null,
     cancelAt: null,
     trialEnd: null,
     email: null,
@@ -90,16 +94,34 @@ describe('ActionCredits', () => {
     },
   );
 
-  test('renders a critical alert with a buy CTA when exhausted', () => {
+  test('exhausted and unsubscribed still shows Buy credits', () => {
     mockUseCredits.mockReturnValue(
       credits({ used: 100, remaining: 0, resetAt: '2026-06-15T00:00:00.000Z' }),
     );
+    mockUseCustomer.mockReturnValue(customer({ subscriptionStatus: 'none' }));
     renderWithCanva(<ActionCredits action="generate" />);
 
     expect(screen.getByText("You're out of Acme credits.")).toBeTruthy();
     expect(screen.getByText(/Credits refresh .*2026/)).toBeTruthy();
     expect(screen.getByTestId('buy-credits').textContent).toBe('Acme');
+    expect(screen.queryByTestId('manage')).toBeNull();
   });
+
+  test.for(['active', 'trialing', 'past_due'] as const)(
+    'exhausted and subscribed (%s) shows Manage subscription, not Buy credits',
+    (subscriptionStatus) => {
+      mockUseCredits.mockReturnValue(
+        credits({ used: 100, remaining: 0, resetAt: '2026-06-15T00:00:00.000Z' }),
+      );
+      mockUseCustomer.mockReturnValue(customer({ subscriptionStatus }));
+      renderWithCanva(<ActionCredits action="generate" />);
+
+      expect(screen.getByText("You're out of Acme credits.")).toBeTruthy();
+      expect(screen.getByText(/Credits refresh .*2026/)).toBeTruthy();
+      expect(screen.getByTestId('manage').textContent).toBe('Acme');
+      expect(screen.queryByTestId('buy-credits')).toBeNull();
+    },
+  );
 
   test('renders nothing for a pure-subscription action (quota null)', () => {
     mockUseCredits.mockReturnValue(credits({ quota: null }));

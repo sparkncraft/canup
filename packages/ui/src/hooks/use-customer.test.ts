@@ -26,6 +26,7 @@ const release = vi.fn();
 const mockCustomer: Customer = {
   appName: 'Acme',
   subscriptionStatus: 'active',
+  planName: 'Pro',
   cancelAt: null,
   trialEnd: null,
   email: 'subscriber@example.com',
@@ -49,6 +50,7 @@ describe('useCustomer', () => {
 
     expect(result.current.appName).toBeNull();
     expect(result.current.subscriptionStatus).toBeNull();
+    expect(result.current.planName).toBeNull();
     expect(result.current.cancelAt).toBeNull();
     expect(result.current.trialEnd).toBeNull();
     expect(result.current.email).toBeNull();
@@ -70,6 +72,25 @@ describe('useCustomer', () => {
     expect(result.current.email).toBe('subscriber@example.com');
     expect(result.current.billingAvailable).toBe(true);
     expect(result.current.loading).toBe(false);
+  });
+
+  test('exposes the plan name, null when there is no subscription', async () => {
+    const { result } = renderHook(() => useCustomer());
+
+    await waitFor(() => {
+      expect(result.current.planName).toBe('Pro');
+    });
+
+    queryClient.setQueryData<Customer>(customerKey(), {
+      ...mockCustomer,
+      subscriptionStatus: 'none',
+      planName: null,
+    });
+
+    await waitFor(() => {
+      expect(result.current.subscriptionStatus).toBe('none');
+    });
+    expect(result.current.planName).toBeNull();
   });
 
   test('surfaces trialEnd and cancelAt when present', async () => {

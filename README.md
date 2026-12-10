@@ -62,8 +62,9 @@ default; pass `showCredits={false}` to render the button alone.
 ### `<ActionCredits action>`
 
 Per-action credit status: how many credits remain, when they refresh, and -- when the
-balance is exhausted -- a critical alert with a "Buy credits" call to action. Renders
-nothing for actions that aren't credit-metered. Use it standalone, or let `<ActionButton>`
+balance is exhausted -- a critical alert with a call to action: "Buy credits" for a user
+without a subscription, "Manage subscription" for a subscriber. Renders nothing for
+actions that aren't credit-metered. Use it standalone, or let `<ActionButton>`
 render it for you (on by default).
 
 ### `<SubscriptionStatus>`
@@ -83,9 +84,8 @@ The app name is resolved server-side -- no configuration needed. Payment calls t
 are automatically hidden on platforms that don't permit external payment flows (e.g. iOS),
 while status still shows.
 
-Components are localized for the Canva-supported languages via
-[`AppI18nProvider`](https://www.canva.dev/docs/apps/localization/), with English as the
-default fallback.
+Components follow your app's language automatically, in the Canva-supported languages, with
+English as the fallback.
 
 See [`examples/canva-app`](./examples/canva-app) for a complete, compliant reference app.
 
@@ -124,7 +124,7 @@ function MyComponent() {
 - `useAction(action)` -- run an action and track its loading/error state.
 - `useCredits(action)` -- live per-action credit balance.
 - `useCustomer()` -- live customer-level billing state (app name, subscription status,
-  trial/cancellation dates, email).
+  plan name, trial/cancellation dates, billing email).
 
 ## CLI Commands
 

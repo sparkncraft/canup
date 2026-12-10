@@ -42,12 +42,17 @@ export const billingMessages = defineMessages({
 /**
  * Customer-level subscription status strings (`<SubscriptionStatus>`). Same
  * app-name attribution; `{appName}` is always set (the component renders only
- * once the customer has resolved).
+ * once the customer has resolved). `subscribedToPlan` names the plan after the
+ * app ("Acme Pro"); `subscribed` is its fallback when the plan name is unknown.
  */
 export const subscriptionMessages = defineMessages({
   subscribed: {
     id: 'canup.subscription.subscribed',
     defaultMessage: "You're subscribed to {appName}.",
+  },
+  subscribedToPlan: {
+    id: 'canup.subscription.subscribedToPlan',
+    defaultMessage: "You're subscribed to {appName} {planName}.",
   },
   manage: {
     id: 'canup.subscription.manage',
@@ -77,8 +82,8 @@ export const subscriptionMessages = defineMessages({
     id: 'canup.subscription.subscribe',
     defaultMessage: 'Subscribe to {appName}',
   },
-  loggedInAs: {
-    id: 'canup.subscription.loggedInAs',
-    defaultMessage: "You're logged in as {email}.",
+  billingEmail: {
+    id: 'canup.subscription.billingEmail',
+    defaultMessage: 'Billing email: {email}.',
   },
 });

@@ -18,16 +18,8 @@ Pair it with [`@canup/cli`](https://www.npmjs.com/package/@canup/cli) to scaffol
 npm install @canup/ui
 ```
 
-### Peer dependencies
-
-`@canup/ui` targets Canva's current app baseline and expects these to already be present in your app:
-
-| Peer                              | Range              |
-| --------------------------------- | ------------------ |
-| `react`                           | `>=19 <20`         |
-| `@canva/app-ui-kit`               | `>=5 <6`           |
-| `@canva/platform`, `@canva/user`  | `>=2`              |
-| `react-intl`                      | `>=6.6.8 <=7.1.11` |
+Works in any app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit):
+it uses the React, App UI Kit and `react-intl` your app already has, so there is nothing else to install.
 
 ## Quick start
 
@@ -64,8 +56,8 @@ shows a reason and a resolution. Pass `showCredits={false}` for the bare button.
 ### `<ActionCredits action>`
 
 Per-action credit status: how many credits remain, when they refresh, and — when the balance is
-exhausted — a critical alert with a "Buy credits" call to action. Renders nothing for actions that
-aren't credit-metered.
+exhausted — a critical alert with a call to action: "Buy credits" for a user without a subscription,
+"Manage subscription" for a subscriber. Renders nothing for actions that aren't credit-metered.
 
 ### `<SubscriptionStatus>`
 
@@ -79,8 +71,8 @@ For full control, the same data the components use is available directly:
 
 - `useAction(action)` — run an action and track its loading / error state.
 - `useCredits(action)` — live per-action credit balance.
-- `useCustomer()` — live customer-level billing state (app name, subscription status, trial /
-  cancellation dates, email).
+- `useCustomer()` — live customer-level billing state (app name, subscription status, plan name,
+  trial / cancellation dates, billing email).
 
 ```tsx
 import { useAction, useCredits } from '@canup/ui';
@@ -100,8 +92,8 @@ compliant layout is handled for you.
 - The **app name** is resolved server-side — no configuration needed.
 - **Payment calls to action are hidden automatically** on platforms that forbid external payment
   flows (e.g. iOS), while status still shows.
-- Copy is **localized** for Canva-supported languages via
-  [`AppI18nProvider`](https://www.canva.dev/docs/apps/localization/), with English as the fallback.
+- Copy **follows your app's language** automatically, in the Canva-supported languages, with English
+  as the fallback.
 
 See the [complete example app](https://github.com/sparkncraft/canup/tree/main/examples/canva-app) for
 a worked, compliant reference.

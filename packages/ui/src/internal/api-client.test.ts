@@ -237,6 +237,7 @@ describe('api-client', () => {
     const sampleCustomer = {
       appName: 'Acme',
       subscriptionStatus: 'active' as const,
+      planName: 'Pro',
       cancelAt: null,
       trialEnd: null,
       email: 'subscriber@example.com',

@@ -11,6 +11,8 @@ export interface UseCustomerResult {
   appName: string | null;
   /** Stripe-projected subscription status (`active` | `trialing` | `past_due` | `none`). */
   subscriptionStatus: SubscriptionStatus | null;
+  /** Display name of the subscribed plan (e.g. `Pro`), `null` when there's no subscription. */
+  planName: string | null;
   /** Cancel-at-period-end schedule, `null` when renewing normally or unsubscribed. */
   cancelAt: string | null;
   /** When the current trial ends, set only while `subscriptionStatus` is `trialing`. */
@@ -66,6 +68,7 @@ export function useCustomer(): UseCustomerResult {
   return {
     appName: customer?.appName ?? null,
     subscriptionStatus: customer?.subscriptionStatus ?? null,
+    planName: customer?.planName ?? null,
     cancelAt: customer?.cancelAt ?? null,
     trialEnd: customer?.trialEnd ?? null,
     email: customer?.email ?? null,
