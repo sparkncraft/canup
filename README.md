@@ -84,9 +84,8 @@ The app name is resolved server-side -- no configuration needed. Payment calls t
 are automatically hidden on platforms that don't permit external payment flows (e.g. iOS),
 while status still shows.
 
-Components are localized for the Canva-supported languages via
-[`AppI18nProvider`](https://www.canva.dev/docs/apps/localization/), with English as the
-default fallback.
+Components follow your app's language automatically, in the Canva-supported languages, with
+English as the fallback.
 
 See [`examples/canva-app`](./examples/canva-app) for a complete, compliant reference app.
 
