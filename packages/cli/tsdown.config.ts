@@ -6,6 +6,6 @@ export default defineConfig({
   format: 'esm',
   dts: false,
   platform: 'node',
-  target: 'node20',
+  target: 'node22',
   clean: true,
 });

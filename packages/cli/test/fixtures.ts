@@ -43,6 +43,7 @@ const _projectConfig = {
   getActionsDir: vi.fn(),
   loadProjectConfig: vi.fn(),
   CANUP_DIR: 'canup',
+  CONFIG_FILE: 'canup.json',
   DEFAULT_ACTIONS_DIR: 'actions',
 };
 

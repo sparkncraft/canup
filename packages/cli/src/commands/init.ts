@@ -1,8 +1,7 @@
 import type { Command } from 'commander';
 import type { PackageJson } from 'type-fest';
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import { input, select, Separator } from '@inquirer/prompts';
 import {
   loadApiKey,
@@ -17,14 +16,40 @@ import {
   loadProjectConfig,
   saveProjectConfig,
   CANUP_DIR,
+  CONFIG_FILE,
   DEFAULT_ACTIONS_DIR,
   type LoadedProject,
 } from '../config/project-config.js';
 import { isCanupError } from '@canup/contracts';
 import { success, error, hint, info, label } from '../ui/output.js';
-import { reportApiError } from '../ui/api-errors.js';
+import {
+  PROMPT_CANCELLED_EXIT_CODE,
+  reportApiError,
+  reportPromptCancelled,
+} from '../ui/api-errors.js';
+import { CLI_VERSION } from '../version.js';
 
 const API_KEY_SOURCE = 'canup-cli';
+
+const NO_APP_ID_MESSAGE =
+  'No Canva App ID found. Pass --app-id or set CANVA_APP_ID in .env when not running in a terminal.';
+
+/**
+ * `CANVA_APP_ID=<value>` in a .env file. The value stays on its line and ends
+ * at whitespace, a quote or a `#` comment, so a blank value does not match.
+ */
+const CANVA_APP_ID_LINE = /^[ \t]*CANVA_APP_ID[ \t]*=[ \t]*["']?([^\s"'#]+)/m;
+
+/**
+ * The `@canup/ui` range for a CLI version: a caret range from the same
+ * major.minor, as the packages share major.minor and release patches
+ * independently. Below 1.0 a caret range admits only patches of that minor;
+ * from 1.0 it also admits later minors.
+ */
+export function uiDependencyRange(cliVersion: string): string {
+  const [major, minor] = cliVersion.split('.');
+  return `^${major}.${minor}.0`;
+}
 
 /**
  * Detect CANVA_APP_ID from a .env file in the current directory.
@@ -36,11 +61,29 @@ function detectCanvaAppId(): string | null {
   if (!existsSync(envPath)) return null;
   try {
     const content = readFileSync(envPath, 'utf-8');
-    const match = /^CANVA_APP_ID\s*=\s*["']?([^\s"']+)["']?/m.exec(content);
-    return match?.[1] ?? null;
+    return CANVA_APP_ID_LINE.exec(content)?.[1] ?? null;
   } catch {
     return null;
   }
+}
+
+/**
+ * The display name for an app being registered: --name when given; otherwise
+ * a prompt defaulting to the directory name (init is expected to run from
+ * inside the Canva app folder), or that name as is when there is no terminal.
+ */
+async function resolveAppName(nameOption: string | undefined): Promise<string> {
+  if (nameOption) return nameOption.trim();
+  const directoryName = basename(process.cwd());
+  if (!process.stdin.isTTY) {
+    info(`Using the directory name "${directoryName}" as the app name. Pass --name to change it.`);
+    return directoryName;
+  }
+  return input({
+    message: 'App name:',
+    default: directoryName,
+    validate: (v) => v.trim().length > 0 || 'Name is required',
+  });
 }
 
 /** The stored login, or a new one from the browser login flow when there is none. */
@@ -67,24 +110,47 @@ async function isProjectKeyAccepted(appId: string, apiKey: string): Promise<bool
 }
 
 /**
+ * Create a project key for the linked app. When CanUp answers APP_NOT_FOUND
+ * (the app was never registered, or was deleted in the dashboard), register
+ * it under the same ID and create the key once more.
+ */
+async function createLinkedAppKey(
+  client: CanupClient,
+  appId: string,
+  nameOption: string | undefined,
+) {
+  try {
+    return await client.createApiKey(appId, API_KEY_SOURCE);
+  } catch (err) {
+    if (!isCanupError(err) || err.code !== 'APP_NOT_FOUND') throw err;
+  }
+  info(`App ${appId} is not registered with CanUp. Registering it.`);
+  await client.registerApp(appId, await resolveAppName(nameOption));
+  return client.createApiKey(appId, API_KEY_SOURCE);
+}
+
+/**
  * Re-running `init` in a linked project keeps a project key the API accepts.
  * Without one (a fresh clone, another machine, a revoked key) it creates a new
  * key for the configured app with the user's login, logging in first if
- * needed. canup.json is left as is
- * and the app is not registered again.
+ * needed. canup.json is left as is; the app is registered only when CanUp
+ * does not know it.
  */
-async function ensureProjectKey({ config, canupDir }: LoadedProject): Promise<void> {
+async function ensureProjectKey(
+  { config, canupDir }: LoadedProject,
+  nameOption: string | undefined,
+): Promise<void> {
   const apiKey = loadApiKey(config.appId);
   if (apiKey && (await isProjectKeyAccepted(config.appId, apiKey))) {
     info('Project already initialized.');
     label('App ID', config.appId);
-    label('Config', join(canupDir, 'canup.json'));
+    label('Config', join(canupDir, CONFIG_FILE));
     return;
   }
 
   const credentials = await loadOrPerformLogin();
   const client = new CanupClient({ token: credentials.userKey });
-  const { key, prefix } = await client.createApiKey(config.appId, API_KEY_SOURCE);
+  const { key, prefix } = await createLinkedAppKey(client, config.appId, nameOption);
   saveApiKey(config.appId, key);
 
   success('Created a new API key for this project.');
@@ -107,11 +173,33 @@ export function registerInitCommand(program: Command): void {
     .option('--app-id <id>', 'Canva App ID (skip interactive prompt)')
     .option('--name <name>', 'Display name for the app (skip interactive prompt)')
     .action(async (opts: { appId?: string; name?: string }) => {
+      if (opts.name !== undefined && !opts.name.trim()) {
+        error('--name cannot be empty.');
+        process.exit(1);
+        return;
+      }
+
       try {
         // a. Already linked: make sure this machine has a working project key
         const existing = loadProjectConfig();
         if (existing) {
-          await ensureProjectKey(existing);
+          if (opts.appId && opts.appId !== existing.config.appId) {
+            error(
+              `This directory is linked to app ${existing.config.appId}. Remove ${join(existing.canupDir, CONFIG_FILE)} to link a different app.`,
+            );
+            process.exit(1);
+            return;
+          }
+          await ensureProjectKey(existing, opts.name);
+          return;
+        }
+
+        // Without a terminal nothing can be picked or typed, so the app must
+        // come from --app-id or .env; fail before logging in.
+        const detected = opts.appId ? null : detectCanvaAppId();
+        if (!opts.appId && !detected && !process.stdin.isTTY) {
+          error(NO_APP_ID_MESSAGE);
+          process.exit(1);
           return;
         }
 
@@ -119,41 +207,19 @@ export function registerInitCommand(program: Command): void {
         const credentials = await loadOrPerformLogin();
         const client = new CanupClient({ token: credentials.userKey });
 
-        // Resolve the display name for a newly registered app: use --name if
-        // provided, otherwise prompt (defaulting to the current directory's
-        // basename — the user is expected to run this from inside their
-        // Canva app folder).
-        async function resolveName(): Promise<string> {
-          if (opts.name) {
-            const trimmed = opts.name.trim();
-            if (!trimmed) {
-              error('--name cannot be empty.');
-              process.exit(1);
-            }
-            return trimmed;
-          }
-          return input({
-            message: 'App name:',
-            default: basename(process.cwd()),
-            validate: (v) => v.trim().length > 0 || 'Name is required',
-          });
-        }
-
         // c. Determine the app to link: --app-id flag, .env detection, app picker, or create new
         let appId: string | undefined;
         let isExistingApp = false;
 
         if (opts.appId) {
           // Fast path: --app-id flag provided, register directly
-          const name = await resolveName();
+          const name = await resolveAppName(opts.name);
           const app = await client.registerApp(opts.appId, name);
           appId = app.id;
         } else {
-          // Try detecting from .env
-          const detected = detectCanvaAppId();
           if (detected) {
             info(`Detected Canva App ID from .env: ${detected}`);
-            const name = await resolveName();
+            const name = await resolveAppName(opts.name);
             const app = await client.registerApp(detected, name);
             appId = app.id;
           } else {
@@ -183,21 +249,14 @@ export function registerInitCommand(program: Command): void {
 
             // If no apps exist or user chose "Create a new app", prompt for Canva App ID
             if (!appId) {
-              const rl = createInterface({ input: process.stdin, output: process.stderr });
-              let canvaAppId: string;
-              try {
-                canvaAppId = await rl.question('Enter your Canva App ID: ');
-              } finally {
-                rl.close();
-              }
+              const canvaAppId = (await input({ message: 'Canva App ID:' })).trim();
 
-              if (!canvaAppId.trim()) {
+              if (!canvaAppId) {
                 error('Canva App ID is required.');
                 process.exit(1);
               }
-              canvaAppId = canvaAppId.trim();
 
-              const name = await resolveName();
+              const name = await resolveAppName(opts.name);
               const app = await client.registerApp(canvaAppId, name);
               appId = app.id;
             }
@@ -218,17 +277,13 @@ export function registerInitCommand(program: Command): void {
 
         // h. Add @canup/ui as a dependency in the project's package.json
         try {
-          const sdkPkgPath = resolve(import.meta.dirname, '../../package.json');
-          const sdkPkg = JSON.parse(readFileSync(sdkPkgPath, 'utf-8')) as PackageJson;
-          const sdkVersion = sdkPkg.version!;
-
           const projectPkgPath = join(process.cwd(), 'package.json');
           if (existsSync(projectPkgPath)) {
             const pkgContent = readFileSync(projectPkgPath, 'utf-8');
             const pkg = JSON.parse(pkgContent) as PackageJson;
             pkg.dependencies ??= {};
             if (!pkg.dependencies['@canup/ui']) {
-              pkg.dependencies['@canup/ui'] = '^' + sdkVersion;
+              pkg.dependencies['@canup/ui'] = uiDependencyRange(CLI_VERSION);
               writeFileSync(projectPkgPath, JSON.stringify(pkg, null, 2) + '\n');
               info('Added "@canup/ui" to package.json dependencies');
             }
@@ -261,7 +316,7 @@ export function registerInitCommand(program: Command): void {
         // j. Output
         success('Project initialized');
         label('App ID', appId);
-        label('Config', join(CANUP_DIR, 'canup.json'));
+        label('Config', join(CANUP_DIR, CONFIG_FILE));
         label('API Key', `${prefix}...`);
         hint('Add the canup/ folder to your git repository.');
 
@@ -276,6 +331,11 @@ export function registerInitCommand(program: Command): void {
           }
         }
       } catch (err) {
+        if (reportPromptCancelled(err)) {
+          process.exit(PROMPT_CANCELLED_EXIT_CODE);
+          return;
+        }
+
         if (err instanceof LoginCancelledError) {
           error(err.message);
           process.exit(1);

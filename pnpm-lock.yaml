@@ -57,35 +57,35 @@ importers:
         specifier: workspace:^
         version: link:../../packages/ui
       '@canva/app-hooks':
-        specifier: ^0.0.0-beta.4
-        version: 0.0.0-beta.4(@canva/design@2.8.0(@canva/error@2.2.1))(@canva/platform@2.2.2(@canva/error@2.2.1))(react@19.2.4)
+        specifier: ^0.0.0-beta.5
+        version: 0.0.0-beta.5(@canva/design@3.0.0(@canva/error@2.2.1))(@canva/platform@2.2.3(@canva/error@2.2.1))(react@19.3.1)
       '@canva/app-i18n-kit':
-        specifier: ^1.2.0
-        version: 1.2.0(@formatjs/intl@3.1.8(typescript@5.9.3))(intl-messageformat@10.7.18)(react-dom@19.2.4(react@19.2.4))(react-intl@7.1.11(react@19.2.4)(typescript@5.9.3))(react@19.2.4)
+        specifier: ^1.3.0
+        version: 1.3.0(@formatjs/intl@3.1.8(typescript@5.9.3))(intl-messageformat@10.7.18)(react-dom@19.3.1(react@19.3.1))(react-intl@7.1.14(react@19.3.1)(typescript@5.9.3))(react@19.3.1)
       '@canva/app-ui-kit':
-        specifier: ^5.9.0
-        version: 5.9.0(@types/react@19.2.14)(mobx@6.15.3)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        specifier: ^5.16.2
+        version: 5.16.2(@types/react@19.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@canva/design':
-        specifier: ^2.8.0
-        version: 2.8.0(@canva/error@2.2.1)
+        specifier: ^3.0.0
+        version: 3.0.0(@canva/error@2.2.1)
       '@canva/intents':
-        specifier: ^2.5.0
-        version: 2.5.0(@canva/error@2.2.1)
+        specifier: ^2.9.0
+        version: 2.9.0(@canva/error@2.2.1)
       '@canva/platform':
-        specifier: ^2.2.2
-        version: 2.2.2(@canva/error@2.2.1)
+        specifier: ^2.2.3
+        version: 2.2.3(@canva/error@2.2.1)
       '@canva/user':
-        specifier: ^2.2.0
-        version: 2.2.0(@canva/error@2.2.1)
+        specifier: ^2.3.0
+        version: 2.3.0(@canva/error@2.2.1)
       react:
-        specifier: ^19.2.3
-        version: 19.2.4
+        specifier: ^19.3.1
+        version: 19.3.1
       react-dom:
-        specifier: ^19.2.3
-        version: 19.2.4(react@19.2.4)
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
       react-intl:
-        specifier: ^7.1.11
-        version: 7.1.11(react@19.2.4)(typescript@5.9.3)
+        specifier: ^7.1.14
+        version: 7.1.14(react@19.3.1)(typescript@5.9.3)
     devDependencies:
       '@types/node-forge':
         specifier: ^1.3.14
@@ -168,7 +168,7 @@ importers:
     dependencies:
       '@tanstack/react-query':
         specifier: ^5.96.0
-        version: 5.96.0(react@19.2.4)
+        version: 5.96.0(react@19.3.1)
       eventsource:
         specifier: ^4.1.0
         version: 4.1.0
@@ -177,23 +177,23 @@ importers:
         specifier: ^0.2.2
         version: 0.2.3
       '@canva/app-i18n-kit':
-        specifier: ^1.2.0
-        version: 1.2.0(@formatjs/intl@3.1.8(typescript@5.9.3))(intl-messageformat@10.7.18)(react-dom@19.2.4(react@19.2.4))(react-intl@7.1.11(react@19.2.4)(typescript@5.9.3))(react@19.2.4)
+        specifier: ^1.3.0
+        version: 1.3.0(@formatjs/intl@3.1.8(typescript@5.9.3))(intl-messageformat@10.7.18)(react-dom@19.3.1(react@19.3.1))(react-intl@7.1.14(react@19.3.1)(typescript@5.9.3))(react@19.3.1)
       '@canva/app-ui-kit':
-        specifier: ^5.9.0
-        version: 5.9.0(@types/react@19.2.14)(mobx@6.15.3)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        specifier: ^5.16.2
+        version: 5.16.2(@types/react@19.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@canva/platform':
-        specifier: ^2.2.2
-        version: 2.2.2(@canva/error@2.2.1)
+        specifier: ^2.2.3
+        version: 2.2.3(@canva/error@2.2.1)
       '@canva/user':
-        specifier: ^2.2.0
-        version: 2.2.0(@canva/error@2.2.1)
+        specifier: ^2.3.0
+        version: 2.3.0(@canva/error@2.2.1)
       '@size-limit/preset-small-lib':
         specifier: ^12.0.1
         version: 12.0.1(size-limit@12.0.1)
       '@testing-library/react':
         specifier: ^16.3.2
-        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/react':
         specifier: ^19.0.0
         version: 19.2.14
@@ -207,14 +207,14 @@ importers:
         specifier: ^2.12.14
         version: 2.12.14(@types/node@22.19.15)(typescript@5.9.3)
       react:
-        specifier: ^19.0.0
-        version: 19.2.4
+        specifier: ^19.3.1
+        version: 19.3.1
       react-dom:
-        specifier: ^19.0.0
-        version: 19.2.4(react@19.2.4)
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
       react-intl:
-        specifier: ^7.1.11
-        version: 7.1.11(react@19.2.4)(typescript@5.9.3)
+        specifier: ^7.1.14
+        version: 7.1.14(react@19.3.1)(typescript@5.9.3)
       size-limit:
         specifier: ^12.0.1
         version: 12.0.1
@@ -292,21 +292,21 @@ packages:
   '@canup/contracts@0.2.3':
     resolution: {integrity: sha512-Fu1kcH5J+w9556crRmuT9DkCNdnHz4g0wpYyFu6LIQ1DTqKGi/tc2MLfhJMOa4Roaeex+QSkk3e79f3hpzu3VA==}
 
-  '@canva/app-hooks@0.0.0-beta.4':
-    resolution: {integrity: sha512-QPIoVyIRz55Ta0PNxD07OHvyGOD7R1irwEPfs1T7At21TJHFAnlTt/Je8IfZcm6lrNR6oOSBBZrRiFeJA49PEg==}
+  '@canva/app-hooks@0.0.0-beta.5':
+    resolution: {integrity: sha512-VKanLpEKdrlmMofzq9sAh8wYSqWe1iR0s0O2W/ElZR8pWzsrN2GH7tTgb26p1MrcZUSI4WnX+OWH7Gl3wDVn6A==}
     peerDependencies:
-      '@canva/design': ^2.0.0-0
+      '@canva/design': ^2.0.0-0 || ^3.0.0
       '@canva/platform': ^2.0.0-0
       react: ^18 || ^19
 
-  '@canva/app-i18n-kit@1.2.0':
-    resolution: {integrity: sha512-dzaiEYFgcL5FVIs/yDk9Qn3RVPx76JNkhdFZS42WWFGzcowpGB1NABvdd98elI/T4qphM4ZGhWyHIUXiRf7dBg==}
+  '@canva/app-i18n-kit@1.3.0':
+    resolution: {integrity: sha512-/kNj+fhFTAmCBMar785HWjUXcOlRa7Mm07ioZcknC3l/cQKUgLUEhm4EI2Xo4QsdsO95npz7rrp7XI/3aBBcSg==}
     peerDependencies:
-      '@formatjs/intl': '>=2.10.4 <=3.1.6'
-      intl-messageformat: '>=10.5.14 <=10.7.16'
+      '@formatjs/intl': '>=2.10.4 <=3.1.8'
+      intl-messageformat: '>=10.5.14 <=10.7.18'
       react: 18 || 19
       react-dom: 18 || 19
-      react-intl: '>=6.6.8 <=7.1.11'
+      react-intl: '>=6.6.8 <=7.1.14'
     peerDependenciesMeta:
       react:
         optional: true
@@ -315,33 +315,32 @@ packages:
       react-intl:
         optional: true
 
-  '@canva/app-ui-kit@5.9.0':
-    resolution: {integrity: sha512-z9ZxttNte5Qkjv6AMMFpzH+pY+3Pax6stWReSlxPFkta0ohtF8d326JWSwuhnVL9bt9SvqrSXSFpMn2o7VcbVQ==}
+  '@canva/app-ui-kit@5.16.2':
+    resolution: {integrity: sha512-ZGnoJHlCPuWZmi1NHBrY0C2/YHXUvrveHlRhw97CKaixuD2PDeo2Ewu0Ot13Tgdbc8pp+06mOVcIeU1n4gL3Rw==}
     peerDependencies:
-      mobx: ^6.15.1
-      react: ^19.2.3
-      react-dom: ^19.2.3
+      react: ^19.3.0
+      react-dom: ^19.3.0
 
-  '@canva/design@2.8.0':
-    resolution: {integrity: sha512-RqR+4m8Mm46wdV+dTDaeR+z+4XkAKXeYafEudFuzOxhYT5KGveiLhGO8igJacb0ctdfMRrZAQcv7+ABwoLns6Q==}
+  '@canva/design@3.0.0':
+    resolution: {integrity: sha512-BA5otNfi8UbP8f7QA2/p02pKU4c8TBr10U2fIQ+83aBfdBXwgGs+YIERRvDBIF2QBF/bW/Olyb9amcDRYUWyRw==}
     peerDependencies:
       '@canva/error': ^2.0.0
 
   '@canva/error@2.2.1':
     resolution: {integrity: sha512-b5GQMggNaLqtQdN4ENXx2PifFNTO9Ulw8TEwbMZjbPmLS7cAQPfQvXqb0SwPcQ2LQhCIanErrcpOPxQ4s60QNA==}
 
-  '@canva/intents@2.5.0':
-    resolution: {integrity: sha512-3Z7XqOg1y4J4+qMQ/eiEj8QisjIMFVDi8Y0HrAVzuLwoJwRB2BrGcsIa83SJAeqyyasuyUA/tVrGAZeCrZjLHg==}
+  '@canva/intents@2.9.0':
+    resolution: {integrity: sha512-sIVwX+WHV3Jbq63hgW8EHKxyOKMnxYni9MTnh3vAXnl2bdvARYDQw+VLXN45q+hSemlRHr2UW91H9XqP7bhYog==}
     peerDependencies:
       '@canva/error': ^2.0.0
 
-  '@canva/platform@2.2.2':
-    resolution: {integrity: sha512-T5odSd3GirGzDBEoPwHfpDZdiZlUoTMEg6F71pD8hzPsA5hXGEtvBauhnELHJiJoSfQ1AXMsbm64P57QQnZYhA==}
+  '@canva/platform@2.2.3':
+    resolution: {integrity: sha512-qDvj7YKOYWDzxWyTyCjCZqpbvAUurdFNHyUqihDMaD9g6y3gXypssdfuYYIyOAaxtpGi8yDywcsbeyx1xj7O7g==}
     peerDependencies:
       '@canva/error': ^2.0.0
 
-  '@canva/user@2.2.0':
-    resolution: {integrity: sha512-2qdXpiUK2dv7TF4ob0afKGZ2UeoNjtesQbWhgkzBbbIbMr68Tfbr6m4AuGvyRJ7nm4neHTnFMR1ko7qU6dbOHQ==}
+  '@canva/user@2.3.0':
+    resolution: {integrity: sha512-ZwqnTTitaUCs3UfZK/ns6JvQoJye0Tw5xrYbLFdzw49ESweV7CYhl7xZW66U1+SzyzW+As8o0/rq7jB1fxmu7Q==}
     peerDependencies:
       '@canva/error': ^2.0.0
 
@@ -581,29 +580,26 @@ packages:
     resolution: {integrity: sha512-iH1B076HoAshH1mLpHMgwdGeTs0CYwL0SPMkGuSebZrwBp16v415e9NZXg2jtrqPVQjf6IANe2Vtlr5KswtcZQ==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@floating-ui/core@1.7.5':
-    resolution: {integrity: sha512-1Ih4WTWyw0+lKyFMcBHGbb5U5FtuHJuujoyyr5zTaWS5EYMeT6Jb2AuDeftsCsEuchO+mM2ij5+q9crhydzLhQ==}
+  '@floating-ui/core@1.8.0':
+    resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
 
-  '@floating-ui/dom@1.7.6':
-    resolution: {integrity: sha512-9gZSAI5XM36880PPMm//9dfiEngYoC6Am2izES1FF406YFsjvyBMmeJ2g4SAju3xWwtuynNRFL2s9hgxpLI5SQ==}
+  '@floating-ui/dom@1.8.0':
+    resolution: {integrity: sha512-yXSrzeHZBTZadLOlfyhCkJHNeLJnHRnRInwdZ40L7ZiaAtrBwoYlsDrX3v5zB1Utk7CLfzcOVnVVWoXEky7Ceg==}
 
-  '@floating-ui/react-dom@2.1.8':
-    resolution: {integrity: sha512-cC52bHwM/n/CxS87FH0yWdngEZrjdtLW/qVruo68qg+prK7ZQ4YGdut2GyDVpoGeAYe/h899rVeOVm6Oi40k2A==}
+  '@floating-ui/react-dom@2.1.9':
+    resolution: {integrity: sha512-JDjEFGCpImxDCA7JJKviA0M9+RtmJdj0m/NVU5IMgBK+AmZouAQQ7/+2GLH0GXXY0YMw9oXPB8hKdbPYg5QLYg==}
     peerDependencies:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
 
-  '@floating-ui/react@0.26.28':
-    resolution: {integrity: sha512-yORQuuAtVpiRjpMhdc0wJj06b9JFjrYF4qp96j++v2NBpbi6SEGF7donUJ3TMieerQ6qVkAv1tgr7L4r5roTqw==}
+  '@floating-ui/react@0.27.20':
+    resolution: {integrity: sha512-CMqMy7OaXl9W0eq1Uy7L7i2Y/anPvHmFmESd2CEw0t5YvZhcVCeo4MBevAmswRllX7Y2dEidA4ozGPunLSTQpw==}
     peerDependencies:
-      react: '>=16.8.0'
-      react-dom: '>=16.8.0'
+      react: '>=17.0.0'
+      react-dom: '>=17.0.0'
 
-  '@floating-ui/utils@0.2.11':
-    resolution: {integrity: sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg==}
-
-  '@formatjs/ecma402-abstract@2.3.4':
-    resolution: {integrity: sha512-qrycXDeaORzIqNhBOx0btnhpD1c+/qFIHAN9znofuMJX6QBwtbrmlpWfD4oiUUD2vJUOIYFA/gYtg2KAMGG7sA==}
+  '@floating-ui/utils@0.2.12':
+    resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
   '@formatjs/ecma402-abstract@2.3.6':
     resolution: {integrity: sha512-HJnTFeRM2kVFVr5gr5kH1XP6K0JcJtE7Lzvtr3FS/so5f1kpsqqqxy5JF+FRaO6H2qmcMfAUIox7AJteieRtVw==}
@@ -611,31 +607,14 @@ packages:
   '@formatjs/fast-memoize@2.2.7':
     resolution: {integrity: sha512-Yabmi9nSvyOMrlSeGGWDiH7rf3a7sIwplbvo/dlz9WCIjzIQAfy1RMf4S0X3yG724n5Ghu2GmEl5NJIV6O9sZQ==}
 
-  '@formatjs/icu-messageformat-parser@2.11.2':
-    resolution: {integrity: sha512-AfiMi5NOSo2TQImsYAg8UYddsNJ/vUEv/HaNqiFjnI3ZFfWihUtD5QtuX6kHl8+H+d3qvnE/3HZrfzgdWpsLNA==}
-
   '@formatjs/icu-messageformat-parser@2.11.4':
     resolution: {integrity: sha512-7kR78cRrPNB4fjGFZg3Rmj5aah8rQj9KPzuLsmcSn4ipLXQvC04keycTI1F7kJYDwIXtT2+7IDEto842CfZBtw==}
-
-  '@formatjs/icu-skeleton-parser@1.8.14':
-    resolution: {integrity: sha512-i4q4V4qslThK4Ig8SxyD76cp3+QJ3sAqr7f6q9VVfeGtxG9OhiAk3y9XF6Q41OymsKzsGQ6OQQoJNY4/lI8TcQ==}
 
   '@formatjs/icu-skeleton-parser@1.8.16':
     resolution: {integrity: sha512-H13E9Xl+PxBd8D5/6TVUluSpxGNvFSlN/b3coUp0e0JpuWXXnQDiavIpY3NnvSp4xhEMoXyyBvVfdFX8jglOHQ==}
 
-  '@formatjs/intl-localematcher@0.6.1':
-    resolution: {integrity: sha512-ePEgLgVCqi2BBFnTMWPfIghu6FkbZnnBVhO2sSxvLfrdFw7wCHAHiDoM2h4NRgjbaY7+B7HgOLZGkK187pZTZg==}
-
   '@formatjs/intl-localematcher@0.6.2':
     resolution: {integrity: sha512-XOMO2Hupl0wdd172Y06h6kLpBz6Dv+J4okPLl4LPtzbr8f66WbIoy4ev98EBuZ6ZK4h5ydTN6XneT4QVpD7cdA==}
-
-  '@formatjs/intl@3.1.6':
-    resolution: {integrity: sha512-tDkXnA4qpIFcDWac8CyVJq6oW8DR7W44QDUBsfXWIIJD/FYYen0QoH46W7XsVMFfPOVKkvbufjboZrrWbEfmww==}
-    peerDependencies:
-      typescript: ^5.6.0
-    peerDependenciesMeta:
-      typescript:
-        optional: true
 
   '@formatjs/intl@3.1.8':
     resolution: {integrity: sha512-LWXgwI5zTMatvR8w8kCNh/priDTOF/ZssokMBHJ7ZWXFoYLVOYo0EJERD9Eajv+xsfQO1QkuAt77KWQ1OI4mOQ==}
@@ -1260,6 +1239,9 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
+  '@stylexjs/stylex@0.19.0':
+    resolution: {integrity: sha512-CnUFp7YMaDLDeemsWOfJgoC/gKM5P/yBNMcpJaE6ChJmXr7s0DJwSeGTTlHJcqqwN9OW1qGtmARWLFhGZN1pTA==}
+
   '@tanstack/query-core@5.96.0':
     resolution: {integrity: sha512-sfO3uQeol1BU7cRP6NYY7nAiX3GiNY20lI/dtSbKLwcIkYw/X+w/tEsQAkc544AfIhBX/IvH/QYtPHrPhyAKGw==}
 
@@ -1867,6 +1849,9 @@ packages:
       webpack:
         optional: true
 
+  css-mediaquery@0.1.2:
+    resolution: {integrity: sha512-COtn4EROW5dBGlE/4PiKnh6rZpAPxDeFLaEEwt4i10jpDMFt2EhQGS79QmmrO+iKCHv0PU/HrOWEhijFd1x99Q==}
+
   cssesc@3.0.0:
     resolution: {integrity: sha512-/Tb/JcjK111nNScGob5MNtsntNM1aCNUDipB/TkwZFhyDrrE47SOx/18wF2bbjgc3ZzCSKW1T5nt5EbFoAz/Vg==}
     engines: {node: '>=4'}
@@ -2226,9 +2211,6 @@ packages:
     resolution: {integrity: sha512-9fSjSaos/fRIVIp+xSJlE6lfwhES7LNtKaCBIamHsjr2na1BiABJPo0mOjjz8GJDURarmCPGqaiVg5mfjb98CQ==}
     engines: {node: '>= 0.4'}
 
-  get-node-dimensions@1.2.1:
-    resolution: {integrity: sha512-2MSPMu7S1iOTL+BOa6K1S62hB2zUAYNF/lV0gSVlOaacd087lc6nR1H1r0e3B1CerTo+RceOmi1iJW+vp21xcQ==}
-
   get-proto@1.0.1:
     resolution: {integrity: sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==}
     engines: {node: '>= 0.4'}
@@ -2376,9 +2358,6 @@ packages:
 
   inherits@2.0.4:
     resolution: {integrity: sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==}
-
-  intl-messageformat@10.7.16:
-    resolution: {integrity: sha512-UmdmHUmp5CIKKjSoE10la5yfU+AYJAaiYLsodbjL4lji83JNvgOQUjGaGhGrpFCb0Uh7sl7qfP1IyILa8Z40ug==}
 
   intl-messageformat@10.7.18:
     resolution: {integrity: sha512-m3Ofv/X/tV8Y3tHXLohcuVuhWKo7BBq62cqY15etqmLxg2DZ34AGGgQDeR+SCta2+zICb1NX83af0GJmbQ1++g==}
@@ -2719,26 +2698,14 @@ packages:
     resolution: {integrity: sha512-MULkVLfKGYDFYejP07QOurDLLQpcjk7Fw+7jXS2R2czRQzR56yHRveU5NDJEOviH+hETZKSkIk5c+T23GjFUMg==}
     engines: {node: 18 || 20 || >=22}
 
-  mobx-react-lite@4.1.1:
-    resolution: {integrity: sha512-iUxiMpsvNraCKXU+yPotsOncNNmyeS2B5DKL+TL6Tar/xm+wwNJAubJmtRSeAoYawdZqwv8Z/+5nPRHeQxTiXg==}
+  mobx-react-lite@5.1.4:
+    resolution: {integrity: sha512-05czVT1a+xN/ngy1zxhKH5dhXh3F/9ER6Ioh2ysZYzIm/mPDXWVj8AkiPsjnXtDYLNdn/etxCB0cX2bRZGOKsw==}
     peerDependencies:
-      mobx: ^6.9.0
-      react: ^16.8.0 || ^17 || ^18 || ^19
-      react-dom: '*'
-      react-native: '*'
-    peerDependenciesMeta:
-      react-dom:
-        optional: true
-      react-native:
-        optional: true
+      mobx: ^7.0.0
+      react: ^18 || ^19
 
-  mobx-utils@6.1.1:
-    resolution: {integrity: sha512-ZR4tOKucWAHOdMjqElRl2BEvrzK7duuDdKmsbEbt2kzgVpuLuoYLiDCjc3QwWQl8CmOlxPgaZQpZ7emwNqPkIg==}
-    peerDependencies:
-      mobx: ^6.0.0
-
-  mobx@6.15.3:
-    resolution: {integrity: sha512-6+ZSYDs5zgH5CdGfEU2q2Lsa5PztVryL1ys7kAImTU25n2A9LAMj/yneVsQpd03MfwMLDQF+7kakJR9Z+cQxSw==}
+  mobx@7.1.8:
+    resolution: {integrity: sha512-jKBLu8+6ok7eNuN4mmUT29VsSUnAsK+vNPzXF8uJ1qmlaiUGTgHo2CFGfRoNUsDhq5ctKVZhV0R3S7elrEDZww==}
 
   mri@1.2.0:
     resolution: {integrity: sha512-tzzskb3bG8LvYGFF/mDTpq3jpI6Q9wc3LEmBaghu+DdCssd1FakN7Bc0hVNmEyGq1bq3RgfkCb3cmQLpNPOroA==}
@@ -3029,13 +2996,13 @@ packages:
       react: '>= 16.8'
       react-dom: '>= 16.8'
 
-  react-dom@19.2.4:
-    resolution: {integrity: sha512-AXJdLo8kgMbimY95O2aKQqsz2iWi9jMgKJhRBAxECE4IFxfcazB2LmzloIoibJI3C12IlY20+KFaLv+71bUJeQ==}
+  react-dom@19.3.1:
+    resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
     peerDependencies:
-      react: ^19.2.4
+      react: ^19.3.1
 
-  react-intl@7.1.11:
-    resolution: {integrity: sha512-tnVoRCWvW5Ie2ikYSdPF7z3+880yCe/9xPmitFeRPw3RYDcCfR4m8ZYa4MBq19W4adt9Z+PQA4FaMBCJ7E+HCQ==}
+  react-intl@7.1.14:
+    resolution: {integrity: sha512-VE/0Wi/lHJlBC7APQpCzLUdIt3GB5B0GZrRW8Q+ACbkHI4j+Wwgg9J1TniN6zmLHmPH5gxXcMy+fkSPfw5p1WQ==}
     peerDependencies:
       react: 16 || 17 || 18 || 19
       typescript: ^5.6.0
@@ -3049,20 +3016,14 @@ packages:
   react-is@17.0.2:
     resolution: {integrity: sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==}
 
-  react-measure@2.5.2:
-    resolution: {integrity: sha512-M+rpbTLWJ3FD6FXvYV6YEGvQ5tMayQ3fGrZhRPHrE9bVlBYfDCLuDcgNttYfk8IqfOI03jz6cbpqMRTUclQnaA==}
-    peerDependencies:
-      react: '>0.13.0'
-      react-dom: '>0.13.0'
-
   react-transition-group@4.4.5:
     resolution: {integrity: sha512-pZcd1MCJoiKiBR2NRxeCRg13uCXbydPnmB4EOeRrY7480qNWO8IIgQG6zlDkm6uRMsURXPuKq0GWtiM59a5Q6g==}
     peerDependencies:
       react: '>=16.6.0'
       react-dom: '>=16.6.0'
 
-  react@19.2.4:
-    resolution: {integrity: sha512-9nfp2hYpCwOjAN+8TZFGhtWEwgvWHXqESH8qT89AT/lWklpLON22Lc8pEtnpsZz7VmawabSU0gCjnj8aC0euHQ==}
+  react@19.3.1:
+    resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
     engines: {node: '>=0.10.0'}
 
   readable-stream@2.3.8:
@@ -3161,8 +3122,8 @@ packages:
     resolution: {integrity: sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==}
     engines: {node: '>=v12.22.7'}
 
-  scheduler@0.27.0:
-    resolution: {integrity: sha512-eNv+WrVbKu1f3vbYJT/xtiF5syA5HPIMtf9IgY/nKg0sWqzAUEvqY/xm7OcZc/qafLx/iO9FgOmeSAp4v5ti/Q==}
+  scheduler@0.28.0:
+    resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
   schema-utils@4.3.3:
     resolution: {integrity: sha512-eflK8wEtyOE6+hsaRVPxvUKYCpRgzLqDTb8krvAsRIwOGlHoSgYLgBXoubGgLd2fT41/OUYdb48v4k4WWHQurA==}
@@ -3262,9 +3223,6 @@ packages:
     resolution: {integrity: sha512-stxByr12oeeOyY2BlviTNQlYV5xOj47GirPr4yA1hE9JCtxfQN0+tVbkxwCtYDQWhEKWFHsEK48ORg5jrouCAg==}
     engines: {node: '>=20'}
 
-  smoothscroll-polyfill@0.4.4:
-    resolution: {integrity: sha512-TK5ZA9U5RqCwMpfoMq/l1mrH0JAR7y7KRvOBx0n2869aLxch+gT9GhN3yUfjiw+d/DiF1mKo14+hd62JyMmoBg==}
-
   sockjs@0.3.24:
     resolution: {integrity: sha512-GJgLTZ7vYb/JtPSSZ10hsOYIvEYsjbNU+zPdIHcUaWVNUEPivzxku31865sSSud0Da0W4lEeOPlmw93zLQchuQ==}
 
@@ -3346,6 +3304,9 @@ packages:
     engines: {node: '>= 18.12.0'}
     peerDependencies:
       webpack: ^5.27.0
+
+  styleq@0.2.1:
+    resolution: {integrity: sha512-L0TR0NQb+X4/ktDEKmjWyp27gla+LUYi/by5k5SjKXf6/pvZP7wbwEB5J+tqxdFVPgzbsuz+d4RTScO/QZquBw==}
 
   supports-color@7.2.0:
     resolution: {integrity: sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==}
@@ -3589,11 +3550,6 @@ packages:
 
   uri-js@4.4.1:
     resolution: {integrity: sha512-7rKUyy33Q1yc98pQ1DAmLtwX109F7TIfWlW1Ydo8Wl1ii1SeHieeh0HHfPeL2fMXK6z0s8ecKs9frCuLJvndBg==}
-
-  use-sync-external-store@1.6.0:
-    resolution: {integrity: sha512-Pp6GSwGP/NrPIrxVFAIkOQeyw8lFenOHijQWkUTrDvrF4ALqylP2C/KCkeS9dpUM3KvYRQhna5vt7IL95+ZQ9w==}
-    peerDependencies:
-      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
@@ -3932,59 +3888,55 @@ snapshots:
 
   '@canup/contracts@0.2.3': {}
 
-  '@canva/app-hooks@0.0.0-beta.4(@canva/design@2.8.0(@canva/error@2.2.1))(@canva/platform@2.2.2(@canva/error@2.2.1))(react@19.2.4)':
+  '@canva/app-hooks@0.0.0-beta.5(@canva/design@3.0.0(@canva/error@2.2.1))(@canva/platform@2.2.3(@canva/error@2.2.1))(react@19.3.1)':
     dependencies:
-      '@canva/design': 2.8.0(@canva/error@2.2.1)
-      '@canva/platform': 2.2.2(@canva/error@2.2.1)
-      react: 19.2.4
+      '@canva/design': 3.0.0(@canva/error@2.2.1)
+      '@canva/platform': 2.2.3(@canva/error@2.2.1)
+      react: 19.3.1
 
-  '@canva/app-i18n-kit@1.2.0(@formatjs/intl@3.1.8(typescript@5.9.3))(intl-messageformat@10.7.18)(react-dom@19.2.4(react@19.2.4))(react-intl@7.1.11(react@19.2.4)(typescript@5.9.3))(react@19.2.4)':
+  '@canva/app-i18n-kit@1.3.0(@formatjs/intl@3.1.8(typescript@5.9.3))(intl-messageformat@10.7.18)(react-dom@19.3.1(react@19.3.1))(react-intl@7.1.14(react@19.3.1)(typescript@5.9.3))(react@19.3.1)':
     dependencies:
       '@formatjs/intl': 3.1.8(typescript@5.9.3)
       intl-messageformat: 10.7.18
     optionalDependencies:
-      react: 19.2.4
-      react-dom: 19.2.4(react@19.2.4)
-      react-intl: 7.1.11(react@19.2.4)(typescript@5.9.3)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      react-intl: 7.1.14(react@19.3.1)(typescript@5.9.3)
 
-  '@canva/app-ui-kit@5.9.0(@types/react@19.2.14)(mobx@6.15.3)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+  '@canva/app-ui-kit@5.16.2(@types/react@19.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@floating-ui/react': 0.26.28(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      '@floating-ui/react': 0.27.20(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@stylexjs/stylex': 0.19.0
       classnames: 2.5.1
-      intl-messageformat: 10.7.16
-      mobx: 6.15.3
-      mobx-react-lite: 4.1.1(mobx@6.15.3)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      mobx-utils: 6.1.1(mobx@6.15.3)
+      intl-messageformat: 10.7.18
+      mobx: 7.1.8
+      mobx-react-lite: 5.1.4(mobx@7.1.8)(react@19.3.1)
       normalize-scroll-left: 0.2.1
-      react: 19.2.4
-      react-dnd: 7.7.0(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      react: 19.3.1
+      react-dnd: 7.7.0(@types/react@19.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dnd-html5-backend: 7.7.0
-      react-dom: 19.2.4(react@19.2.4)
-      react-measure: 2.5.2(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      react-transition-group: 4.4.5(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      react-dom: 19.3.1(react@19.3.1)
+      react-transition-group: 4.4.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       resize-observer-polyfill: 1.5.1
       seedrandom: 3.0.5
-      smoothscroll-polyfill: 0.4.4
-      tslib: 2.8.1
     transitivePeerDependencies:
       - '@types/react'
-      - react-native
 
-  '@canva/design@2.8.0(@canva/error@2.2.1)':
+  '@canva/design@3.0.0(@canva/error@2.2.1)':
     dependencies:
       '@canva/error': 2.2.1
 
   '@canva/error@2.2.1': {}
 
-  '@canva/intents@2.5.0(@canva/error@2.2.1)':
+  '@canva/intents@2.9.0(@canva/error@2.2.1)':
     dependencies:
       '@canva/error': 2.2.1
 
-  '@canva/platform@2.2.2(@canva/error@2.2.1)':
+  '@canva/platform@2.2.3(@canva/error@2.2.1)':
     dependencies:
       '@canva/error': 2.2.1
 
-  '@canva/user@2.2.0(@canva/error@2.2.1)':
+  '@canva/user@2.3.0(@canva/error@2.2.1)':
     dependencies:
       '@canva/error': 2.2.1
 
@@ -4139,37 +4091,30 @@ snapshots:
       '@eslint/core': 1.1.1
       levn: 0.4.1
 
-  '@floating-ui/core@1.7.5':
+  '@floating-ui/core@1.8.0':
     dependencies:
-      '@floating-ui/utils': 0.2.11
+      '@floating-ui/utils': 0.2.12
 
-  '@floating-ui/dom@1.7.6':
+  '@floating-ui/dom@1.8.0':
     dependencies:
-      '@floating-ui/core': 1.7.5
-      '@floating-ui/utils': 0.2.11
+      '@floating-ui/core': 1.8.0
+      '@floating-ui/utils': 0.2.12
 
-  '@floating-ui/react-dom@2.1.8(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+  '@floating-ui/react-dom@2.1.9(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@floating-ui/dom': 1.7.6
-      react: 19.2.4
-      react-dom: 19.2.4(react@19.2.4)
+      '@floating-ui/dom': 1.8.0
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
-  '@floating-ui/react@0.26.28(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+  '@floating-ui/react@0.27.20(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@floating-ui/react-dom': 2.1.8(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      '@floating-ui/utils': 0.2.11
-      react: 19.2.4
-      react-dom: 19.2.4(react@19.2.4)
+      '@floating-ui/react-dom': 2.1.9(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@floating-ui/utils': 0.2.12
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
       tabbable: 6.4.0
 
-  '@floating-ui/utils@0.2.11': {}
-
-  '@formatjs/ecma402-abstract@2.3.4':
-    dependencies:
-      '@formatjs/fast-memoize': 2.2.7
-      '@formatjs/intl-localematcher': 0.6.1
-      decimal.js: 10.6.0
-      tslib: 2.8.1
+  '@floating-ui/utils@0.2.12': {}
 
   '@formatjs/ecma402-abstract@2.3.6':
     dependencies:
@@ -4182,21 +4127,10 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
-  '@formatjs/icu-messageformat-parser@2.11.2':
-    dependencies:
-      '@formatjs/ecma402-abstract': 2.3.4
-      '@formatjs/icu-skeleton-parser': 1.8.14
-      tslib: 2.8.1
-
   '@formatjs/icu-messageformat-parser@2.11.4':
     dependencies:
       '@formatjs/ecma402-abstract': 2.3.6
       '@formatjs/icu-skeleton-parser': 1.8.16
-      tslib: 2.8.1
-
-  '@formatjs/icu-skeleton-parser@1.8.14':
-    dependencies:
-      '@formatjs/ecma402-abstract': 2.3.4
       tslib: 2.8.1
 
   '@formatjs/icu-skeleton-parser@1.8.16':
@@ -4204,23 +4138,9 @@ snapshots:
       '@formatjs/ecma402-abstract': 2.3.6
       tslib: 2.8.1
 
-  '@formatjs/intl-localematcher@0.6.1':
-    dependencies:
-      tslib: 2.8.1
-
   '@formatjs/intl-localematcher@0.6.2':
     dependencies:
       tslib: 2.8.1
-
-  '@formatjs/intl@3.1.6(typescript@5.9.3)':
-    dependencies:
-      '@formatjs/ecma402-abstract': 2.3.4
-      '@formatjs/fast-memoize': 2.2.7
-      '@formatjs/icu-messageformat-parser': 2.11.2
-      intl-messageformat: 10.7.16
-      tslib: 2.8.1
-    optionalDependencies:
-      typescript: 5.9.3
 
   '@formatjs/intl@3.1.8(typescript@5.9.3)':
     dependencies:
@@ -4789,12 +4709,18 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
+  '@stylexjs/stylex@0.19.0':
+    dependencies:
+      css-mediaquery: 0.1.2
+      invariant: 2.2.4
+      styleq: 0.2.1
+
   '@tanstack/query-core@5.96.0': {}
 
-  '@tanstack/react-query@5.96.0(react@19.2.4)':
+  '@tanstack/react-query@5.96.0(react@19.3.1)':
     dependencies:
       '@tanstack/query-core': 5.96.0
-      react: 19.2.4
+      react: 19.3.1
 
   '@testing-library/dom@10.4.1':
     dependencies:
@@ -4807,12 +4733,12 @@ snapshots:
       picocolors: 1.1.1
       pretty-format: 27.5.1
 
-  '@testing-library/react@16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+  '@testing-library/react@16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@babel/runtime': 7.29.2
       '@testing-library/dom': 10.4.1
-      react: 19.2.4
-      react-dom: 19.2.4(react@19.2.4)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
     optionalDependencies:
       '@types/react': 19.2.14
       '@types/react-dom': 19.2.3(@types/react@19.2.14)
@@ -5483,6 +5409,8 @@ snapshots:
     optionalDependencies:
       webpack: 5.105.4(esbuild@0.27.4)
 
+  css-mediaquery@0.1.2: {}
+
   cssesc@3.0.0: {}
 
   cssstyle@4.6.0:
@@ -5846,8 +5774,6 @@ snapshots:
       hasown: 2.0.2
       math-intrinsics: 1.1.0
 
-  get-node-dimensions@1.2.1: {}
-
   get-proto@1.0.1:
     dependencies:
       dunder-proto: 1.0.1
@@ -5991,13 +5917,6 @@ snapshots:
   imurmurhash@0.1.4: {}
 
   inherits@2.0.4: {}
-
-  intl-messageformat@10.7.16:
-    dependencies:
-      '@formatjs/ecma402-abstract': 2.3.4
-      '@formatjs/fast-memoize': 2.2.7
-      '@formatjs/icu-messageformat-parser': 2.11.2
-      tslib: 2.8.1
 
   intl-messageformat@10.7.18:
     dependencies:
@@ -6313,19 +6232,12 @@ snapshots:
     dependencies:
       brace-expansion: 5.0.5
 
-  mobx-react-lite@4.1.1(mobx@6.15.3)(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
+  mobx-react-lite@5.1.4(mobx@7.1.8)(react@19.3.1):
     dependencies:
-      mobx: 6.15.3
-      react: 19.2.4
-      use-sync-external-store: 1.6.0(react@19.2.4)
-    optionalDependencies:
-      react-dom: 19.2.4(react@19.2.4)
+      mobx: 7.1.8
+      react: 19.3.1
 
-  mobx-utils@6.1.1(mobx@6.15.3):
-    dependencies:
-      mobx: 6.15.3
-
-  mobx@6.15.3: {}
+  mobx@7.1.8: {}
 
   mri@1.2.0: {}
 
@@ -6619,33 +6531,33 @@ snapshots:
     dependencies:
       dnd-core: 7.7.0
 
-  react-dnd@7.7.0(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
+  react-dnd@7.7.0(@types/react@19.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@types/hoist-non-react-statics': 3.3.7(@types/react@19.2.14)
       dnd-core: 7.7.0
       hoist-non-react-statics: 3.3.2
       invariant: 2.2.4
-      react: 19.2.4
-      react-dom: 19.2.4(react@19.2.4)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
       shallowequal: 1.1.0
     transitivePeerDependencies:
       - '@types/react'
 
-  react-dom@19.2.4(react@19.2.4):
+  react-dom@19.3.1(react@19.3.1):
     dependencies:
-      react: 19.2.4
-      scheduler: 0.27.0
+      react: 19.3.1
+      scheduler: 0.28.0
 
-  react-intl@7.1.11(react@19.2.4)(typescript@5.9.3):
+  react-intl@7.1.14(react@19.3.1)(typescript@5.9.3):
     dependencies:
-      '@formatjs/ecma402-abstract': 2.3.4
-      '@formatjs/icu-messageformat-parser': 2.11.2
-      '@formatjs/intl': 3.1.6(typescript@5.9.3)
+      '@formatjs/ecma402-abstract': 2.3.6
+      '@formatjs/icu-messageformat-parser': 2.11.4
+      '@formatjs/intl': 3.1.8(typescript@5.9.3)
       '@types/hoist-non-react-statics': 3.3.7(@types/react@19.2.14)
       '@types/react': 19.2.14
       hoist-non-react-statics: 3.3.2
-      intl-messageformat: 10.7.16
-      react: 19.2.4
+      intl-messageformat: 10.7.18
+      react: 19.3.1
       tslib: 2.8.1
     optionalDependencies:
       typescript: 5.9.3
@@ -6654,25 +6566,16 @@ snapshots:
 
   react-is@17.0.2: {}
 
-  react-measure@2.5.2(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
-    dependencies:
-      '@babel/runtime': 7.29.2
-      get-node-dimensions: 1.2.1
-      prop-types: 15.8.1
-      react: 19.2.4
-      react-dom: 19.2.4(react@19.2.4)
-      resize-observer-polyfill: 1.5.1
-
-  react-transition-group@4.4.5(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
+  react-transition-group@4.4.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@babel/runtime': 7.29.2
       dom-helpers: 5.2.1
       loose-envify: 1.4.0
       prop-types: 15.8.1
-      react: 19.2.4
-      react-dom: 19.2.4(react@19.2.4)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
-  react@19.2.4: {}
+  react@19.3.1: {}
 
   readable-stream@2.3.8:
     dependencies:
@@ -6777,7 +6680,7 @@ snapshots:
     dependencies:
       xmlchars: 2.2.0
 
-  scheduler@0.27.0: {}
+  scheduler@0.28.0: {}
 
   schema-utils@4.3.3:
     dependencies:
@@ -6904,8 +6807,6 @@ snapshots:
       ansi-styles: 6.2.3
       is-fullwidth-code-point: 5.1.0
 
-  smoothscroll-polyfill@0.4.4: {}
-
   sockjs@0.3.24:
     dependencies:
       faye-websocket: 0.11.4
@@ -6994,6 +6895,8 @@ snapshots:
   style-loader@4.0.0(webpack@5.105.4(esbuild@0.27.4)):
     dependencies:
       webpack: 5.105.4(esbuild@0.27.4)
+
+  styleq@0.2.1: {}
 
   supports-color@7.2.0:
     dependencies:
@@ -7206,10 +7109,6 @@ snapshots:
   uri-js@4.4.1:
     dependencies:
       punycode: 2.3.1
-
-  use-sync-external-store@1.6.0(react@19.2.4):
-    dependencies:
-      react: 19.2.4
 
   util-deprecate@1.0.2: {}
 

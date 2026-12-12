@@ -13,7 +13,7 @@ pnpm add @canup/ui
 ## Quick Start
 
 ```sh
-npx @canup/cli login          # Authenticate via GitHub OAuth
+npx @canup/cli login          # Log in to CanUp in your browser
 npx @canup/cli init           # Link to your Canva app, create canup/ folder
 npx @canup/cli actions new generate-text    # Scaffold an action
 npx @canup/cli actions deploy generate-text # Deploy to AWS Lambda
@@ -131,7 +131,7 @@ function MyComponent() {
 | Command        | Description                                                                                                                                                       |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `canup init`   | Initialize a project (auto-login, app linking, dependency setup). Re-run it in a linked project to get a new API key on another machine or after a key is revoked |
-| `canup login`  | Authenticate via GitHub OAuth                                                                                                                                     |
+| `canup login`  | Log in to CanUp in your browser                                                                                                                                   |
 | `canup logout` | Clear stored credentials                                                                                                                                          |
 | `canup whoami` | Show current user identity                                                                                                                                        |
 | `canup status` | Show project and app status                                                                                                                                       |
