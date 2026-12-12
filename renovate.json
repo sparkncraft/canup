@@ -1,0 +1,16 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "packageRules": [
+    {
+      "description": "Canva's app packages release together; update them in one pull request so the example app and @canup/ui stay on the same set",
+      "matchPackageNames": ["@canva/**"],
+      "groupName": "Canva packages"
+    },
+    {
+      "description": "pnpm 11 reimplements npm trusted publishing, which the release workflow relies on: hold at 10 until it is verified",
+      "matchPackageNames": ["pnpm"],
+      "allowedVersions": "<11"
+    }
+  ]
+}

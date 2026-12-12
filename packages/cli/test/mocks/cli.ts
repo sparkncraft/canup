@@ -350,6 +350,21 @@ export function createMockSpinner(): MockSpinner {
 }
 
 // =============================================================================
+// Prompt exit — the error @inquirer/prompts rejects with on Ctrl-C
+// =============================================================================
+
+/**
+ * The error a `@inquirer/prompts` prompt rejects with when the user closes it
+ * with Ctrl-C. The class is not exported by `@inquirer/prompts`, so callers
+ * recognize it by name.
+ */
+export function createPromptExitError(): Error {
+  return Object.assign(new Error('User force closed the prompt with SIGINT'), {
+    name: 'ExitPromptError',
+  });
+}
+
+// =============================================================================
 // MockIsTTY — Disposable helper for process.stdin.isTTY
 // =============================================================================
 

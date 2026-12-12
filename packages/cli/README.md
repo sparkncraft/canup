@@ -16,17 +16,17 @@ components consume what you deploy.
 No install needed — run it with `npx`:
 
 ```sh
-npx @canup/cli login                          # Authenticate via GitHub OAuth
+npx @canup/cli login                          # Log in to CanUp in your browser
 npx @canup/cli init                           # Link your Canva app, create the canup/ folder
 npx @canup/cli actions new generate-text      # Scaffold an action
 npx @canup/cli actions deploy generate-text   # Deploy to AWS Lambda
 ```
 
-Or add it as a dev dependency and call the `canup` binary directly:
+Or add it as a dev dependency; `npx @canup/cli` then runs the installed version:
 
 ```sh
 npm install -D @canup/cli
-npx canup status
+npx @canup/cli status
 ```
 
 ## Commands
@@ -36,7 +36,7 @@ npx canup status
 | Command        | Description                                                                                                                                                       |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `canup init`   | Initialize a project (auto-login, app linking, dependency setup). Re-run it in a linked project to get a new API key on another machine or after a key is revoked |
-| `canup login`  | Authenticate via GitHub OAuth                                                                                                                                     |
+| `canup login`  | Log in to CanUp in your browser                                                                                                                                   |
 | `canup logout` | Clear stored credentials                                                                                                                                          |
 | `canup whoami` | Show the current user                                                                                                                                             |
 | `canup status` | Show project and app status                                                                                                                                       |

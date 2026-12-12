@@ -6,46 +6,54 @@ A reference Canva app that demonstrates CanUp components in a realistic project 
 
 ### Prerequisites
 
-- Node.js 22+
+- Node.js 22.13+ or 24+
+- [pnpm](https://pnpm.io/installation): the example uses `@canup/ui` from this repository (`packages/ui`), so it installs from the repository root as a pnpm workspace
 - A [Canva developer account](https://www.canva.dev/) and app created via `canva apps create`
 
 ### Steps
 
-1. Install the CLI and authenticate:
+Run every command from the root of this repository.
+
+1. Install the dependencies and build the packages:
+
+   ```bash
+   pnpm install && pnpm build
+   ```
+
+2. Install the CLI and log in:
 
    ```bash
    npm install -g @canup/cli
    canup login
    ```
 
-2. Copy `.env.template` to `.env` and fill in your Canva app details:
+3. Copy `.env.template` to `.env` and fill in your Canva app details:
 
    ```bash
-   cp .env.template .env
+   cp examples/canva-app/.env.template examples/canva-app/.env
    ```
 
-3. Initialize the CanUp project (auto-detects `CANVA_APP_ID` from `.env`):
+4. Initialize the CanUp project (reads `CANVA_APP_ID` from `.env` and registers the app):
 
    ```bash
-   canup init
+   canup --cwd examples/canva-app init
    ```
 
-4. Deploy the example action:
+5. Deploy the example action:
 
    ```bash
-   canup actions deploy generate-text
+   canup --cwd examples/canva-app actions deploy generate-text
    ```
 
-5. Install dependencies and start:
+6. Start the dev server:
 
    ```bash
-   npm install
-   npm start
+   pnpm -C examples/canva-app start
    ```
 
-   The dev server runs on `http://localhost:8080`. If you preview in Safari, start with `npm start -- --use-https` instead and bypass the self-signed cert warning each time.
+   The dev server runs on `http://localhost:8080`. If you preview in Safari, start with `pnpm -C examples/canva-app start --use-https` instead and bypass the self-signed cert warning each time.
 
-6. Open the [Canva Developer Portal](https://www.canva.dev/) and preview your app.
+7. Open the [Canva Developer Portal](https://www.canva.dev/) and preview your app.
 
 ## Key code
 
@@ -53,7 +61,7 @@ A reference Canva app that demonstrates CanUp components in a realistic project 
 | ----------------------------------- | ---------------------------------------------------- |
 | `src/intents/design_editor/app.tsx` | Main app UI with ActionButton and SubscriptionStatus |
 | `canup/actions/generate-text.js`    | Server-side action handler (replace with your logic) |
-| `canup/canup.json`                  | CanUp project configuration                          |
+| `canup/canup.json`                  | Links the folder to your app; `canup init` writes it |
 
 ### Core integration
 
@@ -82,11 +90,7 @@ import type { CanupError } from '@canup/ui';
 
 `ActionButton` handles loading states, credit exhaustion, and error display automatically, and shows the live credit balance directly below itself (it renders nothing when no credit limit is configured). `SubscriptionStatus` adds the account-level subscription and manage/subscribe surface.
 
-To enable credits:
-
-```bash
-canup actions credits set generate-text --quota 100 --interval monthly
-```
+Credit limits are set per plan in the [CanUp dashboard](https://canup.link): open your app, then **Plans**, edit a plan, and set its `generate-text` credits under **Action quotas**.
 
 ### Using hooks directly
 

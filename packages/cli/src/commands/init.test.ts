@@ -1,8 +1,29 @@
 import { describe, expect, vi } from 'vitest';
+import type { PackageJson } from 'type-fest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { CanupError } from '@canup/contracts';
 import { test, output, client, tokenStore, projectConfig } from '#test/fixtures.js';
+import { createPromptExitError, mockIsTTY } from '#test/mocks/cli.js';
+import { REPO_ROOT } from '#test/workspace.js';
 import { CanupClient } from '../api-client.js';
 import { LoginCancelledError } from '../auth/oauth-server.js';
+import { CLI_VERSION } from '../version.js';
+
+const NO_APP_ID_MESSAGE =
+  'No Canva App ID found. Pass --app-id or set CANVA_APP_ID in .env when not running in a terminal.';
+const CTRL_C_EXIT_CODE = 130;
+const EXAMPLE_ENV_TEMPLATE = join(REPO_ROOT, 'examples/canva-app/.env.template');
+const READS_ONLY_THE_PROJECT_MANIFEST =
+  "init reads only the project's package.json: a path relative to its own files lands outside the package once built";
+
+const LINKED_PROJECT = {
+  config: { appId: 'existing-app-id' },
+  projectRoot: '/fake/project',
+  canupDir: '/fake/project/canup',
+};
 
 // Local mocks referenced in vi.mock() factories -- must be hoisted
 const {
@@ -14,7 +35,6 @@ const {
   mockWriteFileSync,
   mockSelect,
   mockInput,
-  mockCreateInterface,
 } = vi.hoisted(() => ({
   mockPerformLogin: vi.fn(),
   mockSaveProjectConfig: vi.fn(),
@@ -24,7 +44,6 @@ const {
   mockWriteFileSync: vi.fn(),
   mockSelect: vi.fn(),
   mockInput: vi.fn(),
-  mockCreateInterface: vi.fn(),
 }));
 
 vi.mock('../auth/token-store.js', () => tokenStore);
@@ -65,9 +84,35 @@ vi.mock('node:fs', async () => {
   };
 });
 
-vi.mock('node:readline/promises', () => ({
-  createInterface: mockCreateInterface,
-}));
+async function runInit(args: string[]): Promise<void> {
+  const { Command } = await import('commander');
+  const { registerInitCommand } = await import('../commands/init.js');
+
+  const program = new Command();
+  registerInitCommand(program);
+
+  await program.parseAsync(['init', ...args], { from: 'user' });
+}
+
+/**
+ * A real, empty project directory as the working directory, with the file
+ * system calls `init` makes going to disk instead of the mocks.
+ */
+const testInProjectDir = test.extend('projectDir', async ({}, { onCleanup }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'canup-init-'));
+  const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+  onCleanup(() => {
+    cwd.mockRestore();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+  mockExistsSync.mockImplementation(fs.existsSync);
+  mockReadFileSync.mockImplementation(fs.readFileSync);
+  mockWriteFileSync.mockImplementation(fs.writeFileSync);
+
+  return dir;
+});
 
 describe('init command', () => {
   test('initializes project with --app-id flag (fresh init happy path)', async ({
@@ -104,29 +149,13 @@ describe('init command', () => {
   });
 
   describe('in an already linked project', () => {
-    const LINKED_PROJECT = {
-      config: { appId: 'existing-app-id' },
-      projectRoot: '/fake/project',
-      canupDir: '/fake/project/canup',
-    };
-
-    async function runInit() {
-      const { Command } = await import('commander');
-      const { registerInitCommand } = await import('../commands/init.js');
-
-      const program = new Command();
-      registerInitCommand(program);
-
-      await program.parseAsync(['init', '--app-id', 'AAFtest'], { from: 'user' });
-    }
-
     test('keeps an accepted project key and reports the project as initialized', async ({
       output,
     }) => {
       projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
       tokenStore.loadApiKey.mockReturnValue('cnup_project_key');
 
-      await runInit();
+      await runInit([]);
 
       expect(vi.mocked(CanupClient)).toHaveBeenCalledWith({ token: 'cnup_project_key' });
       expect(client.getAppInfo).toHaveBeenCalledWith('existing-app-id');
@@ -143,7 +172,7 @@ describe('init command', () => {
       tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_user', keyId: 'apikey_user' });
       client.createApiKey.mockResolvedValue({ key: 'cnup_new_key', prefix: 'cnup_new' });
 
-      await runInit();
+      await runInit([]);
 
       expect(client.getAppInfo).not.toHaveBeenCalled();
       expect(vi.mocked(CanupClient)).toHaveBeenCalledWith({ token: 'cnup_user' });
@@ -163,7 +192,7 @@ describe('init command', () => {
       client.getAppInfo.mockRejectedValue(new CanupError('UNAUTHENTICATED', 'Unauthorized', 401));
       client.createApiKey.mockResolvedValue({ key: 'cnup_new_key', prefix: 'cnup_new' });
 
-      await runInit();
+      await runInit([]);
 
       expect(client.createApiKey).toHaveBeenCalledWith('existing-app-id', 'canup-cli');
       expect(tokenStore.saveApiKey).toHaveBeenCalledWith('existing-app-id', 'cnup_new_key');
@@ -182,7 +211,7 @@ describe('init command', () => {
       mockPerformLogin.mockResolvedValue({ userKey: 'cnup_fresh', keyId: 'apikey_fresh' });
       client.createApiKey.mockResolvedValue({ key: 'cnup_new_key', prefix: 'cnup_new' });
 
-      await runInit();
+      await runInit([]);
 
       expect(output.info).toHaveBeenCalledWith('Not logged in. Starting login...');
       expect(mockPerformLogin).toHaveBeenCalledTimes(1);
@@ -199,7 +228,7 @@ describe('init command', () => {
       tokenStore.loadCredentials.mockReturnValue(null);
       mockPerformLogin.mockRejectedValue(new Error('Login timed out'));
 
-      await runInit();
+      await runInit([]);
 
       expect(output.error).toHaveBeenCalledWith('Init failed: Login timed out');
       expect(processMocks.exit).toHaveBeenCalledWith(1);
@@ -216,7 +245,7 @@ describe('init command', () => {
       tokenStore.loadCredentials.mockReturnValue(null);
       mockPerformLogin.mockRejectedValue(new LoginCancelledError());
 
-      await runInit();
+      await runInit([]);
 
       expect(output.error).toHaveBeenNthCalledWith(1, 'Login cancelled.');
       expect(processMocks.exit).toHaveBeenCalledWith(1);
@@ -252,7 +281,7 @@ describe('init command', () => {
         tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_user', keyId: 'apikey_user' });
         client.getAppInfo.mockRejectedValue(err);
 
-        await runInit();
+        await runInit([]);
 
         expect(output.error).toHaveBeenCalledWith(expectedError);
         expect(processMocks.exit).toHaveBeenCalledWith(1);
@@ -260,6 +289,342 @@ describe('init command', () => {
         expect(tokenStore.saveApiKey).not.toHaveBeenCalled();
       },
     );
+
+    test('registers the linked app when CanUp does not know it, then creates the key', async ({
+      output,
+      processMocks,
+    }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue(null);
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_user', keyId: 'apikey_user' });
+      client.createApiKey
+        .mockRejectedValueOnce(
+          new CanupError('APP_NOT_FOUND', "App 'existing-app-id' not found", 404),
+        )
+        .mockResolvedValueOnce({ key: 'cnup_new_key', prefix: 'cnup_new' });
+
+      await runInit(['--name', 'Linked App']);
+
+      expect(client.registerApp).toHaveBeenCalledExactlyOnceWith('existing-app-id', 'Linked App');
+      expect(client.createApiKey).toHaveBeenCalledTimes(2);
+      expect(client.createApiKey).toHaveBeenLastCalledWith('existing-app-id', 'canup-cli');
+      expect(tokenStore.saveApiKey).toHaveBeenCalledWith('existing-app-id', 'cnup_new_key');
+      expect(output.success).toHaveBeenCalledWith('Created a new API key for this project.');
+      expect(mockSaveProjectConfig).not.toHaveBeenCalled();
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test('registers the linked app only once', async ({ output, processMocks }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue(null);
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_user', keyId: 'apikey_user' });
+      client.createApiKey.mockRejectedValue(
+        new CanupError('APP_NOT_FOUND', "App 'existing-app-id' not found", 404),
+      );
+
+      await runInit(['--name', 'Linked App']);
+
+      expect(client.registerApp).toHaveBeenCalledTimes(1);
+      expect(output.error).toHaveBeenCalledWith("Init failed: App 'existing-app-id' not found");
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(tokenStore.saveApiKey).not.toHaveBeenCalled();
+    });
+
+    test('refuses an --app-id that differs from the linked app and calls nothing', async ({
+      output,
+      processMocks,
+    }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+
+      await runInit(['--app-id', 'other-app-id']);
+
+      expect(output.error).toHaveBeenCalledWith(
+        'This directory is linked to app existing-app-id. Remove /fake/project/canup/canup.json to link a different app.',
+      );
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(vi.mocked(CanupClient)).not.toHaveBeenCalled();
+      expect(mockPerformLogin).not.toHaveBeenCalled();
+    });
+
+    test('checks the project key when --app-id matches the linked app', async ({
+      output,
+      processMocks,
+    }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue('cnup_project_key');
+
+      await runInit(['--app-id', 'existing-app-id']);
+
+      expect(client.getAppInfo).toHaveBeenCalledWith('existing-app-id');
+      expect(output.info).toHaveBeenCalledWith('Project already initialized.');
+      expect(output.error).not.toHaveBeenCalled();
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+  });
+
+  test.for([
+    { name: 'an empty --name', args: ['--app-id', 'AAFtest', '--name', ''], project: null },
+    { name: 'a blank --name', args: ['--app-id', 'AAFtest', '--name', '   '], project: null },
+    { name: 'an empty --name in a linked project', args: ['--name', ''], project: LINKED_PROJECT },
+    {
+      name: 'a blank --name in a linked project',
+      args: ['--name', '   '],
+      project: LINKED_PROJECT,
+    },
+  ])(
+    'refuses $name before logging in or calling CanUp',
+    async ({ args, project }, { output, processMocks }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(project);
+      tokenStore.loadCredentials.mockReturnValue(null);
+
+      await runInit(args);
+
+      expect(output.error).toHaveBeenCalledExactlyOnceWith('--name cannot be empty.');
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+      expect(mockPerformLogin).not.toHaveBeenCalled();
+      expect(vi.mocked(CanupClient)).not.toHaveBeenCalled();
+    },
+  );
+
+  describe('CANVA_APP_ID in .env', () => {
+    test.for([
+      {
+        name: 'a blank value with a comment, as in the example template',
+        env: 'CANVA_APP_ID=                # Your app ID from Developer Portal -> Settings\n',
+      },
+      {
+        name: 'a blank value followed by another variable',
+        env: 'CANVA_APP_ID=\nCANVA_APP_ORIGIN=https://app-aafexample.canva-apps.com\n',
+      },
+    ])('is not taken from $name', async ({ env }, { output, processMocks }) => {
+      using _tty = mockIsTTY(false);
+      tokenStore.loadCredentials.mockReturnValue(null);
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      mockExistsSync.mockReturnValueOnce(true);
+      mockReadFileSync.mockReturnValue(env);
+
+      await runInit([]);
+
+      expect(output.info).not.toHaveBeenCalledWith(
+        expect.stringContaining('Detected Canva App ID from .env'),
+      );
+      expect(output.error).toHaveBeenCalledWith(NO_APP_ID_MESSAGE);
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(mockPerformLogin).not.toHaveBeenCalled();
+    });
+
+    test.for([
+      {
+        name: 'a value with a trailing comment',
+        env: 'CANVA_APP_ID=AAFdetected   # from the Developer Portal\n',
+      },
+      { name: 'a double-quoted value', env: 'CANVA_APP_ID="AAFdetected"\n' },
+      { name: 'a single-quoted value', env: "CANVA_APP_ID='AAFdetected'\n" },
+    ])('is taken from $name', async ({ env }, { client, output }) => {
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      mockExistsSync.mockReturnValueOnce(true);
+      mockReadFileSync.mockReturnValue(env);
+
+      await runInit(['--name', 'Test App']);
+
+      expect(output.info).toHaveBeenCalledWith('Detected Canva App ID from .env: AAFdetected');
+      expect(client.registerApp).toHaveBeenCalledWith('AAFdetected', 'Test App');
+    });
+
+    testInProjectDir(
+      'is not taken from the example template copied as is; without a terminal init fails before logging in',
+      async ({ projectDir, output, processMocks }) => {
+        using _tty = mockIsTTY(false);
+        await copyFile(EXAMPLE_ENV_TEMPLATE, join(projectDir, '.env'));
+        tokenStore.loadCredentials.mockReturnValue(null);
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+
+        await runInit([]);
+
+        expect(output.error).toHaveBeenCalledWith(NO_APP_ID_MESSAGE);
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+        expect(mockPerformLogin).not.toHaveBeenCalled();
+        expect(vi.mocked(CanupClient)).not.toHaveBeenCalled();
+      },
+    );
+
+    testInProjectDir(
+      'is not taken from the example template copied as is; in a terminal init offers the app picker',
+      async ({ projectDir, client, output, processMocks }) => {
+        using _tty = mockIsTTY(true);
+        await copyFile(EXAMPLE_ENV_TEMPLATE, join(projectDir, '.env'));
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+        client.listApps.mockResolvedValue([
+          { id: 'AAFexist1', name: 'My App', createdAt: '2026-01-01T00:00:00Z' },
+        ]);
+        mockSelect.mockResolvedValue('AAFexist1');
+
+        await runInit([]);
+
+        expect(mockSelect).toHaveBeenCalledWith(
+          expect.objectContaining({ message: 'Select an app' }),
+        );
+        expect(client.registerApp).not.toHaveBeenCalled();
+        expect(mockSaveProjectConfig).toHaveBeenCalledWith(projectDir, { appId: 'AAFexist1' });
+        expect(processMocks.exit).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('without a terminal', () => {
+    test('uses the directory name as the app name instead of prompting', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      using _tty = mockIsTTY(false);
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      const directoryName = basename(process.cwd());
+
+      await runInit(['--app-id', 'AAFtest']);
+
+      expect(mockInput).not.toHaveBeenCalled();
+      expect(output.info).toHaveBeenCalledWith(
+        `Using the directory name "${directoryName}" as the app name. Pass --name to change it.`,
+      );
+      expect(client.registerApp).toHaveBeenCalledWith('AAFtest', directoryName);
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test.for([
+      {
+        name: 'the account has apps',
+        apps: [{ id: 'AAFexist1', name: 'My App', createdAt: '2026-01-01T00:00:00Z' }],
+      },
+      { name: 'the account has no apps', apps: [] },
+    ])(
+      'fails naming the flag, before logging in, when nothing says which app to link and $name',
+      async ({ apps }, { output, processMocks }) => {
+        using _tty = mockIsTTY(false);
+        tokenStore.loadCredentials.mockReturnValue(null);
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+        client.listApps.mockResolvedValue(apps);
+
+        await runInit([]);
+
+        expect(output.error).toHaveBeenCalledWith(NO_APP_ID_MESSAGE);
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+        expect(mockPerformLogin).not.toHaveBeenCalled();
+        expect(mockSelect).not.toHaveBeenCalled();
+        expect(mockInput).not.toHaveBeenCalled();
+        expect(client.registerApp).not.toHaveBeenCalled();
+        expect(client.createApiKey).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  test.for([
+    {
+      prompt: 'the app picker',
+      args: [],
+      closePrompt: () => {
+        client.listApps.mockResolvedValue([
+          { id: 'AAFexist1', name: 'My App', createdAt: '2026-01-01T00:00:00Z' },
+        ]);
+        mockSelect.mockRejectedValue(createPromptExitError());
+      },
+    },
+    {
+      prompt: 'the Canva App ID question',
+      args: [],
+      closePrompt: () => {
+        client.listApps.mockResolvedValue([]);
+        mockInput.mockRejectedValue(createPromptExitError());
+      },
+    },
+    {
+      prompt: 'the app name question',
+      args: ['--app-id', 'AAFtest'],
+      closePrompt: () => {
+        mockInput.mockRejectedValue(createPromptExitError());
+      },
+    },
+  ])(
+    'Ctrl-C at $prompt prints "Cancelled." and exits 130',
+    async ({ args, closePrompt }, { output, processMocks }) => {
+      using _tty = mockIsTTY(true);
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      closePrompt();
+
+      await runInit(args);
+
+      expect(output.error).toHaveBeenCalledExactlyOnceWith('Cancelled.');
+      expect(processMocks.exit).toHaveBeenCalledWith(CTRL_C_EXIT_CODE);
+      expect(client.createApiKey).not.toHaveBeenCalled();
+    },
+  );
+
+  describe('the @canup/ui dependency', () => {
+    testInProjectDir(
+      'is added to a package.json without it, at the range matching this CLI',
+      async ({ projectDir, client, output, processMocks }) => {
+        const { uiDependencyRange } = await import('../commands/init.js');
+        const packageJsonPath = join(projectDir, 'package.json');
+        await writeFile(packageJsonPath, JSON.stringify({ name: 'my-app', dependencies: {} }));
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+
+        await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+        const manifest = JSON.parse(await readFile(packageJsonPath, 'utf-8')) as PackageJson;
+        expect(manifest.dependencies?.['@canup/ui']).toBe(uiDependencyRange(CLI_VERSION));
+        expect(output.info).toHaveBeenCalledWith('Added "@canup/ui" to package.json dependencies');
+        expect(output.hint).not.toHaveBeenCalledWith(
+          'Add "@canup/ui" to your package.json dependencies',
+        );
+        expect(
+          mockReadFileSync.mock.calls.map(([path]) => path),
+          READS_ONLY_THE_PROJECT_MANIFEST,
+        ).toEqual([packageJsonPath]);
+      },
+    );
+
+    testInProjectDir(
+      'is left as is, with no hint, when package.json already lists it',
+      async ({ projectDir, client, output, processMocks }) => {
+        const packageJsonPath = join(projectDir, 'package.json');
+        const original = JSON.stringify({
+          name: 'my-app',
+          dependencies: { '@canup/ui': '^0.9.0' },
+        });
+        await writeFile(packageJsonPath, original);
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+
+        await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+        expect(await readFile(packageJsonPath, 'utf-8')).toBe(original);
+        expect(output.info).not.toHaveBeenCalledWith(
+          'Added "@canup/ui" to package.json dependencies',
+        );
+        expect(output.hint).not.toHaveBeenCalledWith(
+          'Add "@canup/ui" to your package.json dependencies',
+        );
+        expect(
+          mockReadFileSync.mock.calls.map(([path]) => path),
+          READS_ONLY_THE_PROJECT_MANIFEST,
+        ).toEqual([packageJsonPath]);
+      },
+    );
+
+    test.for([
+      ['0.2.0', '^0.2.0'],
+      ['0.2.7', '^0.2.0'],
+      ['1.4.3', '^1.4.0'],
+    ] as const)('a CLI at %s asks for @canup/ui %s', async ([cliVersion, range]) => {
+      const { uiDependencyRange } = await import('../commands/init.js');
+
+      expect(uiDependencyRange(cliVersion)).toBe(range);
+    });
   });
 
   test('auto-triggers login when no session token exists', async ({ output, processMocks }) => {
@@ -476,6 +841,7 @@ describe('init command', () => {
     output,
     processMocks,
   }) => {
+    using _tty = mockIsTTY(true);
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
 
@@ -519,6 +885,7 @@ describe('init command', () => {
   });
 
   test('skips picker when user has no existing apps', async ({ output, processMocks }) => {
+    using _tty = mockIsTTY(true);
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
 
@@ -526,10 +893,7 @@ describe('init command', () => {
     client.registerApp.mockResolvedValue({ id: 'app-new-1' });
     client.createApiKey.mockResolvedValue({ key: 'cnup_new_key', prefix: 'cnup_new' });
 
-    mockCreateInterface.mockReturnValue({
-      question: vi.fn().mockResolvedValue('AAFnewapp'),
-      close: vi.fn(),
-    });
+    mockInput.mockResolvedValue('AAFnewapp');
 
     const { Command } = await import('commander');
     const { registerInitCommand } = await import('../commands/init.js');
@@ -548,6 +912,7 @@ describe('init command', () => {
     output,
     processMocks,
   }) => {
+    using _tty = mockIsTTY(true);
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
 
@@ -559,10 +924,7 @@ describe('init command', () => {
 
     mockSelect.mockResolvedValue('__new__');
 
-    mockCreateInterface.mockReturnValue({
-      question: vi.fn().mockResolvedValue('AAFbrandnew'),
-      close: vi.fn(),
-    });
+    mockInput.mockResolvedValue('AAFbrandnew');
 
     const { Command } = await import('commander');
     const { registerInitCommand } = await import('../commands/init.js');
@@ -581,6 +943,7 @@ describe('init command', () => {
     output,
     processMocks,
   }) => {
+    using _tty = mockIsTTY(true);
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
 
@@ -610,6 +973,7 @@ describe('init command', () => {
   });
 
   test('handles .env read error gracefully', async ({ output, processMocks }) => {
+    using _tty = mockIsTTY(true);
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
     client.listApps.mockResolvedValue([]);
@@ -621,10 +985,7 @@ describe('init command', () => {
       throw new Error('EACCES');
     });
 
-    mockCreateInterface.mockReturnValue({
-      question: vi.fn().mockResolvedValue('AAFnew'),
-      close: vi.fn(),
-    });
+    mockInput.mockResolvedValue('AAFnew');
 
     const { Command } = await import('commander');
     const { registerInitCommand } = await import('../commands/init.js');
@@ -636,14 +997,12 @@ describe('init command', () => {
   });
 
   test('exits when user enters empty Canva App ID', async ({ output, processMocks }) => {
+    using _tty = mockIsTTY(true);
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
     client.listApps.mockResolvedValue([]);
 
-    mockCreateInterface.mockReturnValue({
-      question: vi.fn().mockResolvedValue('   '),
-      close: vi.fn(),
-    });
+    mockInput.mockResolvedValue('   ');
 
     const { Command } = await import('commander');
     const { registerInitCommand } = await import('../commands/init.js');
@@ -655,82 +1014,21 @@ describe('init command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
-  test('adds @canup/ui dependency to package.json when not present', async ({
-    output,
-    processMocks,
-  }) => {
-    tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
-    projectConfig.loadProjectConfig.mockReturnValue(null);
-    client.registerApp.mockResolvedValue({ id: 'app-1' });
-    client.createApiKey.mockResolvedValue({ key: 'cnup_k', prefix: 'cnup' });
+  testInProjectDir(
+    'suggests the install command of the lockfile it finds',
+    async ({ projectDir, client, output, processMocks }) => {
+      await writeFile(join(projectDir, 'pnpm-lock.yaml'), '');
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
 
-    mockReadFileSync
-      .mockReturnValueOnce(JSON.stringify({ version: '1.0.0' }))
-      .mockReturnValueOnce(JSON.stringify({ name: 'my-app', dependencies: {} }));
-    mockExistsSync.mockReturnValueOnce(true).mockReturnValue(false);
+      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
 
-    const { Command } = await import('commander');
-    const { registerInitCommand } = await import('../commands/init.js');
-    const program = new Command();
-    registerInitCommand(program);
-    await program.parseAsync(['init', '--app-id', 'AAFtest', '--name', 'Test App'], {
-      from: 'user',
-    });
-
-    expect(mockWriteFileSync).toHaveBeenCalledWith(
-      expect.stringContaining('package.json'),
-      expect.stringContaining('"@canup/ui"'),
-    );
-    expect(output.info).toHaveBeenCalledWith('Added "@canup/ui" to package.json dependencies');
-  });
-
-  test('skips adding @canup/ui when already in package.json dependencies', async ({
-    output,
-    processMocks,
-  }) => {
-    tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
-    projectConfig.loadProjectConfig.mockReturnValue(null);
-    client.registerApp.mockResolvedValue({ id: 'app-1' });
-    client.createApiKey.mockResolvedValue({ key: 'cnup_k', prefix: 'cnup' });
-
-    mockReadFileSync
-      .mockReturnValueOnce(JSON.stringify({ version: '1.0.0' }))
-      .mockReturnValueOnce(
-        JSON.stringify({ name: 'my-app', dependencies: { '@canup/ui': '^0.9.0' } }),
-      );
-    mockExistsSync.mockReturnValueOnce(true).mockReturnValue(false);
-
-    const { Command } = await import('commander');
-    const { registerInitCommand } = await import('../commands/init.js');
-    const program = new Command();
-    registerInitCommand(program);
-    await program.parseAsync(['init', '--app-id', 'AAFtest', '--name', 'Test App'], {
-      from: 'user',
-    });
-
-    expect(mockWriteFileSync).not.toHaveBeenCalled();
-  });
-
-  test('suggests install command when lockfile is detected', async ({ output, processMocks }) => {
-    tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
-    projectConfig.loadProjectConfig.mockReturnValue(null);
-    client.registerApp.mockResolvedValue({ id: 'app-1' });
-    client.createApiKey.mockResolvedValue({ key: 'cnup_k', prefix: 'cnup' });
-
-    mockExistsSync.mockReturnValueOnce(true).mockReturnValue(false);
-
-    const { Command } = await import('commander');
-    const { registerInitCommand } = await import('../commands/init.js');
-    const program = new Command();
-    registerInitCommand(program);
-    await program.parseAsync(['init', '--app-id', 'AAFtest', '--name', 'Test App'], {
-      from: 'user',
-    });
-
-    expect(output.hint).toHaveBeenCalledWith('Run: pnpm install');
-  });
+      expect(output.hint).toHaveBeenCalledWith('Run: pnpm install');
+    },
+  );
 
   test('prompts for name when --name flag is omitted', async ({ output, processMocks }) => {
+    using _tty = mockIsTTY(true);
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
     client.registerApp.mockResolvedValue({ id: 'AAFprompt', name: 'Prompted Name' });

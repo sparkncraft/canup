@@ -17,6 +17,9 @@
     "deploy"
   ],
   "type": "module",
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
@@ -29,7 +32,8 @@
     "canup": "./dist/index.mjs"
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "imports": {
     "#test/*": "./test/*"
