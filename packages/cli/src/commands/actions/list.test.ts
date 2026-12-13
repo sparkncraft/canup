@@ -48,6 +48,30 @@ describe('actions list command', () => {
     expect(processMocks.log).toHaveBeenCalledWith('table-output');
   });
 
+  test('the Updated column is the local day as YYYY-MM-DD', async ({ client }) => {
+    client.listActions.mockResolvedValue([
+      {
+        id: '1',
+        slug: 'my-action',
+        language: 'python',
+        deployed: true,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: new Date(2026, 0, 2, 12, 0).toISOString(),
+      },
+    ]);
+
+    const { formatTable } = await import('../../ui/output.js');
+    const { Command } = await import('commander');
+    const { registerActionsListAction } = await import('../../commands/actions/list.js');
+    const program = new Command();
+    registerActionsListAction(program.command('actions'));
+    await program.parseAsync(['actions', 'list'], { from: 'user' });
+
+    expect(formatTable).toHaveBeenCalledWith(expect.any(Array), [
+      ['my-action', 'python', 'yes', '2026-01-02'],
+    ]);
+  });
+
   test('shows "no" for undeployed actions', async ({ client, output, processMocks }) => {
     output.formatTable.mockReturnValue('table-output');
 
@@ -92,6 +116,9 @@ describe('actions list command', () => {
     await program.parseAsync(['actions', 'list'], { from: 'user' });
 
     expect(output.info).toHaveBeenCalledWith('No actions found.');
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith(
+      'Deploy one with `canup actions deploy <name>`.',
+    );
   });
 
   test('reports rate limiting and exits', async ({ client, output, processMocks }) => {
@@ -113,9 +140,12 @@ describe('actions list command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
-  test('rethrows other API errors', async ({ client, processMocks }) => {
-    const apiError = new CanupError('INTERNAL_ERROR', 'Server error', 500);
-    client.listActions.mockRejectedValue(apiError);
+  test('a 500 prints the message and exits 1 without rethrowing', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    client.listActions.mockRejectedValue(new CanupError('INTERNAL_ERROR', 'Server error', 500));
 
     const { Command } = await import('commander');
     const { registerActionsListAction } = await import('../../commands/actions/list.js');
@@ -124,7 +154,31 @@ describe('actions list command', () => {
     const actions = program.command('actions');
     registerActionsListAction(actions);
 
-    await expect(program.parseAsync(['actions', 'list'], { from: 'user' })).rejects.toBe(apiError);
-    expect(processMocks.exit).not.toHaveBeenCalled();
+    await program.parseAsync(['actions', 'list'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledExactlyOnceWith('Server error');
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  test('with the API unreachable, one line and exit 1', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    const unreachable = "Couldn't reach localhost:59999 (ECONNREFUSED).";
+    client.listActions.mockRejectedValue(new CanupError('TRANSPORT_ERROR', unreachable));
+
+    const { Command } = await import('commander');
+    const { registerActionsListAction } = await import('../../commands/actions/list.js');
+
+    const program = new Command();
+    const actions = program.command('actions');
+    registerActionsListAction(actions);
+
+    await program.parseAsync(['actions', 'list'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(unreachable);
+    expect(output.hint).not.toHaveBeenCalled();
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
   });
 });

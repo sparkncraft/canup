@@ -1,6 +1,11 @@
 import { describe, test, expect } from 'vitest';
 import { getTranslations } from './translations.js';
-import { billingMessages, creditsMessages, subscriptionMessages } from './messages.js';
+import {
+  actionMessages,
+  billingMessages,
+  creditsMessages,
+  subscriptionMessages,
+} from './messages.js';
 
 const EXPECTED_LOCALES = [
   'ar',
@@ -29,6 +34,7 @@ const ALL_MESSAGES: { id: string; defaultMessage: string }[] = [
   ...Object.values(creditsMessages),
   ...Object.values(subscriptionMessages),
   ...Object.values(billingMessages),
+  ...Object.values(actionMessages),
 ];
 
 // The one message that uses an ICU select (the cadence-attributed remaining

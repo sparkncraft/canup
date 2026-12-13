@@ -1,15 +1,19 @@
 import type { Command } from 'commander';
 import { isCanupError } from '@canup/contracts';
 import { requireClient } from '../../config/require-project.js';
-import { success, error, hint } from '../../ui/output.js';
+import { success, error, warn } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
+import { confirmDestructive, YES_OPTION_DESCRIPTION } from '../../ui/prompts.js';
 
 export function registerSecretsDeleteAction(secretsCommand: Command): void {
   secretsCommand
     .command('delete <name>')
     .description('Delete a secret')
-    .action(async (name: string) => {
+    .option('--yes', YES_OPTION_DESCRIPTION)
+    .action(async (name: string, options: { yes?: boolean }) => {
       const { config, client } = requireClient();
+
+      if (!(await confirmDestructive(`Delete the secret "${name}"?`, options))) return;
 
       try {
         const result = await client.deleteSecret(config.appId, name);
@@ -17,7 +21,9 @@ export function registerSecretsDeleteAction(secretsCommand: Command): void {
         success(`Deleted ${name}`);
 
         if (!result.synced) {
-          hint('Warning: Lambda sync failed. Changes will be synced on next operation.');
+          warn(
+            'Deleted, but running actions have not picked up the change yet. It applies with your next secrets change.',
+          );
         }
       } catch (err) {
         if (isCanupError(err) && err.code === 'SECRET_NOT_FOUND') {

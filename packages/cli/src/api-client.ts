@@ -20,6 +20,7 @@ import type {
   DeleteActionResult,
   DeployActionResult,
   DepsClearResult,
+  ExecutionResult,
   InvocationDetail,
   InvocationSummary,
   PackageList,
@@ -63,6 +64,24 @@ function withRetryAfter(err: CanupError, res: Response): CanupError {
   return new RateLimitedError(err, parseRetryAfterSeconds(res.headers.get(RETRY_AFTER_HEADER)));
 }
 
+/**
+ * Why a request got no response. Node's fetch rejects with `TypeError('fetch failed')`
+ * and puts the reason in `cause`: an error code such as `ECONNREFUSED`, `ENOTFOUND` or
+ * `UND_ERR_CONNECT_TIMEOUT` when there is one, otherwise a message (`bad port`).
+ */
+function transportFailureReason(err: unknown): string {
+  const cause = err instanceof Error ? err.cause : undefined;
+  if (cause instanceof Error) {
+    return 'code' in cause && typeof cause.code === 'string' ? cause.code : cause.message;
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** The host a request went to, or the whole URL when it has none (a `CANUP_URL` without a scheme). */
+function hostOf(url: string): string {
+  return (URL.canParse(url) && new URL(url).host) || url;
+}
+
 export class CanupClient {
   private apiUrl: string;
   private token?: string;
@@ -81,11 +100,11 @@ export class CanupClient {
   }
 
   /**
-   * Revoke a user-level API key by id. Used by `canup logout` to remove the
-   * exact key stored on this machine without touching keys on other devices.
+   * Revoke a user-level API key by id. Used by `canup logout` and a repeated
+   * `canup login` to remove the exact key stored on this machine without
+   * touching keys on other devices.
    *
-   * The optional `signal` lets callers bound the request (logout swallows
-   * errors after a short timeout — see commands/logout.ts).
+   * The optional `signal` lets callers bound the request (see auth/revoke.ts).
    */
   async revokeUserKey(keyId: string, init?: { signal?: AbortSignal }): Promise<void> {
     await this.request<RevokeApiKeyResult>(
@@ -209,48 +228,31 @@ export class CanupClient {
    *
    * Used by `canup actions test` (sends a local file) and `canup actions run`
    * (fetches the deployed code first, then invokes it through the same endpoint).
+   * `action` names the action the run is listed under in its invocations.
    *
-   * Script errors return HTTP 422 with { ok: false, error: { ... } } — a
-   * valid test result, not an API failure. We read the body on 422 and return
-   * the error envelope. Any other non-2xx status is a real API error.
+   * A failed run returns HTTP 422 with { ok: false, error: { ... } } — a
+   * valid test result, not an API failure. Any other status is unwrapped like
+   * every other endpoint.
    */
   async testCode(
     appId: string,
     code: string,
     language: 'python' | 'nodejs',
     params: unknown,
+    action?: string,
   ): Promise<TestResult> {
     const url = `${this.apiUrl}/${API_VERSION}/apps/${encodeURIComponent(appId)}/test`;
-    const res = await fetch(url, {
+    const res = await this.send(url, {
       method: 'POST',
       headers: this.defaultHeaders(),
-      body: JSON.stringify({ code, language, params }),
+      body: JSON.stringify({ code, language, params, action }),
     });
 
-    // 422 = script error — a valid test result, not an API failure
     if (res.status === 422) {
       return (await res.json()) as TestResult;
     }
 
-    if (!res.ok) {
-      // Real HTTP-level error (401, 404, 500, etc.)
-      let body: { error?: { code?: string; message?: string } } | undefined;
-      try {
-        body = (await res.json()) as { error?: { code?: string; message?: string } };
-      } catch {
-        // non-JSON error response
-      }
-      throw withRetryAfter(
-        new CanupError(
-          body?.error?.code ?? 'TRANSPORT_ERROR',
-          body?.error?.message ?? res.statusText,
-          res.status,
-        ),
-        res,
-      );
-    }
-
-    return (await res.json()) as TestResult;
+    return { ok: true, data: await this.unwrap<ExecutionResult>(res) };
   }
 
   // ──────────────────────────────────────────────
@@ -450,12 +452,35 @@ export class CanupClient {
    */
   private async request<T>(path: string, options?: RequestInit): Promise<T> {
     const url = `${this.apiUrl}${path}`;
-    const res = await fetch(url, {
+    const res = await this.send(url, {
       ...options,
       headers: this.defaultHeaders(options?.headers as Record<string, string> | undefined),
       signal: options?.signal,
     });
 
+    return this.unwrap<T>(res);
+  }
+
+  /**
+   * The CLI's only `fetch` call, so every request fails the same way when no
+   * response arrives. An `AbortError` passes through for callers that bound a
+   * request with a signal.
+   */
+  private async send(url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await fetch(url, init);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      throw new CanupError(
+        'TRANSPORT_ERROR',
+        `Couldn't reach ${hostOf(url)} (${transportFailureReason(err)}).`,
+        undefined,
+        { cause: err },
+      );
+    }
+  }
+
+  private async unwrap<T>(res: Response): Promise<T> {
     try {
       return await unwrapResponse<T>(res);
     } catch (err) {

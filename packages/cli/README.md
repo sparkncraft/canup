@@ -37,7 +37,7 @@ npx @canup/cli status
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `canup init`   | Initialize a project (auto-login, app linking, dependency setup). Re-run it in a linked project to get a new API key on another machine or after a key is revoked |
 | `canup login`  | Log in to CanUp in your browser                                                                                                                                   |
-| `canup logout` | Clear stored credentials                                                                                                                                          |
+| `canup logout` | Log out: revoke this machine's key and remove the project keys stored on it                                                                                       |
 | `canup whoami` | Show the current user                                                                                                                                             |
 | `canup status` | Show project and app status                                                                                                                                       |
 | `canup pull`   | Download deployed action scripts                                                                                                                                  |
@@ -68,6 +68,8 @@ npx @canup/cli status
 | `canup stripe connect`    | Connect a Stripe account for billing    |
 | `canup stripe status`     | Show Stripe connection status           |
 | `canup stripe disconnect` | Disconnect Stripe                       |
+
+`canup actions remove`, `canup secrets delete`, `canup deps clear` and `canup stripe disconnect` ask for confirmation first; pass `--yes` to skip the prompt, as you must where there is no terminal (scripts, CI).
 
 ## How it works
 

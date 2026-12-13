@@ -41,11 +41,33 @@ describe('deps list command', () => {
       ['Package', 'Version'],
       [
         ['express', '4.18.2'],
-        ['lodash', 'latest'],
+        ['lodash', 'unpinned'],
       ],
     );
     expect(processMocks.log).toHaveBeenCalledWith('');
     expect(output.label).toHaveBeenCalledWith('Layer', expect.stringContaining('4.9KB'));
+  });
+
+  test('a package without a version shows unpinned', async ({ client, output }) => {
+    client.listDeps.mockResolvedValue({
+      packages: [{ name: 'requests' }],
+      layerSize: null,
+      layerArn: null,
+    });
+
+    const { Command } = await import('commander');
+    const { registerDepsListAction } = await import('../../commands/deps/list.js');
+
+    const program = new Command();
+    const deps = program.command('deps');
+    registerDepsListAction(deps);
+
+    await program.parseAsync(['deps', 'list', '--language', 'python'], { from: 'user' });
+
+    expect(output.formatTable).toHaveBeenCalledWith(
+      ['Package', 'Version'],
+      [['requests', 'unpinned']],
+    );
   });
 
   test('shows empty state message when no deps', async ({ client, output }) => {
@@ -97,5 +119,25 @@ describe('deps list command', () => {
       'Run `canup init` to create a new key for this project.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
+  });
+
+  test('a 500 prints the message and exits 1 without rethrowing', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    client.listDeps.mockRejectedValue(new CanupError('INTERNAL_ERROR', 'Server error', 500));
+
+    const { Command } = await import('commander');
+    const { registerDepsListAction } = await import('../../commands/deps/list.js');
+
+    const program = new Command();
+    const deps = program.command('deps');
+    registerDepsListAction(deps);
+
+    await program.parseAsync(['deps', 'list', '--language', 'python'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledExactlyOnceWith('Server error');
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
   });
 });

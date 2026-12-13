@@ -1,6 +1,7 @@
 import { describe, expect, vi } from 'vitest';
 import { CanupError } from '@canup/contracts';
 import { test, client, output, project } from '#test/fixtures.js';
+import { mockIsTTY } from '#test/mocks/cli.js';
 
 // Mock require-project
 vi.mock('../../config/require-project.js', () => ({
@@ -29,7 +30,9 @@ describe('deps clear command', () => {
     const deps = program.command('deps');
     registerDepsClearAction(deps);
 
-    await program.parseAsync(['deps', 'clear', '--language', 'nodejs'], { from: 'user' });
+    await program.parseAsync(['deps', 'clear', '--language', 'nodejs', '--yes'], {
+      from: 'user',
+    });
 
     expect(client.clearDeps).toHaveBeenCalledWith('test-app-id', 'nodejs');
     expect(output.success).toHaveBeenCalledWith('All nodejs packages cleared');
@@ -43,7 +46,7 @@ describe('deps clear command', () => {
     const deps = program.command('deps');
     registerDepsClearAction(deps);
 
-    await program.parseAsync(['deps', 'clear', '--language', 'ruby'], { from: 'user' });
+    await program.parseAsync(['deps', 'clear', '--language', 'ruby', '--yes'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith(
       'Invalid language: "ruby". Must be "python" or "nodejs".',
@@ -62,7 +65,9 @@ describe('deps clear command', () => {
     const deps = program.command('deps');
     registerDepsClearAction(deps);
 
-    await program.parseAsync(['deps', 'clear', '--language', 'python'], { from: 'user' });
+    await program.parseAsync(['deps', 'clear', '--language', 'python', '--yes'], {
+      from: 'user',
+    });
 
     expect(output.error).toHaveBeenCalledWith('Server error');
     expect(processMocks.exit).toHaveBeenCalledWith(1);
@@ -79,12 +84,55 @@ describe('deps clear command', () => {
     const deps = program.command('deps');
     registerDepsClearAction(deps);
 
-    await program.parseAsync(['deps', 'clear', '--language', 'nodejs'], { from: 'user' });
+    await program.parseAsync(['deps', 'clear', '--language', 'nodejs', '--yes'], {
+      from: 'user',
+    });
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
     expect(output.hint).toHaveBeenCalledWith(
       'Run `canup init` to create a new key for this project.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
+  });
+
+  test('without a TTY and without --yes, nothing changes', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    using _tty = mockIsTTY(undefined);
+
+    const { Command } = await import('commander');
+    const { registerDepsClearAction } = await import('../../commands/deps/clear.js');
+
+    const program = new Command();
+    const deps = program.command('deps');
+    registerDepsClearAction(deps);
+
+    await program.parseAsync(['deps', 'clear', '--language', 'python'], { from: 'user' });
+
+    expect(client.clearDeps).not.toHaveBeenCalled();
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      'This command changes data and needs confirmation.',
+    );
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  test('--yes proceeds', async ({ client, output }) => {
+    using _tty = mockIsTTY(undefined);
+
+    const { Command } = await import('commander');
+    const { registerDepsClearAction } = await import('../../commands/deps/clear.js');
+
+    const program = new Command();
+    const deps = program.command('deps');
+    registerDepsClearAction(deps);
+
+    await program.parseAsync(['deps', 'clear', '--language', 'python', '--yes'], {
+      from: 'user',
+    });
+
+    expect(client.clearDeps).toHaveBeenCalledExactlyOnceWith('test-app-id', 'python');
+    expect(output.success).toHaveBeenCalledWith('All python packages cleared');
   });
 });

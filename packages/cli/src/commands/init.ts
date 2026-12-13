@@ -12,8 +12,8 @@ import {
 import { LoginCancelledError } from '../auth/oauth-server.js';
 import { performLogin } from '../auth/perform-login.js';
 import { CanupClient } from '../api-client.js';
+import { loadValidProjectConfig } from '../config/require-project.js';
 import {
-  loadProjectConfig,
   saveProjectConfig,
   CANUP_DIR,
   CONFIG_FILE,
@@ -22,11 +22,8 @@ import {
 } from '../config/project-config.js';
 import { isCanupError } from '@canup/contracts';
 import { success, error, hint, info, label } from '../ui/output.js';
-import {
-  PROMPT_CANCELLED_EXIT_CODE,
-  reportApiError,
-  reportPromptCancelled,
-} from '../ui/api-errors.js';
+import { reportApiError } from '../ui/api-errors.js';
+import { PROMPT_CANCELLED_EXIT_CODE, reportPromptCancelled } from '../ui/prompts.js';
 import { CLI_VERSION } from '../version.js';
 
 const API_KEY_SOURCE = 'canup-cli';
@@ -179,9 +176,10 @@ export function registerInitCommand(program: Command): void {
         return;
       }
 
+      const existing = loadValidProjectConfig();
+
       try {
         // a. Already linked: make sure this machine has a working project key
-        const existing = loadProjectConfig();
         if (existing) {
           if (opts.appId && opts.appId !== existing.config.appId) {
             error(
@@ -275,7 +273,13 @@ export function registerInitCommand(program: Command): void {
         // g. Save project config
         saveProjectConfig(process.cwd(), { appId });
 
-        // h. Add @canup/ui as a dependency in the project's package.json
+        // h. Report the project, then what is left to do
+        success('Project initialized');
+        label('App ID', appId);
+        label('Config', join(CANUP_DIR, CONFIG_FILE));
+        label('API Key', `${prefix}...`);
+
+        // i. Add @canup/ui as a dependency in the project's package.json
         try {
           const projectPkgPath = join(process.cwd(), 'package.json');
           if (existsSync(projectPkgPath)) {
@@ -293,7 +297,7 @@ export function registerInitCommand(program: Command): void {
           hint('Add "@canup/ui" to your package.json dependencies');
         }
 
-        // i. Suggest install command based on lockfile detection
+        // j. Suggest install command based on lockfile detection
         try {
           const lockfiles: [string, string][] = [
             ['pnpm-lock.yaml', 'pnpm install'],
@@ -313,22 +317,18 @@ export function registerInitCommand(program: Command): void {
           // Non-critical: lockfile detection is best-effort
         }
 
-        // j. Output
-        success('Project initialized');
-        label('App ID', appId);
-        label('Config', join(CANUP_DIR, CONFIG_FILE));
-        label('API Key', `${prefix}...`);
         hint('Add the canup/ folder to your git repository.');
 
         // k. If joining existing app, check for deployed actions and suggest pull
-        if (isExistingApp) {
-          const appActions = await client.listActions(appId);
-          const deployedCount = appActions.filter((a) => a.deployed).length;
-          if (deployedCount > 0) {
-            hint(
-              `This app has ${deployedCount} deployed action${deployedCount > 1 ? 's' : ''}. Run \`canup pull\` to download them.`,
-            );
-          }
+        const deployedCount = isExistingApp
+          ? (await client.listActions(appId)).filter((a) => a.deployed).length
+          : 0;
+        if (deployedCount > 0) {
+          hint(
+            `This app has ${deployedCount} deployed action${deployedCount > 1 ? 's' : ''}. Run \`canup pull\` to download them.`,
+          );
+        } else {
+          hint('Next: `canup actions new <name>`.');
         }
       } catch (err) {
         if (reportPromptCancelled(err)) {

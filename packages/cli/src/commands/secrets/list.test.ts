@@ -84,4 +84,24 @@ describe('secrets list command', () => {
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
+
+  test('a 500 prints the message and exits 1 without rethrowing', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    client.listSecrets.mockRejectedValue(new CanupError('INTERNAL_ERROR', 'Server error', 500));
+
+    const { Command } = await import('commander');
+    const { registerSecretsListAction } = await import('../../commands/secrets/list.js');
+
+    const program = new Command();
+    const secrets = program.command('secrets');
+    registerSecretsListAction(secrets);
+
+    await program.parseAsync(['secrets', 'list'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledExactlyOnceWith('Server error');
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
 });

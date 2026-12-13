@@ -26,7 +26,7 @@ describe('stripe status command', () => {
     client.stripeStatus.mockResolvedValue({
       state: 'healthy',
       maskedKey: 'sk_test_...xxxx',
-      lastCheckedAt: '2026-06-01T00:00:00.000Z',
+      lastCheckedAt: new Date(2026, 5, 1, 9, 30).toISOString(),
     });
 
     const { Command } = await import('commander');
@@ -41,7 +41,7 @@ describe('stripe status command', () => {
     expect(processMocks.log).toHaveBeenCalledWith('Stripe: Connected');
     expect(output.label).toHaveBeenCalledWith('API Key', 'sk_test_...xxxx');
     expect(output.label).toHaveBeenCalledWith('Health', 'Healthy');
-    expect(output.label).toHaveBeenCalledWith('Last checked', '2026-06-01T00:00:00.000Z');
+    expect(output.label).toHaveBeenCalledWith('Last checked', '2026-06-01 09:30');
   });
 
   test('shows not connected status with hint', async ({ client, output, processMocks }) => {
@@ -87,6 +87,38 @@ describe('stripe status command', () => {
     expect(processMocks.log).toHaveBeenCalledWith('Stripe: Connected');
     expect(output.warn).toHaveBeenCalledWith(expect.stringContaining('rejected'));
     expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('canup stripe connect'));
+  });
+
+  test('permission_missing lists each missing permission and the next step', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    client.stripeStatus.mockResolvedValue({
+      state: 'permission_missing',
+      maskedKey: 'rk_test_...xxxx',
+      lastCheckedAt: null,
+      missingPermissions: [
+        { resource: 'Prices', access: 'write' },
+        { resource: 'Customers', access: 'read' },
+      ],
+    });
+
+    const { Command } = await import('commander');
+    const { registerStripeStatusAction } = await import('../../commands/stripe/status.js');
+
+    const program = new Command();
+    const stripe = program.command('stripe');
+    registerStripeStatusAction(stripe);
+
+    await program.parseAsync(['stripe', 'status'], { from: 'user' });
+
+    expect(output.warn).toHaveBeenCalledExactlyOnceWith('Your Stripe key is missing permissions:');
+    expect(processMocks.log).toHaveBeenCalledWith('  Prices (write)');
+    expect(processMocks.log).toHaveBeenCalledWith('  Customers (read)');
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith(
+      'Turn these back on for this key in Stripe, then recheck in the dashboard (Config, Stripe).',
+    );
   });
 
   test('handles API error', async ({ client, output, processMocks }) => {

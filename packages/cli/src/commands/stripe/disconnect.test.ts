@@ -2,13 +2,14 @@ import { describe, expect, vi } from 'vitest';
 import { test, client, output, project } from '#test/fixtures.js';
 import { mockIsTTY } from '#test/mocks/cli.js';
 
-const { mockCreateInterface } = vi.hoisted(() => ({
-  mockCreateInterface: vi.fn(),
+const DISCONNECT_QUESTION =
+  'Disconnect Stripe? Subscribers keep being billed by Stripe but lose their paid plan until you reconnect the same Stripe account.';
+
+const { mockConfirm } = vi.hoisted(() => ({
+  mockConfirm: vi.fn(),
 }));
 
-vi.mock('node:readline', () => ({
-  createInterface: mockCreateInterface,
-}));
+vi.mock('@inquirer/prompts', () => ({ confirm: mockConfirm }));
 
 vi.mock('../../config/require-project.js', () => ({
   requireProject: vi.fn(() => project),
@@ -40,6 +41,7 @@ describe('stripe disconnect command', () => {
 
     await runDisconnect('--yes');
 
+    expect(mockConfirm).not.toHaveBeenCalled();
     expect(client.disconnectStripe).toHaveBeenCalledWith('test-app-id');
     expect(output.success).toHaveBeenCalledWith('Stripe disconnected. Webhook endpoint removed.');
   });
@@ -53,61 +55,59 @@ describe('stripe disconnect command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
-  test('prompts for confirmation in TTY mode and proceeds on "y"', async ({ client, output }) => {
+  test('the prompt names the billing consequence', async ({ client }) => {
     using _tty = mockIsTTY(true);
+    mockConfirm.mockResolvedValue(true);
 
-    mockCreateInterface.mockReturnValue({
-      question: vi.fn((_q: string, cb: (answer: string) => void) => cb('y')),
-      close: vi.fn(),
+    await runDisconnect();
+
+    expect(mockConfirm).toHaveBeenCalledExactlyOnceWith({
+      message: DISCONNECT_QUESTION,
+      default: false,
     });
+    expect(client.disconnectStripe).toHaveBeenCalledWith('test-app-id');
+  });
 
+  test('in a terminal, a confirmed prompt disconnects', async ({ client, output }) => {
+    using _tty = mockIsTTY(true);
+    mockConfirm.mockResolvedValue(true);
     client.disconnectStripe.mockResolvedValue({ disconnected: true });
 
     await runDisconnect();
 
-    expect(mockCreateInterface).toHaveBeenCalled();
     expect(client.disconnectStripe).toHaveBeenCalledWith('test-app-id');
     expect(output.success).toHaveBeenCalledWith('Stripe disconnected. Webhook endpoint removed.');
   });
 
-  test('prompts for confirmation in TTY mode and aborts on "n"', async ({ client }) => {
+  test('a declined prompt prints Nothing changed. and exits 0', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
     using _tty = mockIsTTY(true);
-
-    mockCreateInterface.mockReturnValue({
-      question: vi.fn((_q: string, cb: (answer: string) => void) => cb('n')),
-      close: vi.fn(),
-    });
+    mockConfirm.mockResolvedValue(false);
 
     await runDisconnect();
 
-    expect(mockCreateInterface).toHaveBeenCalled();
     expect(client.disconnectStripe).not.toHaveBeenCalled();
+    expect(output.info).toHaveBeenCalledExactlyOnceWith('Nothing changed.');
+    expect(processMocks.exit).not.toHaveBeenCalled();
   });
 
-  test('accepts "yes" as confirmation answer', async ({ client, output }) => {
-    using _tty = mockIsTTY(true);
-
-    mockCreateInterface.mockReturnValue({
-      question: vi.fn((_q: string, cb: (answer: string) => void) => cb('yes')),
-      close: vi.fn(),
-    });
-
-    client.disconnectStripe.mockResolvedValue({ disconnected: true });
-
-    await runDisconnect();
-
-    expect(client.disconnectStripe).toHaveBeenCalledWith('test-app-id');
-  });
-
-  test('non-TTY mode bypasses confirmation and proceeds directly', async ({ client, output }) => {
+  test('without a TTY and without --yes, nothing changes', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
     using _tty = mockIsTTY(undefined);
 
-    client.disconnectStripe.mockResolvedValue({ disconnected: true });
-
     await runDisconnect();
 
-    expect(mockCreateInterface).not.toHaveBeenCalled();
-    expect(client.disconnectStripe).toHaveBeenCalledWith('test-app-id');
-    expect(output.success).toHaveBeenCalledWith('Stripe disconnected. Webhook endpoint removed.');
+    expect(mockConfirm).not.toHaveBeenCalled();
+    expect(client.disconnectStripe).not.toHaveBeenCalled();
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      'This command changes data and needs confirmation.',
+    );
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
   });
 });

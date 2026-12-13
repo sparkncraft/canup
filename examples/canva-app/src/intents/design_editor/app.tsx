@@ -3,18 +3,11 @@ import { Alert, FormField, Rows, Text, TextInput } from '@canva/app-ui-kit';
 import { addElementAtPoint, addElementAtCursor } from '@canva/design';
 import { useFeatureSupport } from '@canva/app-hooks';
 import { ActionButton, SubscriptionStatus } from '@canup/ui';
-import type { CanupError } from '@canup/ui';
 import * as styles from 'styles/components.css';
-
-type ResultState =
-  | { kind: 'idle' }
-  | { kind: 'success'; text: string }
-  | { kind: 'empty' }
-  | { kind: 'error'; message: string };
 
 export function App() {
   const [prompt, setPrompt] = useState('');
-  const [result, setResult] = useState<ResultState>({ kind: 'idle' });
+  const [returnedNoText, setReturnedNoText] = useState(false);
 
   const isSupported = useFeatureSupport();
   const addElement = [addElementAtPoint, addElementAtCursor].find((fn) => isSupported(fn));
@@ -25,25 +18,13 @@ export function App() {
         ? String((actionResult as { text: unknown }).text)
         : null;
 
-    if (text == null) {
-      // Demo apps ship without a backing action — render the hint inline
-      // instead of throwing an OS-level modal at the user on every click.
-      setResult({ kind: 'empty' });
-      return;
-    }
+    // The text on the canvas is the confirmation of a successful run. The hint
+    // is for a developer whose action returns no `text` yet.
+    setReturnedNoText(text == null);
 
-    setResult({ kind: 'success', text });
-
-    if (addElement) {
+    if (text != null && addElement) {
       await addElement({ type: 'text', children: [text] });
     }
-  };
-
-  const handleError = (error: CanupError) => {
-    setResult({
-      kind: 'error',
-      message: error.code === 'CREDITS_EXHAUSTED' ? 'No credits remaining.' : error.message,
-    });
   };
 
   return (
@@ -63,31 +44,24 @@ export function App() {
           )}
         />
         {/* Action panel: the button plus its live credit status, one drop-in
-            (ActionButton renders ActionCredits below itself by default). */}
+            (ActionButton renders ActionCredits below itself by default, and
+            an error alert when a run fails). */}
         <ActionButton
           action="generate-text"
           params={{ prompt }}
+          onStart={() => {
+            setReturnedNoText(false);
+          }}
           onResult={handleResult}
-          onError={handleError}
           variant="primary"
           stretch
           disabled={!addElement}
         >
           Generate Text
         </ActionButton>
-        {result.kind === 'success' && (
-          <Alert tone="positive" title="Generated">
-            <Text>{result.text}</Text>
-          </Alert>
-        )}
-        {result.kind === 'empty' && (
+        {returnedNoText && (
           <Alert tone="info" title="No text returned">
             <Text>Hook up your generate-text action server-side to render real output here.</Text>
-          </Alert>
-        )}
-        {result.kind === 'error' && (
-          <Alert tone="critical" title="Action failed">
-            <Text>{result.message}</Text>
           </Alert>
         )}
         {/* Account area: subscription status + manage/subscribe pathway. */}

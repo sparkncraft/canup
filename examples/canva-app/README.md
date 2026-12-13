@@ -67,7 +67,6 @@ Run every command from the root of this repository.
 
 ```tsx
 import { ActionButton, SubscriptionStatus } from '@canup/ui';
-import type { CanupError } from '@canup/ui';
 
 <ActionButton
   action="generate-text"
@@ -75,9 +74,6 @@ import type { CanupError } from '@canup/ui';
   onResult={async (result) => {
     const { text } = result as { text: string };
     await addElement({ type: 'text', children: [text] });
-  }}
-  onError={(error: CanupError) => {
-    console.error(error.code, error.message);
   }}
   variant="primary"
   stretch
@@ -88,7 +84,7 @@ import type { CanupError } from '@canup/ui';
 <SubscriptionStatus />
 ```
 
-`ActionButton` handles loading states, credit exhaustion, and error display automatically, and shows the live credit balance directly below itself (it renders nothing when no credit limit is configured). `SubscriptionStatus` adds the account-level subscription and manage/subscribe surface.
+`ActionButton` handles loading states and credit exhaustion automatically, shows the live credit balance directly below itself (it renders nothing when no credit limit is configured), and shows a short error alert when a run fails; pass `onError` to handle failures yourself instead. `SubscriptionStatus` adds the account-level subscription and manage/subscribe surface.
 
 Credit limits are set per plan in the [CanUp dashboard](https://canup.link): open your app, then **Plans**, edit a plan, and set its `generate-text` credits under **Action quotas**.
 

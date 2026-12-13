@@ -36,10 +36,14 @@ export function registerDepsAddAction(depsCommand: Command): void {
         }
 
         // Not cached: a build was kicked off — poll it, then list the packages.
-        await pollLayerBuild(client, config.appId, language, result.buildId, {
+        const built = await pollLayerBuild(client, config.appId, language, result.buildId, {
           progress: 'Building layer',
           done: 'Layer built',
         });
+        if (!built) {
+          process.exit(1);
+          return;
+        }
         for (const pkg of result.packages) {
           label('Package', `${pkg.name}${pkg.version ? `@${pkg.version}` : ''}`);
         }

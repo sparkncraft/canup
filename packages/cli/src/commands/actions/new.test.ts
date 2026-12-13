@@ -91,6 +91,29 @@ describe('actions new command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
+  test('constructor is refused and no file is written', async ({ output, processMocks }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    mockExistsSync.mockReturnValue(false);
+    processMocks.exit.mockImplementation(() => {
+      throw new Error('process.exit');
+    });
+
+    const { Command } = await import('commander');
+    const { registerActionsNewAction } = await import('../../commands/actions/new.js');
+    const program = new Command();
+    registerActionsNewAction(program.command('actions'));
+
+    await expect(
+      program.parseAsync(['actions', 'new', 'constructor'], { from: 'user' }),
+    ).rejects.toThrow('process.exit');
+
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      'Action name "constructor" is reserved. Choose another name.',
+    );
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(mockWriteFileSync).not.toHaveBeenCalled();
+  });
+
   test('rejects invalid language', async ({ output, processMocks }) => {
     projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
     mockExistsSync.mockReturnValue(true);
@@ -142,6 +165,27 @@ describe('actions new command', () => {
     await program.parseAsync(['actions', 'new', 'my-action'], { from: 'user' });
 
     expect(mockMkdirSync).toHaveBeenCalledWith('/project/canup/actions', { recursive: true });
+  });
+
+  test('both templates document the camelCase context keys', async ({ processMocks }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    mockExistsSync.mockReturnValue(false);
+
+    const { Command } = await import('commander');
+    const { registerActionsNewAction } = await import('../../commands/actions/new.js');
+
+    for (const lang of ['python', 'nodejs']) {
+      const program = new Command();
+      registerActionsNewAction(program.command('actions'));
+      await program.parseAsync(['actions', 'new', `my-${lang}`, '--lang', lang], { from: 'user' });
+    }
+
+    const templates = mockWriteFileSync.mock.calls.map(([, content]) => content as string);
+    expect(templates).toHaveLength(2);
+    for (const template of templates) {
+      expect(template).toContain('Platform context (userId, brandId, appId, invocationId)');
+      expect(template).not.toMatch(/user_id|brand_id|app_id|invocation_id/);
+    }
   });
 
   test('template contains the action name', async ({ processMocks }) => {

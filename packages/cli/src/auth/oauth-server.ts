@@ -37,8 +37,9 @@ interface CallbackErr {
 
 type CallbackOutcome = CallbackOk | CallbackErr;
 
-const LOGIN_TIMEOUT_MS = 120_000;
-const LOGIN_TIMEOUT_SECONDS = LOGIN_TIMEOUT_MS / 1000;
+/** Long enough to sign up by email and verify the address before approving. */
+const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
+export const LOGIN_TIMEOUT_MINUTES = LOGIN_TIMEOUT_MS / (60 * 1000);
 
 /**
  * Start a local HTTP callback server for receiving the OAuth redirect.
@@ -54,7 +55,7 @@ const LOGIN_TIMEOUT_SECONDS = LOGIN_TIMEOUT_MS / 1000;
  * - GET /callback?error=<other>        -> rejects with the error
  * - GET /callback without code         -> 400 page, keeps waiting
  *
- * Automatically times out after LOGIN_TIMEOUT_SECONDS.
+ * Automatically times out after LOGIN_TIMEOUT_MINUTES.
  */
 export function startCallbackServer(expectedState: string): Promise<CallbackServerResult> {
   return new Promise((resolveStart, rejectStart) => {
@@ -129,7 +130,7 @@ export function startCallbackServer(expectedState: string): Promise<CallbackServ
       resolveOutcome!({
         ok: false,
         error: new Error(
-          `Login timed out. No callback received within ${LOGIN_TIMEOUT_SECONDS} seconds.`,
+          `Login timed out. No callback received within ${LOGIN_TIMEOUT_MINUTES} minutes.`,
         ),
       });
       server.close();

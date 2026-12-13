@@ -12,7 +12,7 @@ import { performLogin } from '../auth/perform-login.js';
 export function registerLoginCommand(program: Command): void {
   program
     .command('login')
-    .description('Log in to CanUp via GitHub')
+    .description('Log in to CanUp in your browser')
     .action(async () => {
       try {
         await performLogin();

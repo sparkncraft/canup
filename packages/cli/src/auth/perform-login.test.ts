@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, vi, type Mock } from 'vitest';
 import { CanupError, type CliTokenRequest } from '@canup/contracts';
 import { test as baseTest, output, client, tokenStore } from '#test/fixtures.js';
+import { CanupClient } from '../api-client.js';
 import { LoginCancelledError } from './oauth-server.js';
 import { challengeFor } from './pkce.js';
 
@@ -81,7 +82,7 @@ function exchangedRequest(exchange: Mock): CliTokenRequest {
 }
 
 describe('performLogin', () => {
-  test('opens browser at <apiUrl>/cli/login with port, host, and state', async ({ output: o }) => {
+  test('opens browser at <apiUrl>/cli/login with port, host, and state', async () => {
     vi.stubEnv('CANUP_URL', 'https://test.api');
     mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
 
@@ -93,7 +94,120 @@ describe('performLogin', () => {
     expect(captured.params.get('port')).toBe(String(PORT));
     expect(captured.params.get('host')).not.toBeNull(); // os.hostname() is best-effort
     expect(captured.params.get('state')).toBeTruthy();
-    expect(o.info).toHaveBeenCalledWith('Opening browser for GitHub login...');
+  });
+
+  test('the banner names the browser sign-in and not GitHub', async ({ output: o }) => {
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+
+    const { performLogin } = await import('../auth/perform-login.js');
+    await performLogin();
+
+    expect(o.info).toHaveBeenCalledWith('Opening your browser to sign in to CanUp...');
+    expect(o.info).not.toHaveBeenCalledWith(expect.stringContaining('GitHub'));
+  });
+
+  test('prints the waiting line with the timeout after the URL', async ({
+    output: o,
+    processMocks,
+  }) => {
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+
+    const { performLogin } = await import('../auth/perform-login.js');
+    await performLogin();
+
+    const waitingLine =
+      'Waiting for you to finish in the browser (up to 10 minutes). Press Ctrl-C to stop.';
+    expect(o.info).toHaveBeenCalledWith(waitingLine);
+    const urlPrinted = processMocks.log.mock.invocationCallOrder[0];
+    const waitingPrinted =
+      o.info.mock.invocationCallOrder[
+        o.info.mock.calls.findIndex(([line]) => line === waitingLine)
+      ];
+    expect(waitingPrinted).toBeGreaterThan(urlPrinted);
+  });
+
+  describe('when this machine already has a login', () => {
+    const PREVIOUS = { userKey: 'cnup_previous', keyId: 'apikey_previous' };
+
+    test('revokes the previous key with the previous key as bearer after saving the new one', async ({
+      client: c,
+    }) => {
+      mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+      tokenStore.loadCredentials.mockReturnValue(PREVIOUS);
+      c.exchangeCliLoginCode.mockResolvedValue({ key: 'cnup_new', keyId: 'apikey_new' });
+      const revokeWithPreviousKey = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(CanupClient).mockImplementation(function (options?: { token?: string }) {
+        return options?.token === PREVIOUS.userKey
+          ? { ...c, revokeUserKey: revokeWithPreviousKey }
+          : c;
+      } as never);
+
+      const { performLogin } = await import('../auth/perform-login.js');
+      await performLogin();
+
+      expect(revokeWithPreviousKey).toHaveBeenCalledExactlyOnceWith(PREVIOUS.keyId, {
+        signal: expect.any(AbortSignal),
+      });
+      expect(c.revokeUserKey).not.toHaveBeenCalled();
+      expect(tokenStore.saveCredentials.mock.invocationCallOrder[0]).toBeLessThan(
+        revokeWithPreviousKey.mock.invocationCallOrder[0],
+      );
+    });
+
+    test('a revoke failure warns and the login succeeds', async ({ output: o, client: c }) => {
+      mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+      tokenStore.loadCredentials.mockReturnValue(PREVIOUS);
+      c.exchangeCliLoginCode.mockResolvedValue({ key: 'cnup_new', keyId: 'apikey_new' });
+      c.revokeUserKey.mockRejectedValue(
+        new CanupError('TRANSPORT_ERROR', "Couldn't reach localhost:59999 (ECONNREFUSED)."),
+      );
+
+      const { performLogin } = await import('../auth/perform-login.js');
+
+      await expect(performLogin()).resolves.toEqual({ userKey: 'cnup_new', keyId: 'apikey_new' });
+      expect(o.warn).toHaveBeenCalledExactlyOnceWith(
+        'Could not revoke your previous key on this machine; revoke it in Account, API keys.',
+      );
+      expect(o.success).toHaveBeenCalledWith('Logged in as test@example.com.');
+    });
+
+    test('a previous key already revoked in the dashboard (401) logs in with no warning', async ({
+      output: o,
+      client: c,
+    }) => {
+      mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+      tokenStore.loadCredentials.mockReturnValue(PREVIOUS);
+      c.exchangeCliLoginCode.mockResolvedValue({ key: 'cnup_new', keyId: 'apikey_new' });
+      c.revokeUserKey.mockRejectedValue(new CanupError('UNAUTHENTICATED', 'Invalid API key.', 401));
+
+      const { performLogin } = await import('../auth/perform-login.js');
+
+      await expect(performLogin()).resolves.toEqual({ userKey: 'cnup_new', keyId: 'apikey_new' });
+      expect(c.revokeUserKey).toHaveBeenCalledOnce();
+      expect(o.warn).not.toHaveBeenCalled();
+    });
+
+    test('a stored key with the same id as the new one is not revoked', async ({ client: c }) => {
+      mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+      tokenStore.loadCredentials.mockReturnValue(PREVIOUS);
+      c.exchangeCliLoginCode.mockResolvedValue({ key: 'cnup_new', keyId: PREVIOUS.keyId });
+
+      const { performLogin } = await import('../auth/perform-login.js');
+      await performLogin();
+
+      expect(c.revokeUserKey).not.toHaveBeenCalled();
+    });
+  });
+
+  test('no stored credentials, no revoke', async ({ output: o, client: c }) => {
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+    tokenStore.loadCredentials.mockReturnValue(null);
+
+    const { performLogin } = await import('../auth/perform-login.js');
+    await performLogin();
+
+    expect(c.revokeUserKey).not.toHaveBeenCalled();
+    expect(o.warn).not.toHaveBeenCalled();
   });
 
   test('opens /cli/login with code_challenge = S256(verifier) and method S256', async ({

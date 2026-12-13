@@ -51,7 +51,9 @@ providers, no prop drilling, no state-management boilerplate.
 
 Runs a deployed action when clicked. Disables itself when the user is out of credits and — on by
 default — renders the per-action credit status directly below the button, so a blocked state always
-shows a reason and a resolution. Pass `showCredits={false}` for the bare button.
+shows a reason and a resolution. Pass `showCredits={false}` for the bare button. When a run fails, it
+shows a short error alert below itself, cleared on the next click; pass `onError` to handle failures
+yourself instead.
 
 ### `<ActionCredits action>`
 

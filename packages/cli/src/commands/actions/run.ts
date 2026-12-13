@@ -3,8 +3,7 @@ import { isCanupError } from '@canup/contracts';
 import { requireClient } from '../../config/require-project.js';
 import { error, hint } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
-import { withSpinner } from '../../ui/spinner.js';
-import { parseParams, displayTestResult } from './_shared.js';
+import { parseParams, displayTestResult, runRemote } from './_shared.js';
 
 export function registerActionsRunAction(actionsCommand: Command): void {
   actionsCommand
@@ -39,13 +38,12 @@ export function registerActionsRunAction(actionsCommand: Command): void {
         const code = action.script;
         const language = action.language === 'python' ? 'python' : 'nodejs';
 
-        const result = await withSpinner(
-          `Running ${name}...`,
-          () => client.testCode(config.appId, code, language, params),
-          'Run complete',
+        const result = await runRemote(
+          { running: `Running ${name}...`, succeeded: 'Run succeeded', failed: 'Run failed' },
+          () => client.testCode(config.appId, code, language, params, name),
         );
 
-        displayTestResult(result, { success: 'Run succeeded', failure: 'Run failed' });
+        displayTestResult(result);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
 

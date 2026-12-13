@@ -58,6 +58,7 @@ const _tokenStore = {
   clearCredentials: vi.fn(),
   saveApiKey: vi.fn(),
   loadApiKey: vi.fn(),
+  clearApiKeys: vi.fn((): string[] => []),
 };
 
 /** Defaults for resetting _project between tests. */

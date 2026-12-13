@@ -1,6 +1,7 @@
 import { describe, expect, vi } from 'vitest';
 import { CanupError } from '@canup/contracts';
 import { test } from '#test/fixtures.js';
+import { readmeCommandDescription } from '#test/workspace.js';
 import { LoginCancelledError } from '../auth/oauth-server.js';
 
 const { mockPerformLogin } = vi.hoisted(() => ({
@@ -31,7 +32,7 @@ describe('login command', () => {
 
   test('handles login timeout', async ({ processMocks }) => {
     mockPerformLogin.mockRejectedValue(
-      new Error('Login timed out. No callback received within 120 seconds.'),
+      new Error('Login timed out. No callback received within 10 minutes.'),
     );
 
     const { Command } = await import('commander');
@@ -99,6 +100,15 @@ describe('login command', () => {
 
     expect(processMocks.error).toHaveBeenCalledWith('Login failed: raw string error');
     expect(processMocks.exit).toHaveBeenCalledWith(1);
+  });
+
+  test('the login description matches the README', async () => {
+    const { Command } = await import('commander');
+    const { registerLoginCommand } = await import('../commands/login.js');
+    const program = new Command();
+    registerLoginCommand(program);
+
+    expect(program.commands[0].description()).toBe(readmeCommandDescription('login'));
   });
 
   test('handles general login error', async ({ processMocks }) => {

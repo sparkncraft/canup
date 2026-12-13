@@ -1,8 +1,8 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { isCanupError } from '@canup/contracts';
-import { readSecretInput } from '../../lib/input.js';
-import { success, error } from '../../ui/output.js';
+import { readSecretInput } from '../../ui/prompts.js';
+import { error } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { createSpinner } from '../../ui/spinner.js';
 
@@ -27,7 +27,6 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
       try {
         await client.connectStripe(config.appId, key);
         spin.succeed('Stripe connected');
-        success('Stripe connected successfully.');
       } catch (err) {
         spin.fail('Connection failed');
 

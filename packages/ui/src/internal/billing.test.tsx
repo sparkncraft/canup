@@ -45,6 +45,13 @@ describe('billing CTAs', () => {
     expect(screen.getByText('Manage Acme subscription')).toBeTruthy();
   });
 
+  test('the link href is the base URL', () => {
+    renderWithCanva(<SubscribeLink appName="Acme" />);
+    expect(screen.getByText('Subscribe to Acme').closest('a')?.getAttribute('href')).toBe(
+      'https://canup.link',
+    );
+  });
+
   test('renders nothing when the surface forbids payments (Canva store policy)', () => {
     mockGetPlatformInfo.mockReturnValue({ canAcceptPayments: false });
     renderWithCanva(<SubscribeLink appName="Acme" />);

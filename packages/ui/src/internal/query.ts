@@ -14,7 +14,10 @@ import { QueryClient } from '@tanstack/react-query';
 const STALE_TIME_MS = 30_000;
 const SAFETY_POLL_INTERVAL_MS = 5 * 60_000;
 
-export const creditKey = (action: string) => ['credits', action] as const;
+/** The prefix of every action's credit key, to refetch all balances at once. */
+export const allCreditsKey = () => ['credits'] as const;
+
+export const creditKey = (action: string) => [...allCreditsKey(), action] as const;
 
 /**
  * The per-brand customer resource is action-independent, so its cache key is a

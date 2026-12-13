@@ -1,56 +1,66 @@
 /**
- * Shared input utilities for CLI commands.
- *
- * Provides hidden-input prompts and stdin-pipe reading for commands
- * that accept sensitive values (secrets, API keys, etc.).
+ * Reading sensitive values (secrets, API keys) from the terminal and from a
+ * piped stdin: the key handling of a hidden prompt, and the pipe reader. The
+ * prompts themselves live in `ui/prompts.ts`.
  */
+
+const ENTER_KEYS = new Set(['\r', '\n']);
+const BACKSPACE_KEYS = new Set(['\x7f', '\b']);
+const CTRL_C = '\x03';
+const CTRL_D = '\x04';
+const CONTROL_CHARACTER = /^\p{Cc}$/u;
+
+/** Arrow keys, Home/End and F-keys arrive as escape sequences: ESC [ ... final byte, or ESC O x. */
+const ESC = '\x1b';
+const CSI_INTRODUCER = '[';
+const SS3_INTRODUCER = 'O';
+const CSI_PARAMETER_OR_INTERMEDIATE_BYTE = /^[\x20-\x3f]$/;
+const CSI_FINAL_BYTE = /^[\x40-\x7e]$/;
+
+/** Where the reducer is inside an escape sequence; nothing in one is added to the value. */
+type EscapeState = 'none' | 'esc' | 'csi' | 'ss3';
+
+/** A hidden prompt's input so far, and whether it was submitted or cancelled. */
+export interface HiddenInputState {
+  value: string;
+  outcome: 'pending' | 'submitted' | 'cancelled';
+}
 
 /**
- * Read a line of hidden input from the terminal.
- * Echoes '*' for each character typed, supports backspace.
+ * Apply one chunk of raw terminal input, character by character, since a paste
+ * arrives as one chunk. Enter submits; Ctrl-D submits, or cancels an empty
+ * input; Ctrl-C cancels; Backspace deletes the last character; escape
+ * sequences (arrow keys, Home/End, F-keys, ESC and the character after it) and
+ * other control characters are dropped. A sequence split across chunks is not
+ * recognised. Input after the outcome is decided is ignored.
  */
-export function readHiddenInput(prompt: string): Promise<string> {
-  return new Promise((resolve, _reject) => {
-    process.stderr.write(prompt);
+export function reduceHiddenInput(state: HiddenInputState, chunk: string): HiddenInputState {
+  let { value, outcome } = state;
+  let escape: EscapeState = 'none';
+  for (const char of chunk) {
+    if (outcome !== 'pending') break;
+    if (escape === 'esc') {
+      escape = char === CSI_INTRODUCER ? 'csi' : char === SS3_INTRODUCER ? 'ss3' : 'none';
+      continue;
+    }
+    if (escape === 'ss3') {
+      escape = 'none';
+      continue;
+    }
+    if (escape === 'csi') {
+      if (CSI_PARAMETER_OR_INTERMEDIATE_BYTE.test(char)) continue;
+      escape = 'none';
+      if (CSI_FINAL_BYTE.test(char)) continue;
+    }
 
-    const stdin = process.stdin;
-    stdin.setRawMode(true);
-    stdin.resume();
-    stdin.setEncoding('utf-8');
-
-    let input = '';
-
-    const onData = (key: string): void => {
-      if (key === '\r' || key === '\n') {
-        // Enter pressed -- resolve
-        process.stderr.write('\n');
-        cleanup();
-        resolve(input);
-      } else if (key === '\x03') {
-        // Ctrl+C -- exit
-        cleanup();
-        process.exit(1);
-      } else if (key === '\x7f' || key === '\b') {
-        // Backspace -- remove last char
-        if (input.length > 0) {
-          input = input.slice(0, -1);
-          process.stderr.write('\b \b');
-        }
-      } else {
-        // Regular character -- append and show asterisk
-        input += key;
-        process.stderr.write('*');
-      }
-    };
-
-    const cleanup = (): void => {
-      stdin.removeListener('data', onData);
-      stdin.setRawMode(false);
-      stdin.pause();
-    };
-
-    stdin.on('data', onData);
-  });
+    if (char === ESC) escape = 'esc';
+    else if (ENTER_KEYS.has(char)) outcome = 'submitted';
+    else if (char === CTRL_D) outcome = value ? 'submitted' : 'cancelled';
+    else if (char === CTRL_C) outcome = 'cancelled';
+    else if (BACKSPACE_KEYS.has(char)) value = Array.from(value).slice(0, -1).join('');
+    else if (!CONTROL_CHARACTER.test(char)) value += char;
+  }
+  return { value, outcome };
 }
 
 /**
@@ -65,20 +75,4 @@ export function readStdinPipe(): Promise<string> {
     });
     process.stdin.on('error', reject);
   });
-}
-
-/**
- * Acquire a sensitive value using the standard precedence: an explicit
- * `--value` flag (CI/scripting), then a piped stdin (non-TTY), then an
- * interactive hidden prompt. The flag is honored whenever it is present —
- * including an explicit empty string — so callers apply their own
- * empty-value guard on the result.
- */
-export async function readSecretInput(
-  flagValue: string | undefined,
-  { prompt }: { prompt: string },
-): Promise<string> {
-  if (flagValue !== undefined) return flagValue;
-  if (!process.stdin.isTTY) return readStdinPipe();
-  return readHiddenInput(prompt);
 }

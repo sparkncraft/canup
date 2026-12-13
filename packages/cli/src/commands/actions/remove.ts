@@ -3,13 +3,18 @@ import { isCanupError } from '@canup/contracts';
 import { requireClient } from '../../config/require-project.js';
 import { success, error, hint } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
+import { confirmDestructive, YES_OPTION_DESCRIPTION } from '../../ui/prompts.js';
 
 export function registerActionsRemoveAction(actionsCommand: Command): void {
   actionsCommand
     .command('remove <name>')
+    .alias('delete')
     .description('Remove a deployed action')
-    .action(async (name: string) => {
+    .option('--yes', YES_OPTION_DESCRIPTION)
+    .action(async (name: string, options: { yes?: boolean }) => {
       const { config, client } = requireClient();
+
+      if (!(await confirmDestructive(`Remove the action "${name}"?`, options))) return;
 
       try {
         await client.deleteAction(config.appId, name);

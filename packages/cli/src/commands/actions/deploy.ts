@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { basename } from 'node:path';
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { getActionsDir } from '../../config/project-config.js';
-import { discoverActions, resolveActionByName } from '../../config/actions-discovery.js';
+import {
+  discoverActions,
+  resolveActionByName,
+  type DiscoveredAction,
+} from '../../config/actions-discovery.js';
 import type { CanupClient } from '../../api-client.js';
 import { error, hint, label, success, info } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
@@ -21,6 +26,15 @@ function computeHash(content: string): string {
  */
 function isLegacyFilePath(arg: string): boolean {
   return arg.includes('/') || arg.includes('\\') || /\.\w+$/.test(arg);
+}
+
+/** The file names of every action name that more than one file defines. */
+function duplicateActionFiles(actions: DiscoveredAction[]): Map<string, string[]> {
+  const filesByName = new Map<string, string[]>();
+  for (const { name, filePath } of actions) {
+    filesByName.set(name, [...(filesByName.get(name) ?? []), basename(filePath)]);
+  }
+  return new Map([...filesByName].filter(([, files]) => files.length > 1));
 }
 
 /**
@@ -79,6 +93,15 @@ async function deployAll(
     error('No action files found in ' + actionsDir);
     hint('Create one with: canup actions new <name>');
     process.exit(1);
+  }
+
+  const duplicates = duplicateActionFiles(localActions);
+  if (duplicates.size > 0) {
+    for (const [name, files] of duplicates) {
+      error(`Found ${files.length} files for the action "${name}": ${files.join(', ')}. Keep one.`);
+    }
+    process.exit(1);
+    return;
   }
 
   let deployed = 0;

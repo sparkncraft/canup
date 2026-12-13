@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
-import { info, hint, formatTable } from '../../ui/output.js';
+import { formatDate } from '../../lib/format.js';
+import { error, info, hint, formatTable } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerActionsListAction(actionsCommand: Command): void {
@@ -15,7 +16,7 @@ export function registerActionsListAction(actionsCommand: Command): void {
 
         if (actions.length === 0) {
           info('No actions found.');
-          hint('Run `canup actions deploy <file>` to deploy your first action.');
+          hint('Deploy one with `canup actions deploy <name>`.');
           return;
         }
 
@@ -25,12 +26,14 @@ export function registerActionsListAction(actionsCommand: Command): void {
             a.slug,
             a.language ?? '—',
             a.deployed ? 'yes' : 'no',
-            new Date(a.updatedAt).toLocaleDateString(),
+            formatDate(a.updatedAt),
           ]),
         );
         console.log(table);
       } catch (err) {
-        if (!reportApiError(err, 'app')) throw err;
+        if (!reportApiError(err, 'app')) {
+          error(err instanceof Error ? err.message : String(err));
+        }
         process.exit(1);
       }
     });

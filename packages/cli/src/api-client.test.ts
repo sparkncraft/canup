@@ -243,6 +243,83 @@ describe('CanupClient', () => {
     });
   });
 
+  // ──── Transport failures (no response) ────
+
+  describe('transport failures', () => {
+    /** The rejection Node's fetch produces when no response arrives. */
+    function fetchFailed(cause?: Error): TypeError {
+      return new TypeError('fetch failed', cause ? { cause } : undefined);
+    }
+
+    test('a refused connection throws TRANSPORT_ERROR naming the host and ECONNREFUSED', async () => {
+      const failure = fetchFailed(
+        Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' }),
+      );
+      mockFetch.mockRejectedValueOnce(failure);
+      const client = createClient({ apiUrl: 'https://localhost:4000' });
+
+      const err = await client.listApps().catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(CanupError);
+      expect((err as CanupError).code).toBe('TRANSPORT_ERROR');
+      expect((err as CanupError).message).toBe("Couldn't reach localhost:4000 (ECONNREFUSED).");
+      expect((err as CanupError).cause).toBe(failure);
+    });
+
+    test.for([
+      {
+        name: 'an unknown host',
+        cause: Object.assign(new Error('getaddrinfo ENOTFOUND test.api'), { code: 'ENOTFOUND' }),
+        reason: 'ENOTFOUND',
+      },
+      {
+        name: 'a connect timeout',
+        cause: Object.assign(new Error('Connect Timeout Error'), {
+          code: 'UND_ERR_CONNECT_TIMEOUT',
+        }),
+        reason: 'UND_ERR_CONNECT_TIMEOUT',
+      },
+      { name: 'a cause without a code', cause: new Error('bad port'), reason: 'bad port' },
+      { name: 'a failure without a cause', cause: undefined, reason: 'fetch failed' },
+    ])('$name is reported with $reason', async ({ cause, reason }) => {
+      mockFetch.mockRejectedValueOnce(fetchFailed(cause));
+      const client = createClient();
+
+      await expect(client.getMe()).rejects.toThrow(`Couldn't reach test.api (${reason}).`);
+    });
+
+    test('an API URL without a host is named in full', async () => {
+      mockFetch.mockRejectedValueOnce(fetchFailed(new Error('unknown scheme')));
+      const client = createClient({ apiUrl: 'localhost:3000' });
+
+      await expect(client.getMe()).rejects.toThrow(
+        "Couldn't reach localhost:3000/v1/me (unknown scheme).",
+      );
+    });
+
+    test('the test endpoint reports an unreachable host the same way', async () => {
+      mockFetch.mockRejectedValueOnce(
+        fetchFailed(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })),
+      );
+      const client = createClient();
+
+      const err = await client.testCode('a1', 'code', 'nodejs', {}).catch((e: unknown) => e);
+
+      expect((err as CanupError).code).toBe('TRANSPORT_ERROR');
+      expect((err as CanupError).message).toBe("Couldn't reach test.api (ECONNREFUSED).");
+    });
+
+    test('an aborted request rethrows the AbortError', async () => {
+      const aborted = new DOMException('This operation was aborted', 'AbortError');
+      mockFetch.mockRejectedValueOnce(aborted);
+      const client = createClient();
+
+      await expect(
+        client.revokeUserKey('apikey_x', { signal: AbortSignal.abort() }),
+      ).rejects.toBe(aborted);
+    });
+  });
+
   // ──── getMe ────
 
   describe('getMe', () => {
@@ -541,12 +618,27 @@ describe('CanupClient', () => {
       expect(result).toHaveProperty('data');
     });
 
-    test('returns raw TestError on script failure (full envelope)', async () => {
+    test('sends the action slug in the body', async () => {
+      mockFetch.mockResolvedValueOnce(
+        rawResponse({ ok: true, data: { result: null, durationMs: 0, printOutput: '' } }),
+      );
+      const client = createClient();
+      await client.testCode('a1', 'code', 'nodejs', { x: 1 }, 'greet');
+
+      expect(JSON.parse(fetchOpts().body as string)).toEqual({
+        code: 'code',
+        language: 'nodejs',
+        params: { x: 1 },
+        action: 'greet',
+      });
+    });
+
+    test('a 422 from the test endpoint is a TestResult', async () => {
       const testError = {
         ok: false,
         error: { type: 'RuntimeError', message: 'boom', durationMs: 10 },
       };
-      mockFetch.mockResolvedValueOnce(rawResponse(testError));
+      mockFetch.mockResolvedValueOnce(rawResponse(testError, false, 422));
       const client = createClient();
       const result = await client.testCode('a1', 'code', 'nodejs', {});
 
@@ -595,11 +687,11 @@ describe('CanupClient', () => {
       expect((err as CanupError).code).toBe('APP_MONTHLY_CAP_EXCEEDED');
     });
 
-    test('falls back to statusText and TRANSPORT_ERROR when response is not JSON', async () => {
+    test('a non-JSON 502 throws TRANSPORT_ERROR with the unreadable-response text, not Bad Gateway', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: false,
-        status: 500,
-        statusText: 'Internal Server Error',
+        status: 502,
+        statusText: 'Bad Gateway',
         json: () => Promise.reject(new SyntaxError('Unexpected token')),
       });
       const client = createClient();
@@ -607,8 +699,10 @@ describe('CanupClient', () => {
       const err = await client.testCode('a1', 'code', 'nodejs', {}).catch((e: unknown) => e);
 
       expect(err).toBeInstanceOf(CanupError);
-      expect((err as CanupError).message).toBe('Internal Server Error');
-      expect((err as CanupError).httpStatus).toBe(500);
+      expect((err as CanupError).message).toBe(
+        'The server returned an unreadable response (HTTP 502).',
+      );
+      expect((err as CanupError).httpStatus).toBe(502);
       expect((err as CanupError).code).toBe('TRANSPORT_ERROR');
     });
 

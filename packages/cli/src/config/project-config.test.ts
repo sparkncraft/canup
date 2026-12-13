@@ -23,6 +23,7 @@ import {
   CANUP_DIR,
   CONFIG_FILE,
   DEFAULT_ACTIONS_DIR,
+  InvalidProjectConfigError,
   type ProjectConfig,
 } from '../config/project-config.js';
 
@@ -77,32 +78,49 @@ describe('loadProjectConfig', () => {
     expect(result!.config.appId).toBe(config.appId);
   });
 
-  test('returns null for invalid JSON in canup.json', ({ tmpRoot }) => {
+  test('keeps a custom actions dir', ({ tmpRoot }) => {
+    const config = validConfig({ actions: { dir: 'custom' } });
+    writeCanupConfig(tmpRoot, JSON.stringify(config));
+    vi.spyOn(process, 'cwd').mockReturnValue(tmpRoot);
+
+    expect(loadProjectConfig()?.config).toEqual(config);
+  });
+
+  test('a canup.json that is not JSON throws an error naming the file', ({ tmpRoot }) => {
     writeCanupConfig(tmpRoot, '{ not valid json !!!');
     vi.spyOn(process, 'cwd').mockReturnValue(tmpRoot);
 
-    const result = loadProjectConfig();
-
-    expect(result).toBeNull();
+    const configPath = join(tmpRoot, CANUP_DIR, CONFIG_FILE);
+    expect(() => loadProjectConfig()).toThrow(InvalidProjectConfigError);
+    expect(() => loadProjectConfig()).toThrow(`${configPath} is not valid: `);
+    expect(() => loadProjectConfig()).toThrow(/JSON/);
   });
 
-  test('returns null when appId is missing from config', ({ tmpRoot }) => {
-    writeCanupConfig(tmpRoot, JSON.stringify({ actions: { dir: 'custom' } }));
-    vi.spyOn(process, 'cwd').mockReturnValue(tmpRoot);
+  test.for([
+    ['appId is missing', { actions: { dir: 'custom' } }, '"appId" must be a non-empty string'],
+    ['appId is an empty string', { appId: '' }, '"appId" must be a non-empty string'],
+    [
+      'actions.dir is not a string',
+      { appId: 'AAF1', actions: { dir: 1 } },
+      '"actions.dir" must be a string',
+    ],
+    [
+      'actions is not an object',
+      { appId: 'AAF1', actions: 'custom' },
+      '"actions.dir" must be a string',
+    ],
+    ['the file is not an object', ['AAF1'], 'expected a JSON object'],
+  ] as const)(
+    'a canup.json that fails validation names the reason (%s)',
+    ([, content, reason], { tmpRoot }) => {
+      writeCanupConfig(tmpRoot, JSON.stringify(content));
+      vi.spyOn(process, 'cwd').mockReturnValue(tmpRoot);
 
-    const result = loadProjectConfig();
-
-    expect(result).toBeNull();
-  });
-
-  test('returns null when appId is an empty string', ({ tmpRoot }) => {
-    writeCanupConfig(tmpRoot, JSON.stringify({ appId: '' }));
-    vi.spyOn(process, 'cwd').mockReturnValue(tmpRoot);
-
-    const result = loadProjectConfig();
-
-    expect(result).toBeNull();
-  });
+      const configPath = join(tmpRoot, CANUP_DIR, CONFIG_FILE);
+      expect(() => loadProjectConfig()).toThrow(InvalidProjectConfigError);
+      expect(() => loadProjectConfig()).toThrow(`${configPath} is not valid: ${reason}.`);
+    },
+  );
 
   test('accepts non-UUID appId strings (Canva App ID format)', ({ tmpRoot }) => {
     writeCanupConfig(tmpRoot, JSON.stringify({ appId: 'AAFtest12345' }));

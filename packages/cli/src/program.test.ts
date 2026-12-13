@@ -1,20 +1,36 @@
-import { resolve } from 'node:path';
-import { describe, expect, test, vi } from 'vitest';
-import { createProgram } from './program.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, vi } from 'vitest';
+import { test as baseTest, output } from '#test/fixtures.js';
+import { createProgram, runProgram } from './program.js';
 
 const PROBE_COMMAND = 'probe';
-const TARGET_DIR = 'examples/canva-app';
+
+const { mockLoadCredentials } = vi.hoisted(() => ({ mockLoadCredentials: vi.fn() }));
+
+vi.mock('./ui/output.js', () => output);
+vi.mock('./auth/token-store.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./auth/token-store.js')>()),
+  loadCredentials: mockLoadCredentials,
+}));
+
+const test = baseTest.extend('dir', async ({}, { onCleanup }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'canup-program-'));
+  onCleanup(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+});
 
 describe('--cwd', () => {
-  test('changes into the given directory before the command runs', async () => {
+  test('changes into the given directory before the command runs', async ({ dir }) => {
     using chdir = vi.spyOn(process, 'chdir').mockImplementation(() => undefined);
     const action = vi.fn();
     const program = createProgram();
     program.command(PROBE_COMMAND).action(action);
 
-    await program.parseAsync(['--cwd', TARGET_DIR, PROBE_COMMAND], { from: 'user' });
+    await program.parseAsync(['--cwd', dir, PROBE_COMMAND], { from: 'user' });
 
-    expect(chdir).toHaveBeenCalledExactlyOnceWith(resolve(TARGET_DIR));
+    expect(chdir).toHaveBeenCalledExactlyOnceWith(dir);
     expect(chdir).toHaveBeenCalledBefore(action);
   });
 
@@ -28,5 +44,46 @@ describe('--cwd', () => {
 
     expect(chdir).not.toHaveBeenCalled();
     expect(action).toHaveBeenCalledOnce();
+  });
+
+  test('--cwd to a missing directory prints one line and exits 1', async ({
+    dir,
+    output,
+    processMocks,
+  }) => {
+    using chdir = vi.spyOn(process, 'chdir').mockImplementation(() => undefined);
+    processMocks.exit.mockImplementation(() => {
+      throw new Error('process.exit');
+    });
+    const missing = join(dir, 'missing');
+    const action = vi.fn();
+    const program = createProgram();
+    program.command(PROBE_COMMAND).action(action);
+
+    await expect(
+      program.parseAsync(['--cwd', missing, PROBE_COMMAND], { from: 'user' }),
+    ).rejects.toThrow('process.exit');
+
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(`--cwd: no such directory: ${missing}`);
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(chdir).not.toHaveBeenCalled();
+    expect(action).not.toHaveBeenCalled();
+  });
+});
+
+describe('runProgram', () => {
+  test('a command that rejects prints one line and exits 1, with no stack', async ({
+    output,
+    processMocks,
+  }) => {
+    mockLoadCredentials.mockImplementation(() => {
+      throw new Error('EACCES: permission denied');
+    });
+
+    await runProgram(['node', 'canup', 'whoami']);
+
+    expect(output.error).toHaveBeenCalledExactlyOnceWith('EACCES: permission denied');
+    expect(processMocks.error).not.toHaveBeenCalled();
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
   });
 });

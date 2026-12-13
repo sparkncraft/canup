@@ -1,41 +1,21 @@
-import * as readline from 'node:readline';
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { success, error } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
+import { confirmDestructive, YES_OPTION_DESCRIPTION } from '../../ui/prompts.js';
 
-/**
- * Prompt user for confirmation via readline.
- */
-function askConfirmation(question: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({
-      input: process.stdin,
-      output: process.stderr,
-    });
-    rl.question(question, (answer) => {
-      rl.close();
-      resolve(answer.toLowerCase() === 'y' || answer.toLowerCase() === 'yes');
-    });
-  });
-}
+const DISCONNECT_QUESTION =
+  'Disconnect Stripe? Subscribers keep being billed by Stripe but lose their paid plan until you reconnect the same Stripe account.';
 
 export function registerStripeDisconnectAction(stripeCommand: Command): void {
   stripeCommand
     .command('disconnect')
     .description('Disconnect Stripe from your app')
-    .option('--yes', 'Skip confirmation prompt')
+    .option('--yes', YES_OPTION_DESCRIPTION)
     .action(async (options: { yes?: boolean }) => {
       const { config, client } = requireClient();
 
-      if (!options.yes && process.stdin.isTTY) {
-        const confirmed = await askConfirmation(
-          'Are you sure? This will remove Stripe integration. (y/N): ',
-        );
-        if (!confirmed) {
-          return;
-        }
-      }
+      if (!(await confirmDestructive(DISCONNECT_QUESTION, options))) return;
 
       try {
         await client.disconnectStripe(config.appId);

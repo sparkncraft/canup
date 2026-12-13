@@ -1,6 +1,7 @@
 import { describe, expect, test as baseTest, vi } from 'vitest';
 import React from 'react';
-import { screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
+import { Button } from '@canva/app-ui-kit';
 import { renderWithCanva } from '#test/setup/ui.js';
 import { ActionButton } from './ActionButton.js';
 import { useAction } from '../hooks/use-action.js';
@@ -257,5 +258,198 @@ describe('ActionButton', () => {
     );
 
     expect(screen.queryByTestId('action-credits')).toBeNull();
+  });
+});
+
+describe('ActionButton default failure alert', () => {
+  const FAILED = "Couldn't complete that. Please try again.";
+  const OFFLINE = "Couldn't connect. Check your internet connection and try again.";
+
+  /** The first run rejects with `error`; later runs succeed. */
+  function failWith(error: CanupError) {
+    const execute = vi.fn().mockRejectedValueOnce(error).mockResolvedValue('ok');
+    mockUseAction.mockReturnValue({ execute, loading: false, error: null });
+    return execute;
+  }
+
+  test('without onError, a failed run shows the critical alert with the failure sentence', async () => {
+    failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found: my-action', 404));
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary">
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    expect((await screen.findByRole('note')).textContent).toContain(FAILED);
+    expect(screen.queryByText(/Action not found/)).toBeNull();
+  });
+
+  test('a network failure shows the connection sentence', async () => {
+    failWith(new CanupError('TRANSPORT_ERROR', 'Failed to fetch'));
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary">
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    expect((await screen.findByRole('note')).textContent).toContain(OFFLINE);
+  });
+
+  test('an unreadable server response shows the failure sentence, not the connection one', async () => {
+    failWith(
+      new CanupError(
+        'TRANSPORT_ERROR',
+        'The server returned an unreadable response (HTTP 502).',
+        502,
+      ),
+    );
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary">
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    expect((await screen.findByRole('note')).textContent).toContain(FAILED);
+  });
+
+  test('with onError, no alert renders and onError gets the error', async () => {
+    const error = new CanupError('ACTION_NOT_FOUND', 'Action not found: my-action', 404);
+    failWith(error);
+    const onError = vi.fn();
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary" onError={onError}>
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    await waitFor(() => {
+      expect(onError).toHaveBeenCalledWith(error);
+    });
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  test('the next click clears the alert', async () => {
+    const execute = failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found', 404));
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary">
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    await screen.findByRole('note');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    expect(screen.queryByRole('note')).toBeNull();
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  test('dismiss removes the alert', async () => {
+    failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found', 404));
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary">
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    const alert = await screen.findByRole('note');
+
+    fireEvent.click(within(alert).getByRole('button'));
+
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  test('with showCredits off, no alert wrapper renders until a failure', async () => {
+    failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found', 404));
+    const bare = renderWithCanva(
+      <Button variant="primary" onClick={() => {}}>
+        Go
+      </Button>,
+    ).container.innerHTML;
+    cleanup();
+
+    const { container } = renderWithCanva(
+      <ActionButton action="my-action" variant="primary" showCredits={false}>
+        Go
+      </ActionButton>,
+    );
+
+    expect(container.innerHTML).toBe(bare);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    expect((await screen.findByRole('note')).textContent).toContain(FAILED);
+  });
+
+  test('with showCredits off, the button keeps its element and focus across a failure and a retry', async () => {
+    const execute = failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found', 404));
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary" showCredits={false}>
+        Go
+      </ActionButton>,
+    );
+    const button = screen.getByRole('button', { name: 'Go' });
+    button.focus();
+
+    fireEvent.click(button);
+    await screen.findByRole('note');
+
+    expect(screen.getByRole('button', { name: 'Go' })).toBe(button);
+    expect(document.activeElement).toBe(button);
+
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(2);
+    });
+
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Go' })).toBe(button);
+    expect(document.activeElement).toBe(button);
+  });
+
+  test('CREDITS_EXHAUSTED shows no failure alert and the credit status still renders', async () => {
+    failWith(new CanupError('CREDITS_EXHAUSTED', 'Credits exhausted', 402));
+    const onSettled = vi.fn();
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary" onSettled={onSettled}>
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    await waitFor(() => {
+      expect(onSettled).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.getByTestId('action-credits').textContent).toBe('my-action');
+  });
+
+  test('with showCredits off, CREDITS_EXHAUSTED renders the exhausted-credits alert', async () => {
+    failWith(new CanupError('CREDITS_EXHAUSTED', 'Credits exhausted', 402));
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary" showCredits={false}>
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    expect((await screen.findByTestId('action-credits')).textContent).toBe('my-action');
+    expect(screen.queryByRole('note')).toBeNull();
   });
 });

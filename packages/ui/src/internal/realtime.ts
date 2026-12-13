@@ -2,7 +2,7 @@ import { EventSource } from 'eventsource';
 import type { RealtimeEvent } from '@canup/contracts';
 import { getJwt } from './jwt-cache.js';
 import { getBaseUrl } from './api-client.js';
-import { queryClient, creditKey, customerKey } from './query.js';
+import { queryClient, allCreditsKey, creditKey, customerKey } from './query.js';
 
 /**
  * One SSE connection shared by the whole SDK consumer. Every mounted hook calls
@@ -15,6 +15,10 @@ import { queryClient, creditKey, customerKey } from './query.js';
  * rest of the SDK reads, so `useCredits` / `useCustomer` re-render without
  * supplying a handler. Unknown event types are dropped, so an older SDK quietly
  * ignores events a newer server adds.
+ *
+ * Events published while the stream is down are not replayed, so every
+ * reconnect (the library's own or a reopen after the stream closed) refetches
+ * the credits and customer once; the first connection does not.
  */
 
 const REOPEN_DELAY_MS = 5_000;
@@ -36,6 +40,7 @@ let lastCustomerAt: string | undefined;
 let subscribers = 0;
 let connection: EventSource | null = null;
 let reopenTimer: ReturnType<typeof setTimeout> | undefined;
+let hasOpened = false;
 
 /**
  * Handle one raw SSE message: parse it, then route by event type. Exported so
@@ -95,6 +100,11 @@ function open(): void {
     },
   });
 
+  connection.addEventListener('open', () => {
+    if (hasOpened) refetchMissedUpdates();
+    hasOpened = true;
+  });
+
   connection.addEventListener('message', (ev: MessageEvent<unknown>) => {
     handleServerEvent(ev.data);
   });
@@ -110,6 +120,11 @@ function open(): void {
     }
     // readyState === CONNECTING: the library is already retrying; do nothing.
   });
+}
+
+function refetchMissedUpdates(): void {
+  void queryClient.invalidateQueries({ queryKey: allCreditsKey() });
+  void queryClient.invalidateQueries({ queryKey: customerKey() });
 }
 
 function close(): void {
@@ -142,6 +157,7 @@ export function acquire(): () => void {
 export function _reset(): void {
   close();
   subscribers = 0;
+  hasOpened = false;
   lastAtByAction.clear();
   lastCustomerAt = undefined;
 }
