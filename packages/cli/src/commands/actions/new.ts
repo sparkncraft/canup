@@ -12,6 +12,9 @@ const ACTION_SLUG_MAX_LENGTH = 64;
 // number. The character classes already bound length to 2..64.
 const ACTION_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/;
 
+// A key every JavaScript object inherits, so the platform refuses it.
+const RESERVED_ACTION_SLUGS: readonly string[] = ['constructor'];
+
 function isValidActionSlug(name: string): boolean {
   return (
     name.length >= ACTION_SLUG_MIN_LENGTH &&
@@ -26,7 +29,7 @@ const PYTHON_TEMPLATE = (name: string) => `def handler(params, context):
 
     Args:
         params: JSON data from your app
-        context: Platform context (user_id, brand_id, app_id, invocation_id)
+        context: Platform context (userId, brandId, appId, invocationId)
 
     Returns:
         Any JSON-serializable value
@@ -39,7 +42,7 @@ const NODEJS_TEMPLATE = (name: string) => `export async function handler(params,
    * Process request from Canva App.
    *
    * @param {Object} params - JSON data from your app
-   * @param {Object} context - Platform context (user_id, brand_id, app_id, invocation_id)
+   * @param {Object} context - Platform context (userId, brandId, appId, invocationId)
    * @returns {any} JSON-serializable value
    */
   return { message: "Hello from ${name}!" };
@@ -57,6 +60,11 @@ export function registerActionsNewAction(actionsCommand: Command): void {
         hint(
           'Name must be 2-64 chars, lowercase letters, numbers, and hyphens. Must start and end with a letter or number.',
         );
+        process.exit(1);
+      }
+
+      if (RESERVED_ACTION_SLUGS.includes(name)) {
+        error(`Action name "${name}" is reserved. Choose another name.`);
         process.exit(1);
       }
 

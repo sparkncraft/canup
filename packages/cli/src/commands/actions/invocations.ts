@@ -5,6 +5,7 @@ import type { CanupClient } from '../../api-client.js';
 import { requireClient } from '../../config/require-project.js';
 import { error, hint, info, label, dim, formatTable } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
+import { parsePositiveInteger } from '../../lib/options.js';
 
 /**
  * Simple relative time formatting.
@@ -33,20 +34,17 @@ function colorStatus(status: string): string {
   return status;
 }
 
-/** Number of leading hex chars shown for an invocation id in the table. */
-const INVOCATION_ID_DISPLAY_PREFIX_LENGTH = 8;
-
 export function registerActionsInvocationsAction(actionsCommand: Command): void {
   actionsCommand
     .command('invocations [slug]')
     .description('View execution history')
     .option('--id <uuid>', 'Show single execution detail')
-    .option('--limit <n>', 'Number of results (default: 20)')
+    .option('--limit <n>', 'Number of results (default: 20)', parsePositiveInteger)
     .option('--search <term>', 'Filter invocations by text search')
     .action(
       async (
         slug: string | undefined,
-        options: { id?: string; limit?: string; search?: string },
+        options: { id?: string; limit?: number; search?: string },
       ) => {
         const { config, client } = requireClient();
 
@@ -56,8 +54,7 @@ export function registerActionsInvocationsAction(actionsCommand: Command): void 
             await showInvocationDetail(client, config.appId, options.id);
           } else {
             // List mode
-            const limit = options.limit ? parseInt(options.limit, 10) : undefined;
-            await showInvocationsList(client, config.appId, slug, limit, options.search);
+            await showInvocationsList(client, config.appId, slug, options.limit, options.search);
           }
         } catch (err) {
           if (reportApiError(err, 'app')) {
@@ -127,7 +124,7 @@ async function showInvocationsList(
   const table = formatTable(
     ['ID', 'Action', 'Status', 'Duration', 'Source', 'Time'],
     result.items.map((e) => [
-      e.id.substring(0, INVOCATION_ID_DISPLAY_PREFIX_LENGTH),
+      e.id,
       e.actionSlug ?? '—',
       colorStatus(e.status),
       `${e.durationMs}ms`,

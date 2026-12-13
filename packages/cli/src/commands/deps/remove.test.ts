@@ -21,7 +21,119 @@ vi.mock('../../ui/output.js', () => output);
 // Mock spinner
 vi.mock('../../ui/spinner.js', () => spinner);
 
+/** `canup deps remove <names...> --language nodejs`, with the modules loaded up front so fake timers line up. */
+async function loadRemoveCommand() {
+  const { Command } = await import('commander');
+  const { registerDepsRemoveAction } = await import('../../commands/deps/remove.js');
+
+  const program = new Command();
+  registerDepsRemoveAction(program.command('deps'));
+
+  return (...names: string[]) =>
+    program.parseAsync(['deps', 'remove', ...names, '--language', 'nodejs'], { from: 'user' });
+}
+
 describe('deps remove command', () => {
+  test('two names: the second removal starts after the first build succeeded', async ({
+    client,
+    output,
+    timers,
+  }) => {
+    client.removeDep
+      .mockResolvedValueOnce({ deleted: 'express', status: 'building', buildId: 'build-1' })
+      .mockResolvedValueOnce({ deleted: 'lodash', status: 'building', buildId: 'build-2' });
+    client.getBuildStatus.mockResolvedValue({ status: 'success', sizeBytes: 1024 });
+
+    const removeDeps = await loadRemoveCommand();
+    const run = removeDeps('express', 'lodash');
+    await timers.advance(1000);
+
+    expect(client.removeDep).toHaveBeenCalledExactlyOnceWith('test-app-id', 'nodejs', 'express');
+    expect(output.success).not.toHaveBeenCalled();
+
+    await timers.advance(3000);
+    await timers.advance(3000);
+    await run;
+
+    expect(client.getBuildStatus).toHaveBeenNthCalledWith(1, 'test-app-id', 'nodejs', 'build-1');
+    expect(client.getBuildStatus).toHaveBeenNthCalledWith(2, 'test-app-id', 'nodejs', 'build-2');
+    expect(client.removeDep).toHaveBeenNthCalledWith(2, 'test-app-id', 'nodejs', 'lodash');
+    expect(client.removeDep.mock.invocationCallOrder[1]).toBeGreaterThan(
+      client.getBuildStatus.mock.invocationCallOrder[0],
+    );
+    expect(output.success).toHaveBeenNthCalledWith(1, 'Removed express.');
+    expect(output.success).toHaveBeenNthCalledWith(2, 'Removed lodash.');
+  });
+
+  test('a failed build stops and names the packages not removed', async ({
+    client,
+    output,
+    spinner,
+    processMocks,
+    timers,
+  }) => {
+    const spin = { update: vi.fn(), succeed: vi.fn(), fail: vi.fn() };
+    spinner.createSpinner.mockReturnValue(spin);
+    client.removeDep.mockResolvedValue({ deleted: 'express', status: 'building', buildId: 'b-1' });
+    client.getBuildStatus.mockResolvedValue({ status: 'failed', errorMessage: 'Out of space' });
+
+    const removeDeps = await loadRemoveCommand();
+    const run = removeDeps('express', 'lodash', 'axios');
+    await timers.advance(3000);
+    await run;
+
+    expect(client.removeDep).toHaveBeenCalledExactlyOnceWith('test-app-id', 'nodejs', 'express');
+    expect(spin.fail).toHaveBeenCalledExactlyOnceWith('Build failed: Out of space');
+    expect(output.success).not.toHaveBeenCalled();
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith('Not removed: express, lodash, axios.');
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  test('a build status request that throws fails the spinner and reports the error', async ({
+    client,
+    output,
+    spinner,
+    processMocks,
+    timers,
+  }) => {
+    const spin = { update: vi.fn(), succeed: vi.fn(), fail: vi.fn() };
+    spinner.createSpinner.mockReturnValue(spin);
+    client.removeDep.mockResolvedValue({ deleted: 'express', status: 'building', buildId: 'b-1' });
+    client.getBuildStatus.mockRejectedValue(
+      new CanupError('TRANSPORT_ERROR', "Couldn't reach test.api (ECONNREFUSED)."),
+    );
+
+    const removeDeps = await loadRemoveCommand();
+    const run = removeDeps('express');
+    await timers.advance(3000);
+    await run;
+
+    expect(spin.fail).toHaveBeenCalledExactlyOnceWith('Rebuilding layer...');
+    expect(spin.succeed).not.toHaveBeenCalled();
+    expect(output.error).toHaveBeenCalledExactlyOnceWith("Couldn't reach test.api (ECONNREFUSED).");
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith('Not removed: express.');
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  test('a failed removal after a successful one names only the rest', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    client.removeDep
+      .mockResolvedValueOnce({ deleted: 'express', status: 'detached' })
+      .mockRejectedValueOnce(new CanupError('PACKAGE_NOT_FOUND', 'Not found', 404));
+
+    const removeDeps = await loadRemoveCommand();
+    await removeDeps('express', 'lodash', 'axios');
+
+    expect(client.removeDep).toHaveBeenCalledTimes(2);
+    expect(output.success).toHaveBeenCalledExactlyOnceWith('Removed express.');
+    expect(output.error).toHaveBeenCalledExactlyOnceWith('Package not found: lodash.');
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith('Not removed: lodash, axios.');
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
   test('removes a single package successfully', async ({ client, output }) => {
     client.removeDep.mockResolvedValue({ deleted: 'express', status: 'detached' });
 
@@ -37,7 +149,7 @@ describe('deps remove command', () => {
     });
 
     expect(client.removeDep).toHaveBeenCalledWith('test-app-id', 'nodejs', 'express');
-    expect(output.success).toHaveBeenCalledWith('Removed: express');
+    expect(output.success).toHaveBeenCalledWith('Removed express.');
   });
 
   test('removes multiple packages in a loop', async ({ client, timers }) => {
@@ -138,7 +250,7 @@ describe('deps remove command', () => {
       from: 'user',
     });
 
-    expect(output.error).toHaveBeenCalledWith('Package not found.');
+    expect(output.error).toHaveBeenCalledWith('Package not found: nonexistent.');
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 

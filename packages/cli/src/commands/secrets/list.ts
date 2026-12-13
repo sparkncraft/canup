@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
-import { info, hint, formatTable } from '../../ui/output.js';
+import { error, info, hint, formatTable } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerSecretsListAction(secretsCommand: Command): void {
@@ -25,7 +25,9 @@ export function registerSecretsListAction(secretsCommand: Command): void {
         );
         console.log(table);
       } catch (err) {
-        if (!reportApiError(err, 'app')) throw err;
+        if (!reportApiError(err, 'app')) {
+          error(err instanceof Error ? err.message : String(err));
+        }
         process.exit(1);
       }
     });

@@ -34,7 +34,6 @@ function App() {
         action="generate-text"
         params={{ prompt: 'Hello world' }}
         onResult={(result) => console.log(result)}
-        onError={(error) => console.error(error.message)}
         variant="primary"
       >
         Generate
@@ -57,7 +56,9 @@ management boilerplate.
 Runs a deployed action when clicked. Disables itself automatically when the user is out
 of credits, and renders the per-action credit status (an `<ActionCredits>`) directly below
 the button -- so the blocked state always shows a status and a resolution CTA. On by
-default; pass `showCredits={false}` to render the button alone.
+default; pass `showCredits={false}` to render the button alone. When a run fails, it shows
+a short error alert below itself, cleared on the next click; pass `onError` to handle
+failures yourself instead.
 
 ### `<ActionCredits action>`
 
@@ -132,7 +133,7 @@ function MyComponent() {
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `canup init`   | Initialize a project (auto-login, app linking, dependency setup). Re-run it in a linked project to get a new API key on another machine or after a key is revoked |
 | `canup login`  | Log in to CanUp in your browser                                                                                                                                   |
-| `canup logout` | Clear stored credentials                                                                                                                                          |
+| `canup logout` | Log out: revoke this machine's key and remove the project keys stored on it                                                                                       |
 | `canup whoami` | Show current user identity                                                                                                                                        |
 | `canup status` | Show project and app status                                                                                                                                       |
 | `canup pull`   | Download deployed action scripts                                                                                                                                  |
@@ -168,6 +169,8 @@ function MyComponent() {
 | `canup stripe connect`    | Connect your Stripe account for billing |
 | `canup stripe status`     | Show Stripe connection status           |
 | `canup stripe disconnect` | Disconnect Stripe                       |
+
+`canup actions remove`, `canup secrets delete`, `canup deps clear` and `canup stripe disconnect` ask for confirmation first; pass `--yes` to skip the prompt, as you must where there is no terminal (scripts, CI).
 
 ## How It Works
 

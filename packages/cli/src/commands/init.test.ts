@@ -58,8 +58,10 @@ vi.mock('../api-client.js', () => ({
   }),
 }));
 
-vi.mock('../config/project-config.js', () => ({
+vi.mock('../config/project-config.js', async (importOriginal) => ({
   ...projectConfig,
+  InvalidProjectConfigError: (await importOriginal<typeof import('../config/project-config.js')>())
+    .InvalidProjectConfigError,
   saveProjectConfig: mockSaveProjectConfig,
 }));
 
@@ -359,6 +361,34 @@ describe('init command', () => {
       expect(output.info).toHaveBeenCalledWith('Project already initialized.');
       expect(output.error).not.toHaveBeenCalled();
       expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test('a broken canup.json names the file and how to fix it, and calls nothing', async ({
+      output,
+      processMocks,
+    }) => {
+      const { InvalidProjectConfigError } = await import('../config/project-config.js');
+      projectConfig.loadProjectConfig.mockImplementation(() => {
+        throw new InvalidProjectConfigError(
+          '/fake/project/canup/canup.json',
+          '"appId" must be a non-empty string',
+        );
+      });
+      processMocks.exit.mockImplementation(() => {
+        throw new Error('process.exit');
+      });
+
+      await expect(runInit([])).rejects.toThrow('process.exit');
+
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(
+        '/fake/project/canup/canup.json is not valid: "appId" must be a non-empty string.',
+      );
+      expect(output.hint).toHaveBeenCalledExactlyOnceWith(
+        'Fix the file, or delete it and run `canup init`.',
+      );
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+      expect(vi.mocked(CanupClient)).not.toHaveBeenCalled();
+      expect(mockPerformLogin).not.toHaveBeenCalled();
     });
   });
 
@@ -939,6 +969,28 @@ describe('init command', () => {
     expect(mockSaveProjectConfig).toHaveBeenCalledWith(process.cwd(), { appId: 'app-brand-new' });
   });
 
+  test('an existing app with deployed actions ends with the pull hint, not the new-action step', async ({
+    output,
+    processMocks: _processMocks,
+  }) => {
+    using _tty = mockIsTTY(true);
+    tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+    projectConfig.loadProjectConfig.mockReturnValue(null);
+    client.listApps.mockResolvedValue([
+      { id: 'AAFexist1', name: 'My App', createdAt: '2026-01-01T00:00:00Z' },
+    ]);
+    client.listActions.mockResolvedValue([{ id: 'act-1', slug: 'hello', deployed: true }]);
+    client.createApiKey.mockResolvedValue({ key: 'cnup_pick_key', prefix: 'cnup_pick' });
+    mockSelect.mockResolvedValue('AAFexist1');
+
+    await runInit([]);
+
+    expect(output.hint).toHaveBeenLastCalledWith(
+      'This app has 1 deployed action. Run `canup pull` to download them.',
+    );
+    expect(output.hint).not.toHaveBeenCalledWith('Next: `canup actions new <name>`.');
+  });
+
   test('does not suggest pull when existing app has no deployed actions', async ({
     output,
     processMocks,
@@ -1024,6 +1076,35 @@ describe('init command', () => {
       await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
 
       expect(output.hint).toHaveBeenCalledWith('Run: pnpm install');
+    },
+  );
+
+  testInProjectDir(
+    'prints Project initialized first, then the hints, ending with the next step',
+    async ({ projectDir, client: _client, output, processMocks: _processMocks }) => {
+      await writeFile(join(projectDir, 'package.json'), JSON.stringify({ name: 'my-canva-app' }));
+      await writeFile(join(projectDir, 'pnpm-lock.yaml'), '');
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+
+      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+      const printed = (['success', 'info', 'hint'] as const)
+        .flatMap((kind) =>
+          output[kind].mock.calls.map(([text], index) => ({
+            order: output[kind].mock.invocationCallOrder[index],
+            line: `${kind}: ${String(text)}`,
+          })),
+        )
+        .sort((a, b) => a.order - b.order)
+        .map(({ line }) => line);
+      expect(printed).toEqual([
+        'success: Project initialized',
+        'info: Added "@canup/ui" to package.json dependencies',
+        'hint: Run: pnpm install',
+        'hint: Add the canup/ folder to your git repository.',
+        'hint: Next: `canup actions new <name>`.',
+      ]);
     },
   );
 

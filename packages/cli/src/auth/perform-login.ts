@@ -1,12 +1,17 @@
 import { hostname as osHostname } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import open from 'open';
-import { startCallbackServer, type AuthorizationCallback } from './oauth-server.js';
+import {
+  LOGIN_TIMEOUT_MINUTES,
+  startCallbackServer,
+  type AuthorizationCallback,
+} from './oauth-server.js';
 import { createPkcePair, PKCE_CHALLENGE_METHOD } from './pkce.js';
-import { saveCredentials, type UserCredentials } from './token-store.js';
+import { revokeStoredUserKey, USER_KEYS_PAGE } from './revoke.js';
+import { loadCredentials, saveCredentials, type UserCredentials } from './token-store.js';
 import { CanupClient } from '../api-client.js';
 import { DEFAULT_CANUP_URL } from '@canup/contracts';
-import { info, success } from '../ui/output.js';
+import { info, success, warn } from '../ui/output.js';
 
 const STATE_NONCE_BYTES = 16;
 
@@ -21,11 +26,13 @@ const STATE_NONCE_BYTES = 16;
  * 4. Exchange the code and the PKCE verifier for an API key, so the key
  *    never travels in a URL.
  * 5. Save credentials and print "Logged in as <email>."
+ * 6. Revoke the key this login replaces on this machine, best effort.
  *
  * Returns the saved credentials for callers/tests that want them.
  */
 export async function performLogin(): Promise<UserCredentials> {
   const apiUrl = process.env.CANUP_URL ?? DEFAULT_CANUP_URL;
+  const previous = loadCredentials();
   const host = osHostname();
   const state = randomBytes(STATE_NONCE_BYTES).toString('hex');
   const pkce = createPkcePair();
@@ -41,9 +48,12 @@ export async function performLogin(): Promise<UserCredentials> {
     url.searchParams.set('code_challenge_method', PKCE_CHALLENGE_METHOD);
     const targetUrl = url.toString();
 
-    info('Opening browser for GitHub login...');
+    info('Opening your browser to sign in to CanUp...');
     console.log(`If the browser does not open, go to:\n\n  ${targetUrl}\n`);
     await openBrowser(targetUrl);
+    info(
+      `Waiting for you to finish in the browser (up to ${LOGIN_TIMEOUT_MINUTES} minutes). Press Ctrl-C to stop.`,
+    );
 
     callback = await callbackPromise;
   } finally {
@@ -67,6 +77,13 @@ export async function performLogin(): Promise<UserCredentials> {
     // Credentials are saved either way; surface a generic confirmation if
     // the identity fetch fails (e.g. transient network).
     success('Logged in.');
+  }
+
+  if (previous && previous.keyId !== credentials.keyId) {
+    const outcome = await revokeStoredUserKey(previous);
+    if (!outcome.revoked) {
+      warn(`Could not revoke your previous key on this machine; revoke it in ${USER_KEYS_PAGE}.`);
+    }
   }
 
   return credentials;

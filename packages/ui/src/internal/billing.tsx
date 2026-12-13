@@ -51,7 +51,7 @@ function BillingLink({ label }: { label: string }) {
 
   return (
     <>
-      <Link href={`${getBaseUrl()}/subscribe`} requestOpenExternalUrl={handleOpen}>
+      <Link href={getBaseUrl()} requestOpenExternalUrl={handleOpen}>
         {label}
       </Link>
       {failed ? (

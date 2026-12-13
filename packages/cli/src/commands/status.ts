@@ -77,13 +77,14 @@ export function registerStatusCommand(program: Command): void {
         const actionsDir = getActionsDir(canupDir, config);
 
         // Fetch all remote state in parallel.
-        const [appInfo, remoteActions, secrets, pythonDepsResult, nodejsDepsResult] =
+        const [appInfo, remoteActions, secrets, pythonDepsResult, nodejsDepsResult, stripe] =
           await Promise.all([
             client.getAppInfo(config.appId),
             client.listActions(config.appId),
             client.listSecrets(config.appId),
             client.listDeps(config.appId, 'python').catch(() => null),
             client.listDeps(config.appId, 'nodejs').catch(() => null),
+            client.stripeStatus(config.appId).catch(() => null),
           ]);
 
         // Get local actions
@@ -145,6 +146,14 @@ export function registerStatusCommand(program: Command): void {
         } else {
           console.log(`  Deps: ${dim('none')}`);
         }
+
+        let stripeLine = 'connected';
+        if (!stripe) {
+          stripeLine = dim('unknown');
+        } else if (stripe.state === 'not_connected') {
+          stripeLine = dim('not connected');
+        }
+        console.log(`  Stripe: ${stripeLine}`);
 
         console.log();
       } catch (err) {

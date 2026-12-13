@@ -1,8 +1,11 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
-import { info, label, formatTable } from '../../ui/output.js';
+import { error, info, label, formatTable } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { assertLanguage, formatBytes, MAX_LAYER_SIZE_DISPLAY } from './_shared.js';
+
+/** A package added without a version keeps the version its layer was built with. */
+const UNPINNED_VERSION_LABEL = 'unpinned';
 
 export function registerDepsListAction(depsCommand: Command): void {
   depsCommand
@@ -25,7 +28,7 @@ export function registerDepsListAction(depsCommand: Command): void {
 
         const table = formatTable(
           ['Package', 'Version'],
-          result.packages.map((pkg) => [pkg.name, pkg.version ?? 'latest']),
+          result.packages.map((pkg) => [pkg.name, pkg.version ?? UNPINNED_VERSION_LABEL]),
         );
         console.log(table);
 
@@ -33,7 +36,9 @@ export function registerDepsListAction(depsCommand: Command): void {
           label('Layer', `${formatBytes(result.layerSize)} / ${MAX_LAYER_SIZE_DISPLAY}`);
         }
       } catch (err) {
-        if (!reportApiError(err, 'app')) throw err;
+        if (!reportApiError(err, 'app')) {
+          error(err instanceof Error ? err.message : String(err));
+        }
         process.exit(1);
       }
     });

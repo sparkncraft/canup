@@ -6,6 +6,7 @@ import {
   existsSync,
   rmSync,
   mkdirSync,
+  readdirSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +34,28 @@ describe('Credentials Store', () => {
     const { saveCredentials, loadCredentials } = await import('../auth/token-store.js');
 
     saveCredentials({ userKey: 'cnup_secret_xyz', keyId: 'apikey_abc' });
-    expect(loadCredentials()).toEqual({ userKey: 'cnup_secret_xyz', keyId: 'apikey_abc' });
+    expect(loadCredentials()).toEqual({
+      userKey: 'cnup_secret_xyz',
+      keyId: 'apikey_abc',
+      savedAt: expect.any(String),
+    });
+  });
+
+  test('loadCredentials returns savedAt', async ({ tempDir }) => {
+    const { loadCredentials } = await import('../auth/token-store.js');
+
+    const canupDir = join(tempDir, '.canup');
+    mkdirSync(canupDir, { recursive: true });
+    writeFileSync(
+      join(canupDir, 'credentials'),
+      JSON.stringify({ userKey: 'cnup_x', keyId: 'apikey_x', savedAt: '2026-12-07T10:00:00.000Z' }),
+    );
+
+    expect(loadCredentials()).toEqual({
+      userKey: 'cnup_x',
+      keyId: 'apikey_x',
+      savedAt: '2026-12-07T10:00:00.000Z',
+    });
   });
 
   test('returns null when no credentials file exists', async ({ tempDir: _ }) => {
@@ -188,5 +210,33 @@ describe('API Key Store', () => {
     writeFileSync(join(keysDir, 'app-corrupt'), 'not json');
 
     expect(loadApiKey('app-corrupt')).toBeNull();
+  });
+
+  test('clearApiKeys returns the removed app ids and tolerates a missing directory', async ({
+    tempDir,
+  }) => {
+    const { saveApiKey, loadApiKey, clearApiKeys } = await import('../auth/token-store.js');
+
+    expect(clearApiKeys()).toEqual([]);
+
+    saveApiKey('app-a', 'key-a');
+    saveApiKey('app-b', 'key-b');
+    const removed = clearApiKeys();
+
+    expect(removed).toHaveLength(2);
+    expect(removed).toEqual(expect.arrayContaining(['app-a', 'app-b']));
+    expect(loadApiKey('app-a')).toBeNull();
+    expect(readdirSync(join(tempDir, '.canup', 'keys'))).toEqual([]);
+  });
+
+  test('clearApiKeys deletes an unreadable key file without counting it', async ({ tempDir }) => {
+    const { saveApiKey, clearApiKeys } = await import('../auth/token-store.js');
+
+    saveApiKey('app-a', 'key-a');
+    const keysDir = join(tempDir, '.canup', 'keys');
+    writeFileSync(join(keysDir, 'app-corrupt'), 'not json');
+
+    expect(clearApiKeys()).toEqual(['app-a']);
+    expect(readdirSync(keysDir)).toEqual([]);
   });
 });

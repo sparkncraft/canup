@@ -19,21 +19,54 @@ export interface ProjectConfig {
   actions?: { dir: string };
 }
 
+/** A canup/canup.json that exists but cannot be read as a {@link ProjectConfig}. */
+export class InvalidProjectConfigError extends Error {
+  constructor(
+    readonly configPath: string,
+    readonly reason: string,
+  ) {
+    super(`${configPath} is not valid: ${reason}.`);
+    this.name = 'InvalidProjectConfigError';
+  }
+}
+
 /**
- * Validate parsed JSON as a {@link ProjectConfig}. Returns the typed config or
- * `null` if the shape is wrong: `appId` must be a non-empty string, and
- * `actions`, when present, must carry a string `dir`. Unknown keys are ignored.
+ * Validate parsed JSON as a {@link ProjectConfig}: `appId` must be a non-empty
+ * string, and `actions`, when present, must carry a string `dir`. Unknown keys
+ * are ignored. Throws {@link InvalidProjectConfigError} naming the first rule
+ * the file breaks.
  */
-function parseProjectConfig(value: unknown): ProjectConfig | null {
-  if (typeof value !== 'object' || value === null) return null;
+function parseProjectConfig(configPath: string, value: unknown): ProjectConfig {
+  const invalid = (reason: string) => new InvalidProjectConfigError(configPath, reason);
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw invalid('expected a JSON object');
+  }
   const obj = value as Record<string, unknown>;
-  if (typeof obj.appId !== 'string' || obj.appId.length === 0) return null;
+  if (typeof obj.appId !== 'string' || obj.appId.length === 0) {
+    throw invalid('"appId" must be a non-empty string');
+  }
 
   if (obj.actions === undefined) return { appId: obj.appId };
-  if (typeof obj.actions !== 'object' || obj.actions === null) return null;
-  const dir = (obj.actions as Record<string, unknown>).dir;
-  if (typeof dir !== 'string') return null;
+  const dir =
+    typeof obj.actions === 'object' && obj.actions !== null
+      ? (obj.actions as Record<string, unknown>).dir
+      : undefined;
+  if (typeof dir !== 'string') throw invalid('"actions.dir" must be a string');
   return { appId: obj.appId, actions: { dir } };
+}
+
+/** Read and validate canup/canup.json at `configPath`. */
+function readProjectConfig(configPath: string): ProjectConfig {
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(configPath, 'utf-8'));
+  } catch (err) {
+    throw new InvalidProjectConfigError(
+      configPath,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+  return parseProjectConfig(configPath, value);
 }
 
 export interface LoadedProject {
@@ -47,7 +80,9 @@ export interface LoadedProject {
  *
  * Returns { config, projectRoot, canupDir } or null.
  * The projectRoot is the directory containing canup/, and canupDir
- * is the full path to the canup/ directory.
+ * is the full path to the canup/ directory. The first canup/canup.json
+ * found must be valid: a broken one throws {@link InvalidProjectConfigError}
+ * instead of being skipped.
  *
  * If canup/canup.json is NOT found but a legacy root-level canup.json
  * is found, returns null and prints a migration hint.
@@ -62,15 +97,7 @@ export function loadProjectConfig(): LoadedProject | null {
     const configPath = join(canupDir, CONFIG_FILE);
 
     if (existsSync(configPath)) {
-      try {
-        const raw = readFileSync(configPath, 'utf-8');
-        const config = parseProjectConfig(JSON.parse(raw) as unknown);
-        if (config) {
-          return { config, projectRoot: dir, canupDir };
-        }
-      } catch {
-        // Invalid JSON or read error -- continue searching
-      }
+      return { config: readProjectConfig(configPath), projectRoot: dir, canupDir };
     }
 
     // Check for legacy canup.json at this level

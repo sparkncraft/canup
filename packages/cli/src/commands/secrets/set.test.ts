@@ -13,7 +13,7 @@ vi.mock('../../api-client.js', () => ({
   }),
 }));
 vi.mock('../../ui/output.js', () => output);
-vi.mock('../../lib/input.js', () => ({ readSecretInput: mockReadSecretInput }));
+vi.mock('../../ui/prompts.js', () => ({ readSecretInput: mockReadSecretInput }));
 
 describe('secrets set command', () => {
   test('sets a new secret with --value flag', async ({ client, output }) => {
@@ -33,7 +33,7 @@ describe('secrets set command', () => {
 
     expect(mockReadSecretInput).toHaveBeenCalledWith('my-secret-val', { prompt: 'Enter value: ' });
     expect(client.setSecret).toHaveBeenCalledWith('test-app-id', 'MY_KEY', 'my-secret-val');
-    expect(output.success).toHaveBeenCalledWith('Secret MY_KEY set and synced.');
+    expect(output.success).toHaveBeenCalledWith('Secret MY_KEY set.');
   });
 
   test('updates an existing secret', async ({ client, output }) => {
@@ -51,7 +51,7 @@ describe('secrets set command', () => {
       from: 'user',
     });
 
-    expect(output.success).toHaveBeenCalledWith('Secret MY_KEY updated and synced.');
+    expect(output.success).toHaveBeenCalledWith('Secret MY_KEY updated.');
   });
 
   test('shows sync failure warning', async ({ client, output }) => {
@@ -67,8 +67,35 @@ describe('secrets set command', () => {
 
     await program.parseAsync(['secrets', 'set', 'MY_KEY', '--value', 'val'], { from: 'user' });
 
-    expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('Lambda sync failed'));
+    expect(output.success).toHaveBeenCalledWith('Secret MY_KEY set.');
+    expect(output.warn).toHaveBeenCalledExactlyOnceWith(
+      'Saved, but running actions have not picked it up yet. Run the command again in a moment.',
+    );
   });
+
+  test.for([
+    [true, 'Secret MY_KEY set.'],
+    [false, 'Secret MY_KEY updated.'],
+  ] as const)(
+    'the success line never says synced (created: %s)',
+    async ([created, line], { client, output }) => {
+      mockReadSecretInput.mockResolvedValue('val');
+      client.setSecret.mockResolvedValue({ name: 'MY_KEY', created, synced: true });
+
+      const { Command } = await import('commander');
+      const { registerSecretsSetAction } = await import('../../commands/secrets/set.js');
+
+      const program = new Command();
+      const secrets = program.command('secrets');
+      registerSecretsSetAction(secrets);
+
+      await program.parseAsync(['secrets', 'set', 'MY_KEY', '--value', 'val'], { from: 'user' });
+
+      expect(output.success).toHaveBeenCalledExactlyOnceWith(line);
+      expect(output.warn).not.toHaveBeenCalled();
+      expect(output.hint).not.toHaveBeenCalled();
+    },
+  );
 
   test('acquires the value via readSecretInput when no --value flag', async ({ client }) => {
     mockReadSecretInput.mockResolvedValue('acquired-secret');

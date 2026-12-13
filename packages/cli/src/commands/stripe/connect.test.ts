@@ -15,12 +15,14 @@ vi.mock('../../api-client.js', () => ({
 }));
 vi.mock('../../ui/output.js', () => output);
 vi.mock('../../ui/spinner.js', () => spinner);
-vi.mock('../../lib/input.js', () => ({ readSecretInput: mockReadSecretInput }));
+vi.mock('../../ui/prompts.js', () => ({ readSecretInput: mockReadSecretInput }));
 
 describe('stripe connect command', () => {
-  test('connects stripe with --value flag', async ({ client, output }) => {
+  test('connects stripe with --value flag', async ({ client, output, spinner }) => {
     mockReadSecretInput.mockResolvedValue('sk_test_xxx');
     client.connectStripe.mockResolvedValue({ connected: true });
+    const spin = { update: vi.fn(), succeed: vi.fn(), fail: vi.fn() };
+    spinner.createSpinner.mockReturnValue(spin);
 
     const { Command } = await import('commander');
     const { registerStripeConnectAction } = await import('../../commands/stripe/connect.js');
@@ -35,7 +37,8 @@ describe('stripe connect command', () => {
       prompt: 'Enter Stripe API key: ',
     });
     expect(client.connectStripe).toHaveBeenCalledWith('test-app-id', 'sk_test_xxx');
-    expect(output.success).toHaveBeenCalledWith('Stripe connected successfully.');
+    expect(spin.succeed).toHaveBeenCalledExactlyOnceWith('Stripe connected');
+    expect(output.success).not.toHaveBeenCalled();
   });
 
   test('acquires the key via readSecretInput when no --value flag', async ({ client }) => {

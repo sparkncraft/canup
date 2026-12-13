@@ -1,26 +1,28 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { Command } from 'commander';
 import { requireClient } from '../config/require-project.js';
 import { getActionsDir } from '../config/project-config.js';
+import { resolveActionByName } from '../config/actions-discovery.js';
 import { error, info, success, warn } from '../ui/output.js';
 import { reportApiError } from '../ui/api-errors.js';
 import { withSpinner } from '../ui/spinner.js';
 
 /**
- * Map a language identifier to its file extension.
+ * The file extension of a new action file for a language, as `canup actions new` creates it.
  */
 function extensionForLanguage(language: string | null): string {
-  return language === 'python' ? '.py' : '.ts';
+  return language === 'python' ? '.py' : '.js';
 }
 
 /**
  * Register the `pull` command.
  *
  * Downloads deployed action scripts from the server to the local
- * canup/actions/ directory. Detects conflicts and supports --force
- * to overwrite differing local files.
+ * canup/actions/ directory, into the action's existing file whatever its
+ * extension. Detects conflicts and supports --force to overwrite differing
+ * local files.
  */
 export function registerPullCommand(program: Command): void {
   program
@@ -65,27 +67,37 @@ export function registerPullCommand(program: Command): void {
         let skipped = 0;
 
         for (const action of deployedActions) {
-          const ext = extensionForLanguage(action.language);
-          const filePath = join(actionsDir, `${action.slug}${ext}`);
+          const existing = resolveActionByName(actionsDir, action.slug);
 
-          if (!existsSync(filePath)) {
+          if (!existing) {
             // No local file -- write directly
-            writeFileSync(filePath, action.script!);
-            info(`Pulled ${action.slug}${ext}`);
+            const fileName = `${action.slug}${extensionForLanguage(action.language)}`;
+            writeFileSync(join(actionsDir, fileName), action.script!);
+            info(`Pulled ${fileName}`);
             pulled++;
           } else {
-            const localContent = readFileSync(filePath, 'utf-8');
+            const fileName = basename(existing.filePath);
+            const remoteLanguage = action.language === 'python' ? 'python' : 'nodejs';
+            if (existing.language !== remoteLanguage) {
+              warn(
+                `${fileName} is ${existing.language} but the deployed action is ${remoteLanguage}; not pulled.`,
+              );
+              skipped++;
+              continue;
+            }
+
+            const localContent = readFileSync(existing.filePath, 'utf-8');
             const localHash = createHash('sha256').update(localContent).digest('hex');
             const remoteHash = createHash('sha256').update(action.script!).digest('hex');
 
             if (localHash === remoteHash) {
               upToDate++;
             } else if (opts?.force) {
-              writeFileSync(filePath, action.script!);
-              info(`Pulled ${action.slug}${ext} (overwritten)`);
+              writeFileSync(existing.filePath, action.script!);
+              info(`Pulled ${fileName} (overwritten)`);
               pulled++;
             } else {
-              warn(`${action.slug}${ext} — local file differs (use --force to overwrite)`);
+              warn(`${fileName} — local file differs (use --force to overwrite)`);
               skipped++;
             }
           }

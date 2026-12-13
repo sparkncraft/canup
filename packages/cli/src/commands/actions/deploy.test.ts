@@ -136,6 +136,66 @@ describe('actions deploy command', () => {
     expect(output.success).toHaveBeenCalledWith(expect.stringContaining('Deployed 2 actions'));
   });
 
+  test('two files for one action name stop the deploy and upload nothing', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    actionsDiscovery.discoverActions.mockReturnValue([
+      { name: 'action-a', filePath: '/project/canup/actions/action-a.py', language: 'python' },
+      { name: 'hello', filePath: '/project/canup/actions/hello.js', language: 'nodejs' },
+      { name: 'hello', filePath: '/project/canup/actions/hello.ts', language: 'nodejs' },
+    ]);
+    client.listActions.mockResolvedValue([]);
+    mockReadFileSync.mockReturnValue('code');
+
+    const { Command } = await import('commander');
+    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+
+    const program = new Command();
+    const actions = program.command('actions');
+    registerActionsDeployAction(actions);
+
+    await program.parseAsync(['actions', 'deploy'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      'Found 2 files for the action "hello": hello.js, hello.ts. Keep one.',
+    );
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(client.deployAction).not.toHaveBeenCalled();
+  });
+
+  test('three files for one action name name all three and upload nothing', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    actionsDiscovery.discoverActions.mockReturnValue([
+      { name: 'hello', filePath: '/project/canup/actions/hello.py', language: 'python' },
+      { name: 'hello', filePath: '/project/canup/actions/hello.js', language: 'nodejs' },
+      { name: 'hello', filePath: '/project/canup/actions/hello.ts', language: 'nodejs' },
+    ]);
+    client.listActions.mockResolvedValue([]);
+    mockReadFileSync.mockReturnValue('code');
+
+    const { Command } = await import('commander');
+    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+
+    const program = new Command();
+    const actions = program.command('actions');
+    registerActionsDeployAction(actions);
+
+    await program.parseAsync(['actions', 'deploy'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      'Found 3 files for the action "hello": hello.py, hello.js, hello.ts. Keep one.',
+    );
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(client.deployAction).not.toHaveBeenCalled();
+  });
+
   test('computes deterministic SHA-256 hash of file content', () => {
     const code = 'console.log("hello")';
     const expected = createHash('sha256').update(code).digest('hex');

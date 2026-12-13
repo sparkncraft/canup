@@ -142,6 +142,32 @@ describe('useAction', () => {
     expect(result.current.error!.message).toBe('Network timeout');
   });
 
+  test("a CREDITS_EXHAUSTED failure invalidates the action's credits", async () => {
+    using invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    mockRunAction.mockRejectedValue(new CanupError('CREDITS_EXHAUSTED', 'No credits'));
+
+    const { result } = renderHook(() => useAction('my-action'));
+
+    await act(async () => {
+      await expect(result.current.execute()).rejects.toThrow('No credits');
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: creditKey('my-action') });
+  });
+
+  test('any other failure leaves the credit cache alone', async () => {
+    using invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    mockRunAction.mockRejectedValue(new CanupError('ACTION_NOT_FOUND', 'Action not found'));
+
+    const { result } = renderHook(() => useAction('my-action'));
+
+    await act(async () => {
+      await expect(result.current.execute()).rejects.toThrow('Action not found');
+    });
+
+    expect(invalidateSpy).not.toHaveBeenCalled();
+  });
+
   test('execute() re-throws the error (mutateAsync behavior)', async () => {
     const error = new CanupError('CREDITS_EXHAUSTED', 'No credits');
     mockRunAction.mockRejectedValue(error);

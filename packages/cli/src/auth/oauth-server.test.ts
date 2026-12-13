@@ -8,6 +8,8 @@ import {
 
 const STATE = 'nonce123';
 const NOT_FOR_THIS_LOGIN = 'not for the login in progress';
+const ONE_MINUTE_MS = 60 * 1000;
+const NINE_MINUTES_MS = 9 * ONE_MINUTE_MS;
 
 async function sendCallback(
   port: number,
@@ -159,11 +161,23 @@ describe('OAuth Callback Server', () => {
     await res.text();
   });
 
-  test('rejects with timeout after 120 seconds of no callback', async ({ server, timers: _ }) => {
+  test('still waiting after 9 minutes; times out at 10 with a message that says 10 minutes', async ({
+    server,
+    timers: _,
+  }) => {
     server.current = await startCallbackServer(STATE);
+    let settled = false;
+    server.current.callbackPromise.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
 
-    await vi.advanceTimersByTimeAsync(120_000);
+    await vi.advanceTimersByTimeAsync(NINE_MINUTES_MS);
+    expect(settled).toBe(false);
 
-    await expect(server.current.callbackPromise).rejects.toThrow('timed out');
+    await vi.advanceTimersByTimeAsync(ONE_MINUTE_MS);
+    await expect(server.current.callbackPromise).rejects.toThrow(
+      'Login timed out. No callback received within 10 minutes.',
+    );
   });
 });

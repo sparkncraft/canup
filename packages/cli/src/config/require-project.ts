@@ -1,13 +1,30 @@
-import { loadProjectConfig, type ProjectConfig } from './project-config.js';
+import {
+  InvalidProjectConfigError,
+  loadProjectConfig,
+  type LoadedProject,
+  type ProjectConfig,
+} from './project-config.js';
 import { loadApiKey } from '../auth/token-store.js';
 import { CanupClient } from '../api-client.js';
 import { error, hint } from '../ui/output.js';
 
+/** The project config, or null when there is none; a broken one is reported and exits 1. */
+export function loadValidProjectConfig(): LoadedProject | null {
+  try {
+    return loadProjectConfig();
+  } catch (err) {
+    if (!(err instanceof InvalidProjectConfigError)) throw err;
+    error(err.message);
+    hint('Fix the file, or delete it and run `canup init`.');
+    process.exit(1);
+  }
+}
+
 /**
  * Guard function for commands that require an initialized project.
  *
- * Loads canup/canup.json and the stored API key. If either is missing,
- * prints a helpful error message and exits.
+ * Loads canup/canup.json and the stored API key. If either is missing or the
+ * config is broken, prints a helpful error message and exits.
  *
  * Returns the project config, API key, projectRoot, and canupDir on success.
  */
@@ -17,7 +34,7 @@ export function requireProject(): {
   projectRoot: string;
   canupDir: string;
 } {
-  const project = loadProjectConfig();
+  const project = loadValidProjectConfig();
 
   if (!project) {
     error('No CanUp project found.');

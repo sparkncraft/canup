@@ -202,6 +202,54 @@ describe('status command', () => {
     expect(consoleOutput).toContain('nodejs (1 package)');
   });
 
+  test.for([
+    { state: 'healthy', line: '  Stripe: connected' },
+    { state: 'permission_missing', line: '  Stripe: connected' },
+    { state: 'not_connected', line: '  Stripe: not connected' },
+  ])('a $state app shows "$line"', async ({ state, line }, { client, processMocks }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    actionsDiscovery.discoverActions.mockReturnValue([]);
+    client.getAppInfo.mockResolvedValue({ id: 'AAFtest123', name: 'Test App' });
+    client.stripeStatus.mockResolvedValue({
+      state,
+      maskedKey: null,
+      lastCheckedAt: null,
+      missingPermissions: [],
+    });
+
+    const { Command } = await import('commander');
+    const { registerStatusCommand } = await import('../commands/status.js');
+    const program = new Command();
+    registerStatusCommand(program);
+    await program.parseAsync(['status'], { from: 'user' });
+
+    expect(client.stripeStatus).toHaveBeenCalledWith('test-app-id');
+    expect(processMocks.log).toHaveBeenCalledWith(line);
+  });
+
+  test('a failed Stripe status shows Stripe as unknown and the rest of the dashboard', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    actionsDiscovery.discoverActions.mockReturnValue([]);
+    client.getAppInfo.mockResolvedValue({ id: 'AAFtest123', name: 'Test App' });
+    client.stripeStatus.mockRejectedValue(new Error('Stripe is unreachable'));
+
+    const { Command } = await import('commander');
+    const { registerStatusCommand } = await import('../commands/status.js');
+    const program = new Command();
+    registerStatusCommand(program);
+    await program.parseAsync(['status'], { from: 'user' });
+
+    expect(processMocks.log).toHaveBeenCalledWith('  Stripe: unknown');
+    expect(output.dim).toHaveBeenCalledWith('unknown');
+    expect(allConsoleOutput(processMocks.log)).toContain('Test App');
+    expect(output.error).not.toHaveBeenCalled();
+    expect(processMocks.exit).not.toHaveBeenCalled();
+  });
+
   test('handles listDeps failure gracefully -- deps show none', async ({
     client,
     processMocks,

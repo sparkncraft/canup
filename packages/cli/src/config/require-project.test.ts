@@ -13,11 +13,15 @@ const { mockCanupClient, fakeClient } = vi.hoisted(() => {
   };
 });
 
-vi.mock('./project-config.js', () => ({ loadProjectConfig: mockLoadProjectConfig }));
+vi.mock('./project-config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./project-config.js')>()),
+  loadProjectConfig: mockLoadProjectConfig,
+}));
 vi.mock('../auth/token-store.js', () => ({ loadApiKey: mockLoadApiKey }));
 vi.mock('../ui/output.js', () => ({ error: mockError, hint: mockHint }));
 vi.mock('../api-client.js', () => ({ CanupClient: mockCanupClient }));
 
+import { InvalidProjectConfigError } from './project-config.js';
 import { requireProject, requireClient } from './require-project.js';
 
 describe('requireProject', () => {
@@ -30,6 +34,34 @@ describe('requireProject', () => {
     expect(() => requireProject()).toThrow('process.exit');
     expect(mockError).toHaveBeenCalledWith(expect.stringContaining('No CanUp project'));
     expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+
+  test('a broken canup.json names the file instead of saying no project', () => {
+    using exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit');
+    });
+    mockLoadProjectConfig.mockImplementation(() => {
+      throw new InvalidProjectConfigError('/root/canup/canup.json', 'expected a JSON object');
+    });
+
+    expect(() => requireProject()).toThrow('process.exit');
+    expect(mockError).toHaveBeenCalledExactlyOnceWith(
+      '/root/canup/canup.json is not valid: expected a JSON object.',
+    );
+    expect(mockHint).toHaveBeenCalledExactlyOnceWith(
+      'Fix the file, or delete it and run `canup init`.',
+    );
+    expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+
+  test('any other failure to load the config is rethrown', () => {
+    const failure = new Error('EACCES: permission denied');
+    mockLoadProjectConfig.mockImplementation(() => {
+      throw failure;
+    });
+
+    expect(() => requireProject()).toThrow(failure);
+    expect(mockError).not.toHaveBeenCalled();
   });
 
   test('exits with 1 when no API key is found', () => {

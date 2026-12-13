@@ -1,5 +1,8 @@
 import { describe, expect, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { EventEmitter } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   test as baseTest,
   output,
@@ -8,6 +11,7 @@ import {
   project,
   projectConfig,
   actionsDiscovery,
+  type MockSpinner,
 } from '#test/fixtures.js';
 import { CanupError } from '@canup/contracts';
 
@@ -62,14 +66,18 @@ vi.mock('node:module', async (importOriginal) => {
   };
 });
 
-function createMockProcess(stdoutData: string, stderrData: string) {
+function createMockProcess(
+  stdoutData: string,
+  stderrData: string,
+  [exitCode, signal]: [number | null, NodeJS.Signals | null] = [0, null],
+) {
   const proc = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter };
   proc.stdout = new EventEmitter();
   proc.stderr = new EventEmitter();
   setTimeout(() => {
     if (stdoutData) proc.stdout.emit('data', Buffer.from(stdoutData));
     if (stderrData) proc.stderr.emit('data', Buffer.from(stderrData));
-    proc.emit('close', 0);
+    proc.emit('close', exitCode, signal);
   }, 5);
   return proc;
 }
@@ -86,6 +94,31 @@ const test = baseTest.extend<{ _createRequire: void }>({
   ],
 });
 
+/**
+ * The local runner for real: the wrapper is written to disk and run by node
+ * and tsx. The fixture is an empty directory for the action file.
+ */
+const testWithRealRunner = test.extend(
+  'actionDir',
+  async ({ _createRequire: _ }, { onCleanup }) => {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    const childProcess =
+      await vi.importActual<typeof import('node:child_process')>('node:child_process');
+    const nodeModule = await vi.importActual<typeof import('node:module')>('node:module');
+    mockExistsSync.mockImplementation(fs.existsSync);
+    mockWriteFileSync.mockImplementation(fs.writeFileSync);
+    mockUnlinkSync.mockImplementation(fs.unlinkSync);
+    mockSpawn.mockImplementation(childProcess.spawn);
+    mockCreateRequire.mockImplementation(nodeModule.createRequire);
+
+    const dir = fs.mkdtempSync(join(tmpdir(), 'canup-local-test-'));
+    onCleanup(() => {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    return dir;
+  },
+);
+
 async function runTest(...extraArgs: string[]) {
   const { Command } = await import('commander');
   const { registerActionsTestAction } = await import('../../commands/actions/test.js');
@@ -97,11 +130,27 @@ async function runTest(...extraArgs: string[]) {
   await program.parseAsync(['actions', 'test', ...extraArgs], { from: 'user' });
 }
 
+/** The spinner double the command started. */
+function startedSpinner(spinner: MockSpinner): { succeed: Mock; fail: Mock } {
+  return spinner.createSpinner.mock.results[0]?.value as { succeed: Mock; fail: Mock };
+}
+
+/** The wrapper script the command wrote for the subprocess. */
+function writtenWrapper(): string {
+  return mockWriteFileSync.mock.calls[0]?.[1] as string;
+}
+
+/** The `context` object a wrapper passes to the handler (embedded as a JSON string literal). */
+function wrapperContext(wrapper: string): Record<string, unknown> {
+  const literal = /^(?:const )?context = (?:json\.loads|JSON\.parse)\((".*")\)/m.exec(wrapper)?.[1];
+  return JSON.parse(JSON.parse(literal ?? 'null') as string) as Record<string, unknown>;
+}
+
 describe('actions test command', () => {
   describe('remote test (--remote)', () => {
     test('sends code to API and displays success result', async ({
       client,
-      output,
+      spinner,
       processMocks,
     }) => {
       mockExistsSync.mockReturnValue(true);
@@ -120,8 +169,9 @@ describe('actions test command', () => {
         'def handler(p, c): return {"answer": 42}',
         'python',
         {},
+        'my-script',
       );
-      expect(output.success).toHaveBeenCalledWith('Test passed');
+      expect(startedSpinner(spinner).succeed).toHaveBeenCalledWith('Test passed');
     });
 
     test('sends JSON params when --params is provided', async ({ client, processMocks }) => {
@@ -141,6 +191,7 @@ describe('actions test command', () => {
         'def handler(p, c): pass',
         'python',
         { key: 'val' },
+        'my-script',
       );
     });
 
@@ -187,7 +238,13 @@ describe('actions test command', () => {
 
       await runTest('handler.ts', '--remote');
 
-      expect(client.testCode).toHaveBeenCalledWith('test-app-id', expect.any(String), 'nodejs', {});
+      expect(client.testCode).toHaveBeenCalledWith(
+        'test-app-id',
+        expect.any(String),
+        'nodejs',
+        {},
+        'handler',
+      );
     });
 
     test('resolves bare name from convention directory for remote test', async ({
@@ -222,6 +279,7 @@ describe('actions test command', () => {
         'def handler(p, c): pass',
         'python',
         {},
+        'my-action',
       );
     });
 
@@ -237,6 +295,45 @@ describe('actions test command', () => {
 
       expect(processMocks.log).toHaveBeenCalledWith('Output:');
       expect(processMocks.log).toHaveBeenCalledWith('debug log');
+    });
+
+    test('a failed remote test ends the spinner with fail, never succeed', async ({
+      client,
+      spinner,
+      processMocks,
+    }) => {
+      mockExistsSync.mockReturnValue(true);
+      client.testCode.mockResolvedValue({
+        ok: false,
+        error: {
+          type: 'ACTION_TIMED_OUT',
+          message: 'Action timed out after 35 s.',
+          stackTrace: null,
+          durationMs: 35000,
+          printOutput: '',
+        },
+      });
+      mockReadFileSync.mockReturnValue('def handler(p, c): pass');
+
+      await runTest('my-script.py', '--remote');
+
+      expect(spinner.createSpinner).toHaveBeenCalledWith('Testing my-script on Lambda...');
+      expect(startedSpinner(spinner).fail).toHaveBeenCalledWith('Test failed');
+      expect(startedSpinner(spinner).succeed).not.toHaveBeenCalled();
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+    });
+
+    test('a null remote result prints Returned: null', async ({ client, processMocks }) => {
+      mockExistsSync.mockReturnValue(true);
+      client.testCode.mockResolvedValue({
+        ok: true,
+        data: { result: null, durationMs: 40, printOutput: '' },
+      });
+      mockReadFileSync.mockReturnValue('def handler(p, c): return None');
+
+      await runTest('my-script.py', '--remote');
+
+      expect(processMocks.log).toHaveBeenCalledWith('Returned: null (40ms)');
     });
   });
 
@@ -390,16 +487,216 @@ describe('actions test command', () => {
       expect(output.success).toHaveBeenCalledWith('Test passed');
     });
 
-    test('merges --context overrides into mock context', async ({ processMocks }) => {
+    test('undefined from a local handler prints Returned: null', async ({ processMocks }) => {
+      mockExistsSync.mockReturnValue(true);
+
+      const resultJson = JSON.stringify({ ok: true, data: undefined, duration_ms: 5 });
+      mockSpawn.mockReturnValue(createMockProcess(`\n__CANUP_RESULT__${resultJson}`, ''));
+
+      await runTest('handler.mjs');
+
+      expect(processMocks.log).toHaveBeenCalledWith('Returned: null (5ms)');
+    });
+
+    test('--context overrides merge over the defaults', async ({ processMocks }) => {
       mockExistsSync.mockReturnValue(true);
 
       const resultJson = JSON.stringify({ ok: true, data: null, duration_ms: 5 });
       mockSpawn.mockReturnValue(createMockProcess(`\n__CANUP_RESULT__${resultJson}`, ''));
 
-      await runTest('my-script.py', '--context', '{"user_id": "custom-user"}');
+      await runTest('my-script.py', '--context', '{"userId": "custom-user", "plan": "pro"}');
 
-      const wrapperContent = mockWriteFileSync.mock.calls[0]?.[1] as string;
-      expect(wrapperContent).toContain('custom-user');
+      expect(wrapperContext(writtenWrapper())).toEqual(
+        expect.objectContaining({
+          userId: 'custom-user',
+          brandId: 'test-brand',
+          appId: 'test-app-id',
+          plan: 'pro',
+        }),
+      );
+    });
+
+    test.for(['my-script.py', 'handler.mjs'])(
+      'the local context has userId, brandId, appId and invocationId and no snake_case key (%s)',
+      async (file, { processMocks }) => {
+        mockExistsSync.mockReturnValue(true);
+        const resultJson = JSON.stringify({ ok: true, data: null, duration_ms: 5 });
+        mockSpawn.mockReturnValue(createMockProcess(`\n__CANUP_RESULT__${resultJson}`, ''));
+
+        await runTest(file);
+
+        expect(wrapperContext(writtenWrapper())).toEqual({
+          userId: 'test-user',
+          brandId: 'test-brand',
+          appId: 'test-app-id',
+          invocationId: expect.stringMatching(/^test-\d+$/),
+        });
+      },
+    );
+
+    test('a hyphenated Python slug loads by file path', async ({ processMocks }) => {
+      mockExistsSync.mockReturnValue(true);
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.resolveActionByName.mockReturnValue({
+        name: 'uat-hello-py',
+        filePath: '/project/canup/actions/uat-hello-py.py',
+        language: 'python',
+      });
+      const resultJson = JSON.stringify({ ok: true, data: null, duration_ms: 5 });
+      mockSpawn.mockReturnValue(createMockProcess(`\n__CANUP_RESULT__${resultJson}`, ''));
+
+      await runTest('uat-hello-py');
+
+      const wrapper = writtenWrapper();
+      expect(wrapper).not.toMatch(/import uat-hello-py/);
+      expect(wrapper).toContain(
+        'importlib.util.spec_from_file_location("canup_action", "/project/canup/actions/uat-hello-py.py")',
+      );
+      expect(wrapper).toContain('raise ImportError("No handler function found")');
+      expect(wrapper.indexOf('try:')).toBeLessThan(wrapper.indexOf('spec_from_file_location'));
+    });
+
+    test('the Python wrapper disables bytecode and the spawn env sets PYTHONDONTWRITEBYTECODE', async ({
+      processMocks,
+    }) => {
+      mockExistsSync.mockReturnValue(true);
+      const resultJson = JSON.stringify({ ok: true, data: null, duration_ms: 5 });
+      mockSpawn.mockReturnValue(createMockProcess(`\n__CANUP_RESULT__${resultJson}`, ''));
+
+      await runTest('my-script.py');
+
+      expect(writtenWrapper()).toMatch(/^import sys\nsys\.dont_write_bytecode = True\n/);
+      expect(mockSpawn).toHaveBeenCalledWith(
+        'python3',
+        expect.any(Array),
+        expect.objectContaining({ env: expect.objectContaining({ PYTHONDONTWRITEBYTECODE: '1' }) }),
+      );
+    });
+
+    test('the Node wrapper imports the action inside the try and drops runtime and wrapper frames from the stack', async ({
+      processMocks,
+    }) => {
+      mockExistsSync.mockReturnValue(true);
+      const resultJson = JSON.stringify({ ok: true, data: null, duration_ms: 5 });
+      mockSpawn.mockReturnValue(createMockProcess(`\n__CANUP_RESULT__${resultJson}`, ''));
+
+      await runTest('handler.mjs');
+
+      const wrapper = writtenWrapper();
+      expect(wrapper.indexOf('try {')).toBeLessThan(wrapper.indexOf('await import(scriptPath)'));
+      expect(wrapper.indexOf('try {')).toBeLessThan(
+        wrapper.indexOf('No handler or default export'),
+      );
+      expect(wrapper).toContain(
+        "const hiddenFrameParts = ['node:', 'node_modules', import.meta.url.split('/').pop()];",
+      );
+      expect(wrapper).toContain('.filter(isShownLine)');
+    });
+
+    test('a multi-line import error message is printed once', async ({ output, processMocks }) => {
+      mockExistsSync.mockReturnValue(true);
+      const message =
+        'Transform failed with 1 error:\n/project/canup/actions/broken.js:3:3: ERROR: Unexpected "}"';
+      const resultJson = JSON.stringify({
+        ok: false,
+        error: { type: 'Error', message, stack_trace: `Error: ${message}` },
+        duration_ms: 0,
+      });
+      mockSpawn.mockReturnValue(createMockProcess('', `\n__CANUP_RESULT__${resultJson}`));
+
+      await runTest('broken.js');
+
+      expect(output.error.mock.calls).toEqual([['Test failed'], [`Error: ${message}`]]);
+      expect(processMocks.error).not.toHaveBeenCalled();
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+    });
+
+    test('an import-time SyntaxError is a failed test with one message line', async ({
+      output,
+      processMocks,
+    }) => {
+      mockExistsSync.mockReturnValue(true);
+      const resultJson = JSON.stringify({
+        ok: false,
+        error: {
+          type: 'SyntaxError',
+          message: "Unexpected token '}'",
+          stack_trace:
+            "SyntaxError: Unexpected token '}'\n    at /project/canup/actions/broken.mjs:3:1",
+        },
+        duration_ms: 0,
+      });
+      mockSpawn.mockReturnValue(createMockProcess('', `\n__CANUP_RESULT__${resultJson}`));
+
+      await runTest('broken.mjs');
+
+      expect(output.error.mock.calls).toEqual([
+        ['Test failed'],
+        ["SyntaxError: Unexpected token '}'"],
+      ]);
+      expect(processMocks.error).toHaveBeenCalledWith(
+        '    at /project/canup/actions/broken.mjs:3:1',
+      );
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+    });
+
+    testWithRealRunner(
+      'an .mjs action that fails to parse names its file in the failure message',
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        const actionPath = join(actionDir, 'broken.mjs');
+        fs.writeFileSync(actionPath, 'export function handler() {\n  return }\n}\n');
+
+        await runTest(actionPath);
+
+        expect(output.error.mock.calls).toEqual([
+          ['Test failed'],
+          [`SyntaxError: Unexpected token '}' (${actionPath})`],
+        ]);
+        expect(processMocks.error).not.toHaveBeenCalled();
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+      },
+    );
+
+    test.for([
+      [[3, null], 'No test result received: the action exited with code 3 before returning.'],
+      [
+        [null, 'SIGKILL'],
+        'No test result received: the action exited with signal SIGKILL before returning.',
+      ],
+      [[null, null], 'No test result received: the action exited before returning.'],
+    ] as const)(
+      'with no result marker, one line says how the action exited (%j)',
+      async ([exit, line], { output, processMocks }) => {
+        mockExistsSync.mockReturnValue(true);
+        using stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+        mockSpawn.mockReturnValue(createMockProcess('', 'about to exit\n', [...exit]));
+
+        await runTest('handler.mjs');
+
+        expect(stderrSpy).toHaveBeenCalledTimes(1);
+        expect(stderrSpy).toHaveBeenCalledWith('about to exit\n');
+        expect(output.error.mock.calls).toEqual([[line]]);
+        expect(processMocks.error).not.toHaveBeenCalled();
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+      },
+    );
+
+    test('the Python wrapper reports only the action frames, without its own, importlib or the closing Type: message line', async ({
+      processMocks,
+    }) => {
+      mockExistsSync.mockReturnValue(true);
+      const resultJson = JSON.stringify({ ok: true, data: null, duration_ms: 5 });
+      mockSpawn.mockReturnValue(createMockProcess(`\n__CANUP_RESULT__${resultJson}`, ''));
+
+      await runTest('my-script.py');
+
+      const wrapper = writtenWrapper();
+      expect(wrapper).not.toContain('traceback.format_exc()');
+      expect(wrapper).toContain('traceback.extract_tb(e.__traceback__)');
+      expect(wrapper).toContain('f.filename != __file__');
+      expect(wrapper).toContain('not f.filename.startswith("<frozen ")');
+      expect(wrapper).toContain('"stack_trace": "".join(traceback.format_list(frames)).rstrip()');
     });
   });
 
@@ -462,6 +759,21 @@ describe('actions test command', () => {
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
 
+    test('--context with bad JSON prints a plain message', async ({ output, processMocks }) => {
+      mockExistsSync.mockReturnValue(true);
+      const resultJson = JSON.stringify({ ok: true, data: null, duration_ms: 5 });
+      mockSpawn.mockReturnValue(createMockProcess(`\n__CANUP_RESULT__${resultJson}`, ''));
+
+      await runTest('my-script.py', '--context', '{');
+
+      expect(output.error).toHaveBeenNthCalledWith(
+        1,
+        'Invalid --context: failed to parse JSON string.',
+      );
+      expect(output.error).not.toHaveBeenCalledWith(expect.stringContaining('in JSON at position'));
+      expect(processMocks.exit).toHaveBeenNthCalledWith(1, 1);
+    });
+
     test('exits when action file is not found', async ({ output, processMocks }) => {
       mockExistsSync.mockReturnValue(false);
       actionsDiscovery.resolveActionByName.mockReturnValue(null);
@@ -487,7 +799,13 @@ describe('actions test command', () => {
 
       await runTest('handler.js', '--remote');
 
-      expect(client.testCode).toHaveBeenCalledWith('test-app-id', expect.any(String), 'nodejs', {});
+      expect(client.testCode).toHaveBeenCalledWith(
+        'test-app-id',
+        expect.any(String),
+        'nodejs',
+        {},
+        'handler',
+      );
     });
 
     test('exits when params file contains invalid JSON', async ({ output, processMocks }) => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
 
-import { createProgram } from './program.js';
+import { runProgram } from './program.js';
 
-createProgram().parse();
+await runProgram(process.argv);

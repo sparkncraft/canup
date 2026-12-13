@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
+import { formatDateTime } from '../../lib/format.js';
 import { error, hint, warn, label } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 
@@ -35,13 +36,22 @@ export function registerStripeStatusAction(stripeCommand: Command): void {
             warn('The stored API key was rejected by Stripe.');
             hint('Run `canup stripe connect` with a valid key to reconnect.');
             break;
+          case 'permission_missing':
+            warn('Your Stripe key is missing permissions:');
+            for (const { resource, access } of status.missingPermissions) {
+              console.log(`  ${resource} (${access})`);
+            }
+            hint(
+              'Turn these back on for this key in Stripe, then recheck in the dashboard (Config, Stripe).',
+            );
+            break;
           case 'webhook_broken':
             warn('Webhook delivery is impaired — subscription events may be delayed.');
             break;
         }
 
         if (status.lastCheckedAt) {
-          label('Last checked', status.lastCheckedAt);
+          label('Last checked', formatDateTime(status.lastCheckedAt));
         }
       } catch (err) {
         if (!reportApiError(err, 'app')) {

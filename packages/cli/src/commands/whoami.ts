@@ -1,7 +1,9 @@
 import type { Command } from 'commander';
 import { loadCredentials } from '../auth/token-store.js';
 import { CanupClient } from '../api-client.js';
-import { reportApiError } from '../ui/api-errors.js';
+import { formatDate } from '../lib/format.js';
+import { reportApiError, UNAUTHENTICATED_HINTS } from '../ui/api-errors.js';
+import { error, hint } from '../ui/output.js';
 
 /**
  * Register the `whoami` command.
@@ -17,7 +19,8 @@ export function registerWhoamiCommand(program: Command): void {
       const credentials = loadCredentials();
 
       if (!credentials) {
-        console.error('Not logged in. Run `canup login` first.');
+        error('Not logged in.');
+        hint(UNAUTHENTICATED_HINTS.user);
         process.exit(1);
       }
 
@@ -27,14 +30,14 @@ export function registerWhoamiCommand(program: Command): void {
 
         console.log(`Name:         ${me.name ?? '(not set)'}`);
         console.log(`Email:        ${me.email}`);
-        console.log(`Member since: ${new Date(me.createdAt).toLocaleDateString()}`);
+        console.log(`Member since: ${formatDate(me.createdAt)}`);
       } catch (err) {
         if (reportApiError(err, 'user')) {
           process.exit(1);
         }
 
         const message = err instanceof Error ? err.message : String(err);
-        console.error(`Failed to get user info: ${message}`);
+        error(`Failed to get user info: ${message}`);
         process.exit(1);
       }
     });

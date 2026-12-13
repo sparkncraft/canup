@@ -3,7 +3,6 @@ import { queryClient, creditKey, customerKey } from './query.js';
 
 const { mockEventSourceCtor, mockClose, lastInstance, resetEsState } = vi.hoisted(() => {
   const closeFn = vi.fn();
-  let listeners = new Map<string, ((ev: Event) => void)[]>();
   let inst: {
     url: string;
     init: { fetch?: typeof fetch };
@@ -14,6 +13,7 @@ const { mockEventSourceCtor, mockClose, lastInstance, resetEsState } = vi.hoiste
   } | null = null;
 
   function Ctor(this: object, url: string, init: { fetch?: typeof fetch }) {
+    const listeners = new Map<string, ((ev: Event) => void)[]>();
     inst = {
       url,
       init,
@@ -37,7 +37,6 @@ const { mockEventSourceCtor, mockClose, lastInstance, resetEsState } = vi.hoiste
     mockClose: closeFn,
     lastInstance: () => inst,
     resetEsState: () => {
-      listeners = new Map();
       inst = null;
     },
   };
@@ -274,6 +273,59 @@ describe('realtime — dispatch', () => {
 
     expect(queryClient.getQueryData(customerKey())).toEqual(afterDelete);
     expect(queryClient.getQueryData<typeof afterDelete>(customerKey())?.email).toBeNull();
+  });
+});
+
+describe('realtime — reconnect', () => {
+  /** Cached credits and customer, as mounted hooks leave them. */
+  function seedCache(): void {
+    queryClient.setQueryData(creditKey('generate'), balance(5));
+    queryClient.setQueryData(customerKey(), customer());
+  }
+
+  function isInvalidated(queryKey: readonly unknown[]): boolean | undefined {
+    return queryClient.getQueryState(queryKey)?.isInvalidated;
+  }
+
+  test('the first connection refetches nothing', async () => {
+    const { acquire } = await load();
+    acquire();
+    seedCache();
+
+    lastInstance()!._emit('open', new Event('open'));
+
+    expect(isInvalidated(creditKey('generate'))).toBe(false);
+    expect(isInvalidated(customerKey())).toBe(false);
+  });
+
+  test('a reconnect of the same stream refetches credits and customer', async () => {
+    const { acquire } = await load();
+    acquire();
+    lastInstance()!._emit('open', new Event('open'));
+    seedCache();
+
+    lastInstance()!._emit('open', new Event('open'));
+
+    expect(isInvalidated(creditKey('generate'))).toBe(true);
+    expect(isInvalidated(customerKey())).toBe(true);
+  });
+
+  test('a stream reopened after closing refetches credits and customer', async () => {
+    vi.useFakeTimers();
+    const { acquire } = await load();
+    acquire();
+    const first = lastInstance()!;
+    first._emit('open', new Event('open'));
+    first.readyState = 2; // CLOSED
+    first._emit('error', new Event('error'));
+    vi.advanceTimersByTime(5_001);
+    expect(mockEventSourceCtor).toHaveBeenCalledTimes(2);
+    seedCache();
+
+    lastInstance()!._emit('open', new Event('open'));
+
+    expect(isInvalidated(creditKey('generate'))).toBe(true);
+    expect(isInvalidated(customerKey())).toBe(true);
   });
 });
 

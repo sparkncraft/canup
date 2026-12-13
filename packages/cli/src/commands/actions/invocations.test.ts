@@ -48,9 +48,59 @@ describe('actions invocations command', () => {
 
     expect(formatTable).toHaveBeenCalledWith(
       ['ID', 'Action', 'Status', 'Duration', 'Source', 'Time'],
-      expect.arrayContaining([expect.arrayContaining(['exec-uui', 'my-action'])]),
+      expect.arrayContaining([expect.arrayContaining(['exec-uuid-1234-5678', 'my-action'])]),
     );
     expect(processMocks.log).toHaveBeenCalledWith('table-output');
+  });
+
+  test('the table prints the full invocation id', async ({ client, output, processMocks }) => {
+    const id = '58af3470-6f1c-4b8e-9d2a-3c4b5d6e7f80';
+    client.listInvocations.mockResolvedValue({
+      items: [
+        {
+          id,
+          actionSlug: 'my-action',
+          status: 'success',
+          durationMs: 12,
+          errorType: null,
+          createdAt: new Date().toISOString(),
+          source: 'test',
+        },
+      ],
+      nextCursor: null,
+    });
+
+    const { Command } = await import('commander');
+    const { registerActionsInvocationsAction } =
+      await import('../../commands/actions/invocations.js');
+
+    const program = new Command();
+    registerActionsInvocationsAction(program.command('actions'));
+
+    await program.parseAsync(['actions', 'invocations'], { from: 'user' });
+
+    const rows = vi.mocked(output.formatTable).mock.calls[0][1];
+    expect(rows[0][0]).toBe(id);
+  });
+
+  test('--limit abc is refused with a plain message', async ({ client, processMocks }) => {
+    const { Command } = await import('commander');
+    const { registerActionsInvocationsAction } =
+      await import('../../commands/actions/invocations.js');
+
+    const written: string[] = [];
+    const program = new Command()
+      .exitOverride()
+      .configureOutput({ writeErr: (text) => written.push(text) });
+    registerActionsInvocationsAction(program.command('actions'));
+
+    await expect(
+      program.parseAsync(['actions', 'invocations', '--limit', 'abc'], { from: 'user' }),
+    ).rejects.toThrow('must be a whole number greater than 0');
+    expect(written.join('')).toContain(
+      "argument 'abc' is invalid. must be a whole number greater than 0",
+    );
+    expect(client.listInvocations).not.toHaveBeenCalled();
   });
 
   test('shows detail view for successful execution (no error fields)', async ({

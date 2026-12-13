@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
-import { readSecretInput } from '../../lib/input.js';
-import { success, error, hint } from '../../ui/output.js';
+import { readSecretInput } from '../../ui/prompts.js';
+import { success, error, warn } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerSecretsSetAction(secretsCommand: Command): void {
@@ -22,14 +22,12 @@ export function registerSecretsSetAction(secretsCommand: Command): void {
       try {
         const result = await client.setSecret(config.appId, name, value);
 
-        if (result.created) {
-          success(`Secret ${name} set and synced.`);
-        } else {
-          success(`Secret ${name} updated and synced.`);
-        }
+        success(result.created ? `Secret ${name} set.` : `Secret ${name} updated.`);
 
         if (!result.synced) {
-          hint('Warning: Lambda sync failed. Secret will be synced on next operation.');
+          warn(
+            'Saved, but running actions have not picked it up yet. Run the command again in a moment.',
+          );
         }
       } catch (err) {
         if (!reportApiError(err, 'app')) {

@@ -1,9 +1,17 @@
 import { describe, expect, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { CanupError } from '@canup/contracts';
-import { test as baseTest, output, client, spinner, project } from '#test/fixtures.js';
+import {
+  test as baseTest,
+  output,
+  client,
+  spinner,
+  project,
+  type MockSpinner,
+} from '#test/fixtures.js';
 
 const test = baseTest.extend('tmpFile', async ({}, { onCleanup }) => {
   const file = join(tmpdir(), `canup-run-test-${Date.now()}.json`);
@@ -59,6 +67,22 @@ function trackOnlyAction(slug: string) {
   };
 }
 
+/** Register `canup actions run` on a fresh program and run it with `args`. */
+async function runActionsRun(...args: string[]): Promise<void> {
+  const { Command } = await import('commander');
+  const { registerActionsRunAction } = await import('../../commands/actions/run.js');
+
+  const program = new Command();
+  registerActionsRunAction(program.command('actions'));
+
+  await program.parseAsync(['actions', 'run', ...args], { from: 'user' });
+}
+
+/** The spinner double the command started. */
+function startedSpinner(spinner: MockSpinner): { succeed: Mock; fail: Mock } {
+  return spinner.createSpinner.mock.results[0]?.value as { succeed: Mock; fail: Mock };
+}
+
 describe('actions run command', () => {
   describe('command handler', () => {
     test('fetches deployed code then invokes the test endpoint with no params', async ({
@@ -88,6 +112,7 @@ describe('actions run command', () => {
         'def handler(p, c): return 1',
         'python',
         {},
+        'my-action',
       );
     });
 
@@ -109,9 +134,13 @@ describe('actions run command', () => {
         from: 'user',
       });
 
-      expect(client.testCode).toHaveBeenCalledWith('test-app-id', expect.any(String), 'python', {
-        key: 'val',
-      });
+      expect(client.testCode).toHaveBeenCalledWith(
+        'test-app-id',
+        expect.any(String),
+        'python',
+        { key: 'val' },
+        'my-action',
+      );
     });
 
     test('reads params from a JSON file path', async ({ client, tmpFile, processMocks }) => {
@@ -134,10 +163,13 @@ describe('actions run command', () => {
         from: 'user',
       });
 
-      expect(client.testCode).toHaveBeenCalledWith('test-app-id', expect.any(String), 'python', {
-        fromFile: true,
-        count: 3,
-      });
+      expect(client.testCode).toHaveBeenCalledWith(
+        'test-app-id',
+        expect.any(String),
+        'python',
+        { fromFile: true, count: 3 },
+        'my-action',
+      );
     });
 
     test('normalizes nodejs-variant languages to nodejs for the API', async ({
@@ -166,12 +198,13 @@ describe('actions run command', () => {
         'export const handler = () => 1',
         'nodejs',
         {},
+        'my-action',
       );
     });
 
     test('displays success result with return value and duration', async ({
       client,
-      output,
+      spinner,
       processMocks,
     }) => {
       client.listActionsWithScript.mockResolvedValue([deployedAction('my-action')]);
@@ -189,7 +222,7 @@ describe('actions run command', () => {
 
       await program.parseAsync(['actions', 'run', 'my-action'], { from: 'user' });
 
-      expect(output.success).toHaveBeenCalledWith('Run succeeded');
+      expect(startedSpinner(spinner).succeed).toHaveBeenCalledWith('Run succeeded');
       expect(processMocks.log).toHaveBeenCalledWith(expect.stringContaining('"answer": 42'));
       expect(processMocks.log).toHaveBeenCalledWith(expect.stringContaining('120ms'));
     });
@@ -239,7 +272,7 @@ describe('actions run command', () => {
 
       await program.parseAsync(['actions', 'run', 'my-action'], { from: 'user' });
 
-      expect(output.error).toHaveBeenCalledWith('Run failed: TypeError: x is not defined');
+      expect(output.error).toHaveBeenCalledWith('TypeError: x is not defined');
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
 
@@ -412,6 +445,147 @@ describe('actions run command', () => {
 
       expect(output.error).toHaveBeenCalledWith('Run failed: Network timeout');
       expect(processMocks.exit).toHaveBeenCalledWith(1);
+    });
+  });
+
+  describe('run output', () => {
+    test('a failed result ends the spinner with fail, never succeed', async ({
+      client,
+      spinner,
+      processMocks,
+    }) => {
+      client.listActionsWithScript.mockResolvedValue([deployedAction('my-action')]);
+      client.testCode.mockResolvedValue({
+        ok: false,
+        error: {
+          type: 'ValueError',
+          message: 'bad input',
+          stackTrace: null,
+          durationMs: 5,
+          printOutput: '',
+        },
+      });
+
+      await runActionsRun('my-action');
+
+      expect(spinner.createSpinner).toHaveBeenCalledWith('Running my-action...');
+      expect(startedSpinner(spinner).fail).toHaveBeenCalledWith('Run failed');
+      expect(startedSpinner(spinner).succeed).not.toHaveBeenCalled();
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+    });
+
+    test('a request that throws fails the spinner with its running text', async ({
+      client,
+      output,
+      spinner,
+      processMocks,
+    }) => {
+      client.listActionsWithScript.mockResolvedValue([deployedAction('my-action')]);
+      client.testCode.mockRejectedValue(
+        new CanupError('TRANSPORT_ERROR', "Couldn't reach test.api (ECONNREFUSED)."),
+      );
+
+      await runActionsRun('my-action');
+
+      expect(startedSpinner(spinner).fail).toHaveBeenCalledWith('Running my-action...');
+      expect(output.error).toHaveBeenCalledWith(
+        "Run failed: Couldn't reach test.api (ECONNREFUSED).",
+      );
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+    });
+
+    test('an ACTION_TIMED_OUT result prints the message alone', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      client.listActionsWithScript.mockResolvedValue([deployedAction('my-action')]);
+      client.testCode.mockResolvedValue({
+        ok: false,
+        error: {
+          type: 'ACTION_TIMED_OUT',
+          message: 'Action timed out after 35 s.',
+          stackTrace: null,
+          durationMs: 35000,
+          printOutput: '',
+        },
+      });
+
+      await runActionsRun('my-action');
+
+      expect(output.error).toHaveBeenCalledWith('Action timed out after 35 s.');
+      expect(output.error).not.toHaveBeenCalledWith(expect.stringContaining('ACTION_TIMED_OUT'));
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+    });
+
+    test('a script error prints Type: message once', async ({ client, output, processMocks }) => {
+      client.listActionsWithScript.mockResolvedValue([deployedAction('my-action')]);
+      client.testCode.mockResolvedValue({
+        ok: false,
+        error: {
+          type: 'TypeError',
+          message: 'x is not defined',
+          stackTrace: 'TypeError: x is not defined\n    at handler (index.mjs:3:9)',
+          durationMs: 8,
+          printOutput: '',
+        },
+      });
+
+      await runActionsRun('my-action');
+
+      expect(output.error).toHaveBeenCalledTimes(1);
+      expect(output.error).toHaveBeenCalledWith('TypeError: x is not defined');
+      expect(processMocks.error).toHaveBeenCalledWith('    at handler (index.mjs:3:9)');
+      expect(processMocks.error).not.toHaveBeenCalledWith(
+        expect.stringContaining('x is not defined'),
+      );
+    });
+
+    test('a Python traceback prints Type: message once', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      client.listActionsWithScript.mockResolvedValue([deployedAction('my-action')]);
+      client.testCode.mockResolvedValue({
+        ok: false,
+        error: {
+          type: 'ValueError',
+          message: 'boom',
+          stackTrace:
+            'Traceback (most recent call last):\n' +
+            '  File "my-action.py", line 2, in handler\n' +
+            "    raise ValueError('boom')\n" +
+            'ValueError: boom\n',
+          durationMs: 8,
+          printOutput: '',
+        },
+      });
+
+      await runActionsRun('my-action');
+
+      expect(output.error).toHaveBeenCalledTimes(1);
+      expect(output.error).toHaveBeenCalledWith('ValueError: boom');
+      expect(processMocks.error).toHaveBeenCalledWith(
+        'Traceback (most recent call last):\n' +
+          '  File "my-action.py", line 2, in handler\n' +
+          "    raise ValueError('boom')",
+      );
+      expect(processMocks.error).not.toHaveBeenCalledWith(
+        expect.stringContaining('ValueError: boom'),
+      );
+    });
+
+    test('a null result prints Returned: null', async ({ client, processMocks }) => {
+      client.listActionsWithScript.mockResolvedValue([deployedAction('my-action')]);
+      client.testCode.mockResolvedValue({
+        ok: true,
+        data: { result: null, durationMs: 12, printOutput: '' },
+      });
+
+      await runActionsRun('my-action');
+
+      expect(processMocks.log).toHaveBeenCalledWith('Returned: null (12ms)');
     });
   });
 

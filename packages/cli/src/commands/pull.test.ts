@@ -73,7 +73,7 @@ describe('pull command', () => {
     expect(output.success).toHaveBeenCalledWith('Pulled 1 action');
   });
 
-  test('pulls Node.js action with .ts extension', async ({ client, output }) => {
+  test('a new Node action is written as .js', async ({ client, output }) => {
     projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
     mockExistsSync.mockReturnValue(false);
 
@@ -92,11 +92,107 @@ describe('pull command', () => {
 
     await runPull();
 
-    expect(mockWriteFileSync).toHaveBeenCalledWith(
-      '/project/canup/actions/greet.ts',
+    expect(mockWriteFileSync).toHaveBeenCalledExactlyOnceWith(
+      '/project/canup/actions/greet.js',
       'export default () => "hi"',
     );
-    expect(output.info).toHaveBeenCalledWith('Pulled greet.ts');
+    expect(output.info).toHaveBeenCalledWith('Pulled greet.js');
+  });
+
+  test('writes into the existing .js file and creates no .ts', async ({ client, output }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    mockExistsSync.mockImplementation(
+      (path: string) =>
+        path === '/project/canup/actions' || path === '/project/canup/actions/greet.js',
+    );
+    mockReadFileSync.mockReturnValue('local version');
+
+    client.listActionsWithScript.mockResolvedValue([
+      {
+        id: '1',
+        slug: 'greet',
+        language: 'nodejs',
+        deployed: true,
+        contentHash: 'abc',
+        script: 'remote version',
+        createdAt: '',
+        updatedAt: '',
+      },
+    ]);
+
+    await runPull('--force');
+
+    expect(mockReadFileSync).toHaveBeenCalledWith('/project/canup/actions/greet.js', 'utf-8');
+    expect(mockWriteFileSync).toHaveBeenCalledExactlyOnceWith(
+      '/project/canup/actions/greet.js',
+      'remote version',
+    );
+    expect(output.info).toHaveBeenCalledWith('Pulled greet.js (overwritten)');
+  });
+
+  test('an existing .js file that differs is reported by its name, and no .ts is created', async ({
+    client,
+    output,
+  }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    mockExistsSync.mockImplementation(
+      (path: string) =>
+        path === '/project/canup/actions' || path === '/project/canup/actions/greet.js',
+    );
+    mockReadFileSync.mockReturnValue('local version');
+
+    client.listActionsWithScript.mockResolvedValue([
+      {
+        id: '1',
+        slug: 'greet',
+        language: 'nodejs',
+        deployed: true,
+        contentHash: 'abc',
+        script: 'remote version',
+        createdAt: '',
+        updatedAt: '',
+      },
+    ]);
+
+    await runPull();
+
+    expect(mockWriteFileSync).not.toHaveBeenCalled();
+    expect(output.warn).toHaveBeenCalledExactlyOnceWith(
+      'greet.js — local file differs (use --force to overwrite)',
+    );
+  });
+
+  test('a Python action is not written into an existing .js file, even with --force', async ({
+    client,
+    output,
+  }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    mockExistsSync.mockImplementation(
+      (path: string) =>
+        path === '/project/canup/actions' || path === '/project/canup/actions/greet.js',
+    );
+    mockReadFileSync.mockReturnValue('local version');
+
+    client.listActionsWithScript.mockResolvedValue([
+      {
+        id: '1',
+        slug: 'greet',
+        language: 'python',
+        deployed: true,
+        contentHash: 'abc',
+        script: 'def handler(params, context): pass',
+        createdAt: '',
+        updatedAt: '',
+      },
+    ]);
+
+    await runPull('--force');
+
+    expect(mockWriteFileSync).not.toHaveBeenCalled();
+    expect(output.warn).toHaveBeenCalledExactlyOnceWith(
+      'greet.js is nodejs but the deployed action is python; not pulled.',
+    );
+    expect(output.success).toHaveBeenCalledWith('Pulled 0 actions, 1 skipped');
   });
 
   test('skips actions with no deployed script', async ({ client, output }) => {
@@ -278,10 +374,9 @@ describe('pull command', () => {
     // Action 1: new file (no local)
     // Action 2: up to date (same hash)
     // Action 3: not deployed (null script)
-    mockExistsSync.mockImplementation((path: string) => {
-      if (typeof path === 'string' && path.includes('existing')) return true;
-      return false;
-    });
+    mockExistsSync.mockImplementation(
+      (path: string) => path === '/project/canup/actions' || path.includes('existing'),
+    );
     mockReadFileSync.mockReturnValue(deployedCode);
 
     client.listActionsWithScript.mockResolvedValue([

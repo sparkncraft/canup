@@ -1,6 +1,7 @@
 import { describe, expect, vi } from 'vitest';
 import { CanupError } from '@canup/contracts';
 import { test, client, output, project } from '#test/fixtures.js';
+import { mockIsTTY } from '#test/mocks/cli.js';
 
 // Mock require-project
 vi.mock('../../config/require-project.js', () => ({
@@ -29,7 +30,7 @@ describe('secrets delete command', () => {
     const secrets = program.command('secrets');
     registerSecretsDeleteAction(secrets);
 
-    await program.parseAsync(['secrets', 'delete', 'MY_KEY'], { from: 'user' });
+    await program.parseAsync(['secrets', 'delete', 'MY_KEY', '--yes'], { from: 'user' });
 
     expect(client.deleteSecret).toHaveBeenCalledWith('test-app-id', 'MY_KEY');
     expect(output.success).toHaveBeenCalledWith('Deleted MY_KEY');
@@ -46,7 +47,7 @@ describe('secrets delete command', () => {
     const secrets = program.command('secrets');
     registerSecretsDeleteAction(secrets);
 
-    await program.parseAsync(['secrets', 'delete', 'MISSING'], { from: 'user' });
+    await program.parseAsync(['secrets', 'delete', 'MISSING', '--yes'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith('Secret "MISSING" not found.');
     expect(processMocks.exit).toHaveBeenCalledWith(1);
@@ -62,7 +63,7 @@ describe('secrets delete command', () => {
     const secrets = program.command('secrets');
     registerSecretsDeleteAction(secrets);
 
-    await program.parseAsync(['secrets', 'delete', 'MY_KEY'], { from: 'user' });
+    await program.parseAsync(['secrets', 'delete', 'MY_KEY', '--yes'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith('Connection timeout');
     expect(processMocks.exit).toHaveBeenCalledWith(1);
@@ -78,9 +79,53 @@ describe('secrets delete command', () => {
     const secrets = program.command('secrets');
     registerSecretsDeleteAction(secrets);
 
+    await program.parseAsync(['secrets', 'delete', 'MY_KEY', '--yes'], { from: 'user' });
+
+    expect(output.success).toHaveBeenCalledExactlyOnceWith('Deleted MY_KEY');
+    expect(output.success).not.toHaveBeenCalledWith(expect.stringContaining('synced'));
+    expect(output.warn).toHaveBeenCalledExactlyOnceWith(
+      'Deleted, but running actions have not picked up the change yet. It applies with your next secrets change.',
+    );
+    expect(output.hint).not.toHaveBeenCalled();
+  });
+
+  test('without a TTY and without --yes, nothing changes', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    using _tty = mockIsTTY(undefined);
+
+    const { Command } = await import('commander');
+    const { registerSecretsDeleteAction } = await import('../../commands/secrets/delete.js');
+
+    const program = new Command();
+    const secrets = program.command('secrets');
+    registerSecretsDeleteAction(secrets);
+
     await program.parseAsync(['secrets', 'delete', 'MY_KEY'], { from: 'user' });
 
+    expect(client.deleteSecret).not.toHaveBeenCalled();
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      'This command changes data and needs confirmation.',
+    );
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  test('--yes proceeds', async ({ client, output }) => {
+    using _tty = mockIsTTY(undefined);
+    client.deleteSecret.mockResolvedValue({ deleted: 'MY_KEY', synced: true });
+
+    const { Command } = await import('commander');
+    const { registerSecretsDeleteAction } = await import('../../commands/secrets/delete.js');
+
+    const program = new Command();
+    const secrets = program.command('secrets');
+    registerSecretsDeleteAction(secrets);
+
+    await program.parseAsync(['secrets', 'delete', 'MY_KEY', '--yes'], { from: 'user' });
+
+    expect(client.deleteSecret).toHaveBeenCalledExactlyOnceWith('test-app-id', 'MY_KEY');
     expect(output.success).toHaveBeenCalledWith('Deleted MY_KEY');
-    expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('Lambda sync failed'));
   });
 });

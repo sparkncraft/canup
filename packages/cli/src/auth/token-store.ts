@@ -1,4 +1,11 @@
-import { readFileSync, writeFileSync, mkdirSync, unlinkSync, existsSync } from 'node:fs';
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  unlinkSync,
+  existsSync,
+  readdirSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -11,6 +18,8 @@ const FILE_PERMISSION = 0o600;
 export interface UserCredentials {
   userKey: string;
   keyId: string;
+  /** When this machine saved the key (ISO 8601); absent before it was written. */
+  savedAt?: string;
 }
 
 /**
@@ -58,17 +67,17 @@ export function saveCredentials(credentials: UserCredentials): void {
 /**
  * Load user-level credentials from ~/.canup/credentials.
  *
- * Returns `{ userKey, keyId }`, or null if the file does not exist or is
- * missing either field.
+ * Returns `{ userKey, keyId, savedAt }`, or null if the file does not exist
+ * or is missing the key or its id.
  */
 export function loadCredentials(): UserCredentials | null {
   const filePath = getCredentialsPath();
 
   try {
     const raw = readFileSync(filePath, 'utf-8');
-    const parsed = JSON.parse(raw) as { userKey?: string; keyId?: string };
+    const parsed = JSON.parse(raw) as Partial<UserCredentials>;
     if (!parsed.userKey || !parsed.keyId) return null;
-    return { userKey: parsed.userKey, keyId: parsed.keyId };
+    return { userKey: parsed.userKey, keyId: parsed.keyId, savedAt: parsed.savedAt };
   } catch {
     return null;
   }
@@ -130,4 +139,23 @@ export function loadApiKey(appId: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Delete every project key stored on this machine.
+ *
+ * Returns the ids of the apps whose keys were removed; a key file that cannot
+ * be read is deleted too but not returned. Returns [] when there is no keys
+ * directory.
+ */
+export function clearApiKeys(): string[] {
+  const dir = getKeysDir();
+  if (!existsSync(dir)) return [];
+
+  const removed: string[] = [];
+  for (const appId of readdirSync(dir)) {
+    if (loadApiKey(appId)) removed.push(appId);
+    unlinkSync(join(dir, appId));
+  }
+  return removed;
 }

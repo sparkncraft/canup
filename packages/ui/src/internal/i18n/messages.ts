@@ -40,6 +40,22 @@ export const billingMessages = defineMessages({
 });
 
 /**
+ * `<ActionButton>`'s default alert for a failed run. The end-user sees what
+ * failed and what to do next, never the server's message, which is written
+ * for the app's developer.
+ */
+export const actionMessages = defineMessages({
+  failed: {
+    id: 'canup.action.failed',
+    defaultMessage: "Couldn't complete that. Please try again.",
+  },
+  offline: {
+    id: 'canup.action.offline',
+    defaultMessage: "Couldn't connect. Check your internet connection and try again.",
+  },
+});
+
+/**
  * Customer-level subscription status strings (`<SubscriptionStatus>`). Same
  * app-name attribution; `{appName}` is always set (the component renders only
  * once the customer has resolved). `subscribedToPlan` names the plan after the

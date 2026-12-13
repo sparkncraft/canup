@@ -52,8 +52,9 @@ export function formatBytes(bytes: number): string {
 /**
  * Poll a layer build to completion, driving the spinner with elapsed seconds.
  * `progress` is the in-flight verb phrase ("Building layer" / "Rebuilding
- * layer") and `done` the success phrase. Resolves on success; exits the
- * process on a failed build.
+ * layer") and `done` the success phrase. Resolves true on success; on a failed
+ * build it ends the spinner with the failure and resolves false. A status
+ * request that throws fails the spinner and rethrows for the command to report.
  */
 export async function pollLayerBuild(
   client: CanupClient,
@@ -61,28 +62,34 @@ export async function pollLayerBuild(
   language: Language,
   buildId: string,
   { progress, done }: { progress: string; done: string },
-): Promise<void> {
-  const spin = createSpinner(`${progress}...`);
+): Promise<boolean> {
+  const running = `${progress}...`;
+  const spin = createSpinner(running);
   const startTime = Date.now();
 
-  while (true) {
-    await new Promise((resolve) => setTimeout(resolve, BUILD_POLL_INTERVAL_MS));
+  try {
+    while (true) {
+      await new Promise((resolve) => setTimeout(resolve, BUILD_POLL_INTERVAL_MS));
 
-    const build = await client.getBuildStatus(appId, language, buildId);
+      const build = await client.getBuildStatus(appId, language, buildId);
 
-    if (build.status === 'success') {
-      const sizeLabel = build.sizeBytes != null ? formatBytes(build.sizeBytes) : '?';
-      spin.succeed(`${done} (${sizeLabel} / ${MAX_LAYER_SIZE_DISPLAY})`);
-      return;
+      if (build.status === 'success') {
+        const sizeLabel = build.sizeBytes != null ? formatBytes(build.sizeBytes) : '?';
+        spin.succeed(`${done} (${sizeLabel} / ${MAX_LAYER_SIZE_DISPLAY})`);
+        return true;
+      }
+
+      if (build.status === 'failed') {
+        spin.fail(`Build failed: ${build.errorMessage ?? 'Unknown error'}`);
+        return false;
+      }
+
+      // Still building -- update spinner with elapsed time
+      const elapsed = ((Date.now() - startTime) / 1000).toFixed(0);
+      spin.update(`${running} (${elapsed}s)`);
     }
-
-    if (build.status === 'failed') {
-      spin.fail(`Build failed: ${build.errorMessage ?? 'Unknown error'}`);
-      process.exit(1);
-    }
-
-    // Still building -- update spinner with elapsed time
-    const elapsed = ((Date.now() - startTime) / 1000).toFixed(0);
-    spin.update(`${progress}... (${elapsed}s)`);
+  } catch (err) {
+    spin.fail(running);
+    throw err;
   }
 }
