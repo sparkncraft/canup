@@ -4,13 +4,17 @@ import { queryClient, creditKey } from '../internal/query.js';
 import { runAction } from '../internal/api-client.js';
 import { type CanupError, isCanupError, toCanupError } from '@canup/contracts';
 
-export interface UseActionResult {
-  execute: (params?: Record<string, unknown>) => Promise<unknown>;
+export interface UseActionResult<TResult = unknown> {
+  execute: (params?: Record<string, unknown>) => Promise<TResult>;
   loading: boolean;
   error: CanupError | null;
 }
 
-export function useAction(action: string): UseActionResult {
+/**
+ * Run a deployed action and track its loading and error state. `TResult` names
+ * what the action's handler returns; the SDK does not check it at run time.
+ */
+export function useAction<TResult = unknown>(action: string): UseActionResult<TResult> {
   const {
     mutateAsync,
     isPending: loading,
@@ -39,7 +43,7 @@ export function useAction(action: string): UseActionResult {
   // Hand the consumer just the action's return value; credits reach the UI
   // through the cache (read them with `useCredits`), not this return.
   const execute = useCallback(
-    async (params?: Record<string, unknown>) => (await mutateAsync(params)).result,
+    async (params?: Record<string, unknown>) => (await mutateAsync(params)).result as TResult,
     [mutateAsync],
   );
 

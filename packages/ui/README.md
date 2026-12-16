@@ -5,12 +5,7 @@ React components for monetized [Canva apps](https://www.canva.dev/), backed by [
 [![npm](https://img.shields.io/npm/v/@canup/ui)](https://www.npmjs.com/package/@canup/ui)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/sparkncraft/canup/blob/main/LICENSE)
 
-CanUp gives a Canva app a managed backend — deploy serverless actions, meter credits, and sell
-subscriptions without running servers. `@canup/ui` is the front-end half: drop-in components that
-run your actions and render credit and subscription status that passes Canva's Monetization Status
-review.
-
-Pair it with [`@canup/cli`](https://www.npmjs.com/package/@canup/cli) to scaffold and deploy the backend.
+Drop-in components that run your app's actions, show the credits each user has left and sell plans through your own Stripe account. [`@canup/cli`](https://www.npmjs.com/package/@canup/cli) links your app to CanUp.
 
 ## Install
 
@@ -18,87 +13,105 @@ Pair it with [`@canup/cli`](https://www.npmjs.com/package/@canup/cli) to scaffol
 npm install @canup/ui
 ```
 
-Works in any app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit):
-it uses the React, App UI Kit and `react-intl` your app already has, so there is nothing else to install.
+It uses the React, App UI Kit and `react-intl` that apps made from Canva's starter kit already have, so there is nothing else to install.
 
 ## Quick start
 
-```tsx
-import { ActionButton, SubscriptionStatus } from '@canup/ui';
+You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-function App() {
-  return (
-    <>
-      {/* Action panel — the button plus its live, per-action credit status. */}
-      <ActionButton action="generate-text" params={{ prompt: 'Hello world' }} onResult={console.log}>
-        Generate
-      </ActionButton>
+1. Link the app, in its folder. `init` opens your browser to sign in, and `--name` is the name Canva users see.
 
-      {/* Account area — subscription status + manage / subscribe pathway. */}
-      <SubscriptionStatus />
-    </>
-  );
-}
-```
+   ```sh
+   npx @canup/cli init --name "Caption Studio"
+   npm install
+   ```
 
-Every component shares one reactive store, kept live over a single server-sent-events stream. When a
-user spends credits or changes their subscription, every component on the page updates — no context
-providers, no prop drilling, no state-management boilerplate.
+2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits a month.
+
+3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
+
+   ```tsx
+   import { ActionButton, SubscriptionStatus } from '@canup/ui';
+
+   function CaptionPanel() {
+     return (
+       <>
+         <ActionButton action="add-caption" onResult={() => addCaption()} variant="primary">
+           Add caption
+         </ActionButton>
+         <SubscriptionStatus />
+       </>
+     );
+   }
+   ```
+
+4. Connect Stripe with a test key (`sk_test_…`):
+
+   ```sh
+   npx @canup/cli stripe connect
+   ```
+
+5. In the dashboard's **Plans**, create a `Pro` plan, add a monthly price, and give `add-caption` a quota of 100 a month.
+
+6. Preview the app in Canva, click `Subscribe to <your app>` and pay with Stripe's test card `4242 4242 4242 4242`.
+
+The [full quickstart](https://canup.link/docs/quickstart) has every screen and a check after each step.
+
+All components share one live store: when a user spends a credit or subscribes, every component on the page updates, with no provider to set up.
 
 ## Components
 
-### `<ActionButton action … showCredits?>`
+### `<ActionButton>`
 
-Runs a deployed action when clicked. Disables itself when the user is out of credits and — on by
-default — renders the per-action credit status directly below the button, so a blocked state always
-shows a reason and a resolution. Pass `showCredits={false}` for the bare button. When a run fails, it
-shows a short error alert below itself, cleared on the next click; pass `onError` to handle failures
-yourself instead.
+Runs an action on click and shows its credits under the button. It disables itself when the user is out of credits.
+
+| Prop                   | Type                      | What it does                                                                                                             |
+| ---------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `action`               | `string`                  | The action's slug                                                                                                        |
+| `params`               | `Record<string, unknown>` | What the action's code receives                                                                                          |
+| `onResult`             | `(result) => void`        | Called after a successful run, with what the action returned                                                             |
+| `onError`              | `(error) => void`         | Called when a run fails. Without it, the button shows a short error alert, cleared on the next click, and logs a warning |
+| `onStart`, `onSettled` | `() => void`              | Called when the user clicks, and when the run ends, whether it worked or not                                             |
+| `showCredits`          | `boolean`                 | `false` hides the credits under the button. Default `true`                                                               |
+
+It also takes the App UI Kit's `Button` props, such as `variant` and `stretch`.
 
 ### `<ActionCredits action>`
 
-Per-action credit status: how many credits remain, when they refresh, and — when the balance is
-exhausted — a critical alert with a call to action: "Buy credits" for a user without a subscription,
-"Manage subscription" for a subscriber. Renders nothing for actions that aren't credit-metered.
+The credits left for one action and when they refresh. When they run out, an alert links to "Buy credits", or to "Manage subscription" for a subscriber. It renders nothing for an action without a credit limit, and leaves out the Buy link until your app has Stripe connected.
 
 ### `<SubscriptionStatus>`
 
-The customer's billing status — subscribed, on trial, payment past due, or not yet subscribed — each
-with the appropriate manage / subscribe call to action. Renders nothing when the app has no billing
-configured.
+The user's plan: free, on trial, subscribed or payment past due, with the link to subscribe or manage it. It renders nothing until your app has Stripe connected.
 
 ## Hooks
 
-For full control, the same data the components use is available directly:
+The same data, for your own UI:
 
-- `useAction(action)` — run an action and track its loading / error state.
-- `useCredits(action)` — live per-action credit balance.
-- `useCustomer()` — live customer-level billing state (app name, subscription status, plan name,
-  trial / cancellation dates, billing email).
+- `useAction(action)` runs an action and tracks its loading and error state.
+- `useCredits(action)` is the live credit balance of one action.
+- `useCustomer()` is the user's live billing state: app name, subscription status, plan name, trial and cancellation dates, billing email.
 
 ```tsx
 import { useAction, useCredits } from '@canup/ui';
 
-const { execute, loading } = useAction('generate-text');
+const { execute, loading } = useAction<{ text: string }>('generate-text');
 const { data, exhausted } = useCredits('generate-text');
+
+const { text } = await execute({ prompt: 'Hello' });
 ```
 
-## Passing Canva's Monetization Status review
+The type you give `useAction` names what your action returns. It isn't checked when the action runs.
 
-Canva's [Monetization Status guidelines](https://www.canva.dev/docs/apps/design-guidelines/monetization-status/)
-require apps to show users their credit / subscription status, a way to manage it, and to attribute
-every credit and plan to the app by name. These components do that out of the box — put
-`<ActionButton>` in your action panel and `<SubscriptionStatus>` in your account area, and the
-compliant layout is handled for you.
+## Canva's monetization review
 
-- The **app name** is resolved server-side — no configuration needed.
-- **Payment calls to action are hidden automatically** on platforms that forbid external payment
-  flows (e.g. iOS), while status still shows.
-- Copy **follows your app's language** automatically, in the Canva-supported languages, with English
-  as the fallback.
+Canva's [monetization guidelines](https://www.canva.dev/docs/apps/design-guidelines/monetization-status/) ask apps to show the user's credits or plan, give a way to manage it, and name the app next to every credit and plan. Put `<ActionButton>` where the action is and `<SubscriptionStatus>` in your account area, and the components do the rest:
 
-See the [complete example app](https://github.com/sparkncraft/canup/tree/main/examples/canva-app) for
-a worked, compliant reference.
+- The app's name comes from CanUp, with nothing to configure.
+- Where Canva doesn't allow payments, as in its iOS app, the links to pay are replaced by a line asking the user to open the app in a web browser.
+- The text follows the language your user has in Canva, with English as the fallback.
+
+The [example app](https://github.com/sparkncraft/canup/tree/main/examples/canva-app) is a complete app.
 
 ## License
 

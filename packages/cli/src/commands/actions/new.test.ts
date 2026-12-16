@@ -40,7 +40,9 @@ describe('actions new command', () => {
     const actions = program.command('actions');
     registerActionsNewAction(actions);
 
-    await program.parseAsync(['actions', 'new', 'my-action', '--lang', 'python'], { from: 'user' });
+    await program.parseAsync(['actions', 'new', 'my-action', '--language', 'python'], {
+      from: 'user',
+    });
 
     expect(mockWriteFileSync).toHaveBeenCalledWith(
       '/project/canup/actions/my-action.py',
@@ -110,7 +112,7 @@ describe('actions new command', () => {
     expect(output.error).toHaveBeenCalledExactlyOnceWith(
       'Action name "constructor" is reserved. Choose another name.',
     );
-    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
     expect(mockWriteFileSync).not.toHaveBeenCalled();
   });
 
@@ -125,11 +127,14 @@ describe('actions new command', () => {
     const actions = program.command('actions');
     registerActionsNewAction(actions);
 
-    await program.parseAsync(['actions', 'new', 'my-action', '--lang', 'ruby'], { from: 'user' });
+    await program.parseAsync(['actions', 'new', 'my-action', '--language', 'ruby'], {
+      from: 'user',
+    });
 
-    expect(output.error).toHaveBeenCalledWith('Invalid language: ruby');
-    expect(output.hint).toHaveBeenCalledWith('Supported languages: python, nodejs');
-    expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(output.error).toHaveBeenCalledWith(
+      'Invalid language: "ruby". Must be "python" or "nodejs".',
+    );
+    expect(processMocks.exit).toHaveBeenCalledWith(2);
   });
 
   test('rejects when file already exists', async ({ output, processMocks }) => {
@@ -177,7 +182,9 @@ describe('actions new command', () => {
     for (const lang of ['python', 'nodejs']) {
       const program = new Command();
       registerActionsNewAction(program.command('actions'));
-      await program.parseAsync(['actions', 'new', `my-${lang}`, '--lang', lang], { from: 'user' });
+      await program.parseAsync(['actions', 'new', `my-${lang}`, '--language', lang], {
+        from: 'user',
+      });
     }
 
     const templates = mockWriteFileSync.mock.calls.map(([, content]) => content as string);
@@ -199,7 +206,9 @@ describe('actions new command', () => {
     const actions = program.command('actions');
     registerActionsNewAction(actions);
 
-    await program.parseAsync(['actions', 'new', 'greeting', '--lang', 'python'], { from: 'user' });
+    await program.parseAsync(['actions', 'new', 'greeting', '--language', 'python'], {
+      from: 'user',
+    });
 
     expect(mockWriteFileSync).toHaveBeenCalledWith(
       expect.any(String),

@@ -609,7 +609,7 @@ describe('actions run command', () => {
       });
 
       expect(output.error).toHaveBeenCalledWith('Invalid --params: failed to parse JSON string.');
-      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(processMocks.exit).toHaveBeenCalledWith(2);
     });
 
     test('exits with error for file containing invalid JSON', async ({
@@ -640,7 +640,7 @@ describe('actions run command', () => {
       expect(output.error).toHaveBeenCalledWith(
         expect.stringContaining('Invalid --params: failed to parse JSON from file'),
       );
-      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(processMocks.exit).toHaveBeenCalledWith(2);
     });
 
     test('exits with error for non-existent file path that does not look like JSON', async ({
@@ -675,7 +675,7 @@ describe('actions run command', () => {
       expect(output.error).toHaveBeenCalledWith(
         'Invalid --params: must be a JSON string or path to a JSON file.',
       );
-      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(processMocks.exit).toHaveBeenCalledWith(2);
     });
   });
 });

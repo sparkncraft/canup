@@ -37,7 +37,10 @@ describe('stripe connect command', () => {
       prompt: 'Enter Stripe API key: ',
     });
     expect(client.connectStripe).toHaveBeenCalledWith('test-app-id', 'sk_test_xxx');
-    expect(spin.succeed).toHaveBeenCalledExactlyOnceWith('Stripe connected');
+    expect(spin.succeed).toHaveBeenCalledExactlyOnceWith('Stripe connected in test mode');
+    expect(output.hint).toHaveBeenCalledWith(
+      'No real payments yet. Connect a live key when you go live.',
+    );
     expect(output.success).not.toHaveBeenCalled();
   });
 

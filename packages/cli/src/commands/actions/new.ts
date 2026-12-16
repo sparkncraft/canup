@@ -1,8 +1,10 @@
 import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
+import { assertLanguage } from '../../lib/options.js';
 import { requireProject } from '../../config/require-project.js';
 import { getActionsDir } from '../../config/project-config.js';
+import { USAGE_ERROR_EXIT_CODE } from '../../lib/exit-codes.js';
 import { success, error, hint, label } from '../../ui/output.js';
 
 const ACTION_SLUG_MIN_LENGTH = 2;
@@ -53,34 +55,29 @@ export function registerActionsNewAction(actionsCommand: Command): void {
   actionsCommand
     .command('new <name>')
     .description('Scaffold a new action template')
-    .option('--lang <language>', 'Template language', 'nodejs')
-    .action((name: string, opts: { lang: string }) => {
+    .option('-l, --language <language>', 'Language (python or nodejs)', 'nodejs')
+    .action((name: string, { language }: { language: string }) => {
       if (!isValidActionSlug(name)) {
         error(`Invalid action name: ${name}`);
         hint(
           'Name must be 2-64 chars, lowercase letters, numbers, and hyphens. Must start and end with a letter or number.',
         );
-        process.exit(1);
+        process.exit(USAGE_ERROR_EXIT_CODE);
       }
 
       if (RESERVED_ACTION_SLUGS.includes(name)) {
         error(`Action name "${name}" is reserved. Choose another name.`);
-        process.exit(1);
+        process.exit(USAGE_ERROR_EXIT_CODE);
       }
 
-      const validLangs = ['python', 'nodejs'];
-      if (!validLangs.includes(opts.lang)) {
-        error(`Invalid language: ${opts.lang}`);
-        hint('Supported languages: python, nodejs');
-        process.exit(1);
-      }
+      assertLanguage(language);
 
       const { canupDir, config } = requireProject();
       const actionsDir = getActionsDir(canupDir, config);
 
       mkdirSync(actionsDir, { recursive: true });
 
-      const extension = opts.lang === 'python' ? '.py' : '.js';
+      const extension = language === 'python' ? '.py' : '.js';
       const filePath = join(actionsDir, name + extension);
 
       if (existsSync(filePath)) {
@@ -89,7 +86,7 @@ export function registerActionsNewAction(actionsCommand: Command): void {
         process.exit(1);
       }
 
-      const template = opts.lang === 'python' ? PYTHON_TEMPLATE(name) : NODEJS_TEMPLATE(name);
+      const template = language === 'python' ? PYTHON_TEMPLATE(name) : NODEJS_TEMPLATE(name);
       writeFileSync(filePath, template);
 
       success(`Created ${name}`);

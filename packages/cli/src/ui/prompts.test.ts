@@ -14,7 +14,7 @@ vi.mock('@inquirer/prompts', () => ({ confirm: mockConfirm }));
 vi.mock('./output.js', () => output);
 
 describe('confirmDestructive', () => {
-  test('without a TTY and without --yes it refuses with exit 1', async ({
+  test('without a TTY and without --yes it refuses with exit 2', async ({
     output,
     processMocks,
   }) => {
@@ -26,7 +26,7 @@ describe('confirmDestructive', () => {
       'This command changes data and needs confirmation.',
     );
     expect(output.hint).toHaveBeenCalledExactlyOnceWith('Run it in a terminal, or pass `--yes`.');
-    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
     expect(mockConfirm).not.toHaveBeenCalled();
   });
 

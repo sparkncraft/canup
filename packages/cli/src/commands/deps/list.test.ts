@@ -45,7 +45,7 @@ describe('deps list command', () => {
       ],
     );
     expect(processMocks.log).toHaveBeenCalledWith('');
-    expect(output.label).toHaveBeenCalledWith('Layer', expect.stringContaining('4.9KB'));
+    expect(output.label).toHaveBeenCalledWith('Size', expect.stringContaining('4.9KB'));
   });
 
   test('a package without a version shows unpinned', async ({ client, output }) => {
@@ -99,7 +99,7 @@ describe('deps list command', () => {
     await program.parseAsync(['deps', 'list', '--language', 'ruby'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith(expect.stringContaining('Invalid language'));
-    expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(processMocks.exit).toHaveBeenCalledWith(2);
   });
 
   test('reports a rejected app key and exits', async ({ client, output, processMocks }) => {

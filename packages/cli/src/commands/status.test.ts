@@ -82,6 +82,63 @@ describe('status command', () => {
     expect(consoleOutput).toContain('local only');
   });
 
+  test('tells a track-only action from one whose code is not deployed', async ({
+    client,
+    processMocks,
+  }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    actionsDiscovery.discoverActions.mockReturnValue([
+      { name: 'pending', filePath: '/project/canup/actions/pending.py', language: 'python' },
+    ]);
+    const undeployed = {
+      language: null,
+      deployed: false,
+      contentHash: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    client.listActions.mockResolvedValue([
+      { ...undeployed, id: 'act-1', slug: 'counted' },
+      { ...undeployed, id: 'act-2', slug: 'pending' },
+    ]);
+
+    const { Command } = await import('commander');
+    const { registerStatusCommand } = await import('../commands/status.js');
+    const program = new Command();
+    registerStatusCommand(program);
+    await program.parseAsync(['status'], { from: 'user' });
+
+    const lines = allConsoleOutput(processMocks.log).split('\n');
+    expect(lines.find((line) => line.includes('counted'))).toMatch(/counted +— +○ track only/);
+    expect(lines.find((line) => line.includes('pending'))).toMatch(
+      /pending +Python +○ not deployed/,
+    );
+  });
+
+  test('--json prints the whole status as one JSON document', async ({ client, processMocks }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    actionsDiscovery.discoverActions.mockReturnValue([
+      { name: 'draft', filePath: '/project/canup/actions/draft.js', language: 'nodejs' },
+    ]);
+    client.getAppInfo.mockResolvedValue({ id: 'AAFtest123', name: 'Test App' });
+    client.listSecrets.mockResolvedValue([{ name: 'API_KEY', maskedValue: 'ab…' }]);
+
+    const { Command } = await import('commander');
+    const { registerStatusCommand } = await import('../commands/status.js');
+    const program = new Command();
+    registerStatusCommand(program);
+    await program.parseAsync(['status', '--json'], { from: 'user' });
+
+    expect(processMocks.log).toHaveBeenCalledOnce();
+    expect(JSON.parse(processMocks.log.mock.calls[0][0] as string)).toEqual({
+      app: { id: 'AAFtest123', name: 'Test App' },
+      actions: [{ name: 'draft', language: 'nodejs', state: 'local_only' }],
+      secrets: ['API_KEY'],
+      packages: { python: [], nodejs: [] },
+      stripe: 'not_connected',
+    });
+  });
+
   test('merges remote and local state -- remote takes priority, no duplicates', async ({
     client,
     processMocks,

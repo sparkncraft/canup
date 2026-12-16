@@ -52,7 +52,7 @@ describe('deps add command', () => {
     expect(client.addDeps).toHaveBeenCalledWith('test-app-id', 'nodejs', expect.any(Array));
     expect(client.getBuildStatus).toHaveBeenCalledWith('test-app-id', 'nodejs', 'build-123');
 
-    expect(spinner.createSpinner).toHaveBeenCalledWith('Building layer...');
+    expect(spinner.createSpinner).toHaveBeenCalledWith('Installing packages...');
   });
 
   test('shows cached message when packages already installed', async ({ client, output }) => {
@@ -86,7 +86,7 @@ describe('deps add command', () => {
     await program.parseAsync(['deps', 'add', 'express', '--language', 'ruby'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith(expect.stringContaining('Invalid language'));
-    expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(processMocks.exit).toHaveBeenCalledWith(2);
   });
 
   test('shows cached packages without version and without layer size', async ({

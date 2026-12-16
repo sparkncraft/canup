@@ -107,6 +107,24 @@ describe('ActionCredits', () => {
     expect(screen.queryByTestId('manage')).toBeNull();
   });
 
+  test('exhausted before Stripe is connected shows the status without a link that cannot sell', () => {
+    mockUseCredits.mockReturnValue(credits({ used: 100, remaining: 0 }));
+    mockUseCustomer.mockReturnValue(
+      customer({ subscriptionStatus: 'none', billingAvailable: false }),
+    );
+    renderWithCanva(<ActionCredits action="generate" />);
+
+    expect(screen.getByText("You're out of Acme credits.")).toBeTruthy();
+    expect(screen.queryByTestId('buy-credits')).toBeNull();
+    expect(screen.queryByTestId('manage')).toBeNull();
+  });
+
+  test('the bold counts raise no React key warning', () => {
+    using consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    renderWithCanva(<ActionCredits action="generate" />);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
   test.for(['active', 'trialing', 'past_due'] as const)(
     'exhausted and subscribed (%s) shows Manage subscription, not Buy credits',
     (subscriptionStatus) => {

@@ -1,6 +1,5 @@
 import type { Command } from 'commander';
 import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { resolve, parse as pathParse, extname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
@@ -9,6 +8,7 @@ import { getActionsDir, type ProjectConfig } from '../../config/project-config.j
 import { resolveActionByName } from '../../config/actions-discovery.js';
 import { isCanupError } from '@canup/contracts';
 import { CanupClient } from '../../api-client.js';
+import { USAGE_ERROR_EXIT_CODE } from '../../lib/exit-codes.js';
 import { success, error, hint } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import {
@@ -93,6 +93,20 @@ function resolveActionFile(action: string, canupDir?: string, config?: ProjectCo
   process.exit(1);
 }
 
+/**
+ * Deployed TypeScript runs on Node's own type stripping, so a local run uses it
+ * too: syntax it cannot erase, such as an enum, fails here and not after a
+ * deploy. Node versions that have it behind a flag get the flag.
+ */
+const NODE_ARGS = [
+  ...(process.features.typescript ? [] : ['--experimental-strip-types']),
+  '--disable-warning=ExperimentalWarning',
+];
+
+/** What a deployed action says about the same error, word for word. */
+const TYPESCRIPT_SYNTAX_HINT =
+  'TypeScript actions run with their type annotations removed, so write enums, namespaces and constructor parameter properties as plain JavaScript, and import types with `import type`';
+
 /** Local test result shape (extracted from subprocess __CANUP_RESULT__ marker) */
 interface LocalTestResult {
   ok: boolean;
@@ -138,7 +152,7 @@ function parseContextOverrides(contextArg?: string): Record<string, unknown> | u
     return JSON.parse(contextArg) as Record<string, unknown>;
   } catch {
     error('Invalid --context: failed to parse JSON string.');
-    process.exit(1);
+    process.exit(USAGE_ERROR_EXIT_CODE);
   }
 }
 
@@ -186,14 +200,23 @@ except Exception as e:
  * and the reported stack keeps only the action's own frames. Node reports where
  * a native ES module failed to parse outside `e.stack`, so an import failure
  * that does not name the action file gets its path in the message.
+ *
+ * A deployed action is always loaded as an ES module, so the wrapper gives Node
+ * the file's format. Otherwise the "type" in the app's package.json would
+ * decide. Node 22.15 and later have `registerHooks`; older ones only have
+ * `register`.
  */
 function buildNodeWrapper(
   absoluteScriptPath: string,
+  format: 'module' | 'module-typescript',
   context: Record<string, unknown>,
   params: unknown,
 ): string {
   return `const { performance } = await import('node:perf_hooks');
+const { pathToFileURL } = await import('node:url');
+const nodeModule = await import('node:module');
 const scriptPath = ${JSON.stringify(absoluteScriptPath)};
+const scriptUrl = pathToFileURL(scriptPath).href;
 const context = JSON.parse(${JSON.stringify(JSON.stringify(context))});
 const params = JSON.parse(${JSON.stringify(JSON.stringify(params))});
 const hiddenFrameParts = ['node:', 'node_modules', import.meta.url.split('/').pop()];
@@ -201,17 +224,32 @@ const isShownLine = (line) => !/^\\s+at /.test(line) || !hiddenFrameParts.some((
 class ImportError extends Error {
   name = 'ImportError';
 }
-const nameActionFile = (e) => {
-  if (e instanceof Error && !e.stack?.includes(scriptPath)) {
-    const located = e.message + ' (' + scriptPath + ')';
-    e.stack = e.stack?.replace(e.message, located);
-    e.message = located;
+class ImportFailure {
+  constructor(e) {
+    let message = e.message;
+    if (e.code === 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX' || message.includes('strip-only mode')) {
+      message += '. ' + ${JSON.stringify(TYPESCRIPT_SYNTAX_HINT)} + '.';
+    }
+    if (!e.stack?.includes(scriptPath) && !e.stack?.includes(scriptUrl)) {
+      message += ' (' + scriptPath + ')';
+    }
+    this.type = e.constructor.name;
+    this.message = message;
+    this.stack = e.stack?.replace(e.message, () => message);
   }
-  throw e;
-};
+}
+const action = { url: scriptUrl, format: ${JSON.stringify(format)}, shortCircuit: true };
+if (nodeModule.registerHooks) {
+  nodeModule.registerHooks({ resolve: (specifier, context, next) => (specifier === scriptUrl ? action : next(specifier, context)) });
+} else {
+  const hooks = 'const action = ' + JSON.stringify(action) + '; export const resolve = (specifier, context, next) => (specifier === action.url ? action : next(specifier, context));';
+  nodeModule.register('data:text/javascript,' + encodeURIComponent(hooks));
+}
 let start = performance.now();
 try {
-  const mod = await import(scriptPath).catch(nameActionFile);
+  const mod = await import(scriptUrl).catch((e) => {
+    throw e instanceof Error ? new ImportFailure(e) : e;
+  });
   const handler = mod.handler || mod.default;
   if (typeof handler !== 'function') {
     throw new ImportError('No handler or default export found');
@@ -223,7 +261,7 @@ try {
 } catch (e) {
   const duration = Math.round(performance.now() - start);
   const stack = e.stack?.split('\\n').filter(isShownLine).join('\\n');
-  console.error('\\n__CANUP_RESULT__' + JSON.stringify({ ok: false, error: { type: e.constructor.name, message: e.message, stack_trace: stack }, duration_ms: duration }));
+  console.error('\\n__CANUP_RESULT__' + JSON.stringify({ ok: false, error: { type: e instanceof ImportFailure ? e.type : e.constructor.name, message: e.message, stack_trace: stack }, duration_ms: duration }));
   process.exit(1);
 }
 `;
@@ -258,15 +296,16 @@ async function runLocalTest(
     args = [wrapperPath];
     env = { ...process.env, PYTHONDONTWRITEBYTECODE: '1' };
   } else {
-    const wrapper = buildNodeWrapper(scriptPath, context, params);
+    const wrapper = buildNodeWrapper(
+      scriptPath,
+      language === 'nodejs-ts' ? 'module-typescript' : 'module',
+      context,
+      params,
+    );
     wrapperPath = resolve(tmpdir(), `canup-test-${timestamp}.mjs`);
     writeFileSync(wrapperPath, wrapper);
-    // Resolve tsx binary directly — npx may download tsx into a temp HOME
-    // and corrupt subprocess output with npm warnings
-    const require = createRequire(import.meta.url);
-    const tsxCliPath = require.resolve('tsx/cli');
     command = process.execPath;
-    args = [tsxCliPath, wrapperPath];
+    args = [...NODE_ARGS, wrapperPath];
     env = process.env;
   }
 
@@ -350,7 +389,7 @@ async function runRemoteTest(
 
   // Normalize fine-grained language ('nodejs-js'/'nodejs-ts') to the API's
   // coarse enum ('python' | 'nodejs'). The fine-grained types are only needed
-  // by runLocalTest() for subprocess selection (node vs npx tsx).
+  // by runLocalTest() for subprocess selection.
   const apiLanguage = language === 'python' ? 'python' : 'nodejs';
 
   const result = await runRemote(
@@ -363,7 +402,8 @@ async function runRemoteTest(
 
 /**
  * Extract the result the wrapper wrote after the __CANUP_RESULT__ marker, or
- * null when the subprocess ended without writing one.
+ * null when the subprocess ended without writing one. The result is one line:
+ * the action's own output and Node's warnings may follow it.
  */
 function readLocalTestResult(output: string): LocalTestResult | null {
   const marker = '__CANUP_RESULT__';
@@ -371,7 +411,8 @@ function readLocalTestResult(output: string): LocalTestResult | null {
   if (markerIdx === -1) return null;
 
   try {
-    return JSON.parse(output.substring(markerIdx + marker.length).trim()) as LocalTestResult;
+    const [line] = output.slice(markerIdx + marker.length).split('\n', 1);
+    return JSON.parse(line) as LocalTestResult;
   } catch {
     throw new Error('Failed to parse test result.');
   }
@@ -404,7 +445,7 @@ function displayLocalTestResult(result: LocalTestResult): void {
  * Register the `test` subcommand under `canup actions`.
  *
  * Two execution modes:
- * - Local (default): spawns python3/node/tsx subprocess, streams output live
+ * - Local (default): spawns a python3 or node subprocess, streams output live
  * - Remote (--remote): sends code to Lambda via test API endpoint
  *
  * Neither mode modifies deployed code.

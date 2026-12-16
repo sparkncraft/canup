@@ -60,7 +60,7 @@ describe('actions remove command', () => {
     expect(output.error).toHaveBeenCalledExactlyOnceWith(
       'This command changes data and needs confirmation.',
     );
-    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
   });
 
   test('--yes removes without asking', async ({ client, output }) => {

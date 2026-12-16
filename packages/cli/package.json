@@ -3,6 +3,9 @@
   "version": "0.2.0",
   "description": "Command-line tool to scaffold, deploy, and manage Canva app backends on CanUp.",
   "license": "MIT",
+  "author": "Spark N Craft",
+  "homepage": "https://canup.link",
+  "bugs": "https://github.com/sparkncraft/canup/issues",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/sparkncraft/canup.git",
@@ -43,8 +46,7 @@
     "chalk": "^5.6.2",
     "commander": "^13.1.0",
     "open": "^10.1.0",
-    "ora": "^9.3.0",
-    "tsx": "^4.19.4"
+    "ora": "^9.3.0"
   },
   "devDependencies": {
     "@canup/contracts": "^0.2.4",

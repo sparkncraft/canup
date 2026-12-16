@@ -1,14 +1,14 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
+import { assertLanguage } from '../../lib/options.js';
 import { success, error } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { confirmDestructive, YES_OPTION_DESCRIPTION } from '../../ui/prompts.js';
-import { assertLanguage } from './_shared.js';
 
 export function registerDepsClearAction(depsCommand: Command): void {
   depsCommand
     .command('clear')
-    .description('Remove all packages and detach layer')
+    .description('Remove all packages of a language')
     .requiredOption('-l, --language <language>', 'Language (python or nodejs)')
     .option('--yes', YES_OPTION_DESCRIPTION)
     .action(async (options: { language: string; yes?: boolean }) => {

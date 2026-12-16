@@ -4,6 +4,7 @@ import { isCanupError } from '@canup/contracts';
 import type { CanupClient } from '../../api-client.js';
 import { requireClient } from '../../config/require-project.js';
 import { error, hint, info, label, dim, formatTable } from '../../ui/output.js';
+import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { parsePositiveInteger } from '../../lib/options.js';
 
@@ -39,17 +40,27 @@ export function registerActionsInvocationsAction(actionsCommand: Command): void 
     .command('invocations [slug]')
     .description('View execution history')
     .option('--id <uuid>', 'Show single execution detail')
-    .option('--limit <n>', 'Number of results (default: 20)', parsePositiveInteger)
+    .option('--limit <n>', 'Number of results (default: 25)', parsePositiveInteger)
     .option('--search <term>', 'Filter invocations by text search')
+    .option('--json', JSON_OPTION_DESCRIPTION)
     .action(
       async (
         slug: string | undefined,
-        options: { id?: string; limit?: number; search?: string },
+        options: { id?: string; limit?: number; search?: string; json?: boolean },
       ) => {
         const { config, client } = requireClient();
 
         try {
-          if (options.id) {
+          if (options.json) {
+            printJson(
+              options.id
+                ? await client.getInvocationDetail(config.appId, options.id)
+                : await client.listInvocations(config.appId, slug, {
+                    limit: options.limit,
+                    search: options.search,
+                  }),
+            );
+          } else if (options.id) {
             // Detail mode
             await showInvocationDetail(client, config.appId, options.id);
           } else {
