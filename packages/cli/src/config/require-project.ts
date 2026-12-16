@@ -4,8 +4,9 @@ import {
   type LoadedProject,
   type ProjectConfig,
 } from './project-config.js';
-import { loadApiKey } from '../auth/token-store.js';
+import { loadApiKey, loadCredentials } from '../auth/token-store.js';
 import { CanupClient } from '../api-client.js';
+import { UNAUTHENTICATED_HINTS } from '../ui/api-errors.js';
 import { error, hint } from '../ui/output.js';
 
 /** The project config, or null when there is none; a broken one is reported and exits 1. */
@@ -18,6 +19,19 @@ export function loadValidProjectConfig(): LoadedProject | null {
     hint('Fix the file, or delete it and run `canup init`.');
     process.exit(1);
   }
+}
+
+/** The project config; without one, prints how to create it and exits 1. */
+function requireProjectConfig(): LoadedProject {
+  const project = loadValidProjectConfig();
+
+  if (!project) {
+    error('No CanUp project found.');
+    hint('Run `canup init` to link this directory to a Canva App.');
+    process.exit(1);
+  }
+
+  return project;
 }
 
 /**
@@ -34,15 +48,7 @@ export function requireProject(): {
   projectRoot: string;
   canupDir: string;
 } {
-  const project = loadValidProjectConfig();
-
-  if (!project) {
-    error('No CanUp project found.');
-    hint('Run `canup init` to link this directory to a Canva App.');
-    process.exit(1);
-  }
-
-  const { config, projectRoot, canupDir } = project;
+  const { config, projectRoot, canupDir } = requireProjectConfig();
 
   const apiKey = loadApiKey(config.appId);
 
@@ -70,4 +76,22 @@ export function requireClient(): {
 } {
   const project = requireProject();
   return { ...project, client: new CanupClient({ token: project.apiKey }) };
+}
+
+/**
+ * The project config and an API client that acts as the logged-in developer,
+ * not with the project's app key. For commands the API refuses to app keys:
+ * changing the Stripe connection.
+ */
+export function requireAccountClient(): { config: ProjectConfig; client: CanupClient } {
+  const { config } = requireProjectConfig();
+  const credentials = loadCredentials();
+
+  if (!credentials) {
+    error('Not logged in.');
+    hint(UNAUTHENTICATED_HINTS.user);
+    process.exit(1);
+  }
+
+  return { config, client: new CanupClient({ token: credentials.userKey }) };
 }

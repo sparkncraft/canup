@@ -1,7 +1,10 @@
 import { describe, test, expect, vi } from 'vitest';
 
 const { mockLoadProjectConfig } = vi.hoisted(() => ({ mockLoadProjectConfig: vi.fn() }));
-const { mockLoadApiKey } = vi.hoisted(() => ({ mockLoadApiKey: vi.fn() }));
+const { mockLoadApiKey, mockLoadCredentials } = vi.hoisted(() => ({
+  mockLoadApiKey: vi.fn(),
+  mockLoadCredentials: vi.fn(),
+}));
 const { mockError, mockHint } = vi.hoisted(() => ({ mockError: vi.fn(), mockHint: vi.fn() }));
 const { mockCanupClient, fakeClient } = vi.hoisted(() => {
   const fakeClient = {};
@@ -17,12 +20,15 @@ vi.mock('./project-config.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./project-config.js')>()),
   loadProjectConfig: mockLoadProjectConfig,
 }));
-vi.mock('../auth/token-store.js', () => ({ loadApiKey: mockLoadApiKey }));
+vi.mock('../auth/token-store.js', () => ({
+  loadApiKey: mockLoadApiKey,
+  loadCredentials: mockLoadCredentials,
+}));
 vi.mock('../ui/output.js', () => ({ error: mockError, hint: mockHint }));
 vi.mock('../api-client.js', () => ({ CanupClient: mockCanupClient }));
 
 import { InvalidProjectConfigError } from './project-config.js';
-import { requireProject, requireClient } from './require-project.js';
+import { requireAccountClient, requireProject, requireClient } from './require-project.js';
 
 describe('requireProject', () => {
   test('exits with 1 when no project config is found', () => {
@@ -127,6 +133,40 @@ describe('requireClient', () => {
     mockLoadProjectConfig.mockReturnValue(null);
 
     expect(() => requireClient()).toThrow('process.exit');
+    expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('requireAccountClient', () => {
+  test('returns a client built from the user key, not the project key', () => {
+    mockLoadProjectConfig.mockReturnValue({
+      config: { appId: 'app-1' },
+      projectRoot: '/root',
+      canupDir: '/root/canup',
+    });
+    mockLoadApiKey.mockReturnValue('cnup_app_key');
+    mockLoadCredentials.mockReturnValue({ userKey: 'cnup_user_key', keyId: 'key-1' });
+
+    const result = requireAccountClient();
+
+    expect(mockCanupClient).toHaveBeenCalledExactlyOnceWith({ token: 'cnup_user_key' });
+    expect(result).toEqual({ config: { appId: 'app-1' }, client: fakeClient });
+  });
+
+  test('exits with 1 and names `canup login` when nobody is logged in', () => {
+    using exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit');
+    });
+    mockLoadProjectConfig.mockReturnValue({
+      config: { appId: 'app-1' },
+      projectRoot: '/root',
+      canupDir: '/root/canup',
+    });
+    mockLoadCredentials.mockReturnValue(null);
+
+    expect(() => requireAccountClient()).toThrow('process.exit');
+    expect(mockError).toHaveBeenCalledExactlyOnceWith('Not logged in.');
+    expect(mockHint).toHaveBeenCalledExactlyOnceWith('Run `canup login`.');
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 });
