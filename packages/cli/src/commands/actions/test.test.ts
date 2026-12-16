@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  test as baseTest,
+  test,
   output,
   client,
   spinner,
@@ -23,8 +23,6 @@ const { mockReadFileSync, mockWriteFileSync, mockUnlinkSync, mockExistsSync } = 
 }));
 
 const { mockSpawn } = vi.hoisted(() => ({ mockSpawn: vi.fn() }));
-
-const { mockCreateRequire } = vi.hoisted(() => ({ mockCreateRequire: vi.fn() }));
 
 vi.mock('../../config/require-project.js', () => ({
   requireProject: vi.fn(() => project),
@@ -58,14 +56,6 @@ vi.mock('node:child_process', () => ({
   spawn: mockSpawn,
 }));
 
-vi.mock('node:module', async (importOriginal) => {
-  const original = await importOriginal<typeof import('node:module')>();
-  return {
-    ...original,
-    createRequire: mockCreateRequire,
-  };
-});
-
 function createMockProcess(
   stdoutData: string,
   stderrData: string,
@@ -82,42 +72,25 @@ function createMockProcess(
   return proc;
 }
 
-const test = baseTest.extend<{ _createRequire: void }>({
-  _createRequire: [
-    async ({}, use) => {
-      mockCreateRequire.mockReturnValue({
-        resolve: vi.fn().mockReturnValue('/fake/node_modules/tsx/dist/cli.mjs'),
-      });
-      await use();
-    },
-    { auto: true },
-  ],
-});
-
 /**
  * The local runner for real: the wrapper is written to disk and run by node
- * and tsx. The fixture is an empty directory for the action file.
+ * itself. The fixture is an empty directory for the action file.
  */
-const testWithRealRunner = test.extend(
-  'actionDir',
-  async ({ _createRequire: _ }, { onCleanup }) => {
-    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
-    const childProcess =
-      await vi.importActual<typeof import('node:child_process')>('node:child_process');
-    const nodeModule = await vi.importActual<typeof import('node:module')>('node:module');
-    mockExistsSync.mockImplementation(fs.existsSync);
-    mockWriteFileSync.mockImplementation(fs.writeFileSync);
-    mockUnlinkSync.mockImplementation(fs.unlinkSync);
-    mockSpawn.mockImplementation(childProcess.spawn);
-    mockCreateRequire.mockImplementation(nodeModule.createRequire);
+const testWithRealRunner = test.extend('actionDir', async ({}, { onCleanup }) => {
+  const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+  const childProcess =
+    await vi.importActual<typeof import('node:child_process')>('node:child_process');
+  mockExistsSync.mockImplementation(fs.existsSync);
+  mockWriteFileSync.mockImplementation(fs.writeFileSync);
+  mockUnlinkSync.mockImplementation(fs.unlinkSync);
+  mockSpawn.mockImplementation(childProcess.spawn);
 
-    const dir = fs.mkdtempSync(join(tmpdir(), 'canup-local-test-'));
-    onCleanup(() => {
-      fs.rmSync(dir, { recursive: true, force: true });
-    });
-    return dir;
-  },
-);
+  const dir = fs.mkdtempSync(join(tmpdir(), 'canup-local-test-'));
+  onCleanup(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  return dir;
+});
 
 async function runTest(...extraArgs: string[]) {
   const { Command } = await import('commander');
@@ -354,7 +327,7 @@ describe('actions test command', () => {
       expect(output.success).toHaveBeenCalledWith('Test passed');
     });
 
-    test('spawns node with tsx for .ts files', async ({ output, processMocks }) => {
+    test('spawns node itself for .ts files', async ({ output, processMocks }) => {
       mockExistsSync.mockReturnValue(true);
 
       const resultJson = JSON.stringify({ ok: true, data: null, duration_ms: 30 });
@@ -364,12 +337,15 @@ describe('actions test command', () => {
 
       expect(mockSpawn).toHaveBeenCalledWith(
         process.execPath,
-        expect.arrayContaining(['/fake/node_modules/tsx/dist/cli.mjs']),
+        expect.arrayContaining([
+          '--disable-warning=ExperimentalWarning',
+          expect.stringMatching(/canup-test-\d+\.mjs$/),
+        ]),
         expect.objectContaining({ stdio: ['ignore', 'pipe', 'pipe'] }),
       );
     });
 
-    test('spawns node with tsx for .mjs files', async ({ output, processMocks }) => {
+    test('spawns node itself for .mjs files', async ({ output, processMocks }) => {
       mockExistsSync.mockReturnValue(true);
 
       const resultJson = JSON.stringify({ ok: true, data: null, duration_ms: 10 });
@@ -583,7 +559,7 @@ describe('actions test command', () => {
       await runTest('handler.mjs');
 
       const wrapper = writtenWrapper();
-      expect(wrapper.indexOf('try {')).toBeLessThan(wrapper.indexOf('await import(scriptPath)'));
+      expect(wrapper.indexOf('try {')).toBeLessThan(wrapper.indexOf('await import(scriptUrl)'));
       expect(wrapper.indexOf('try {')).toBeLessThan(
         wrapper.indexOf('No handler or default export'),
       );
@@ -654,6 +630,102 @@ describe('actions test command', () => {
           [`SyntaxError: Unexpected token '}' (${actionPath})`],
         ]);
         expect(processMocks.error).not.toHaveBeenCalled();
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+      },
+    );
+
+    testWithRealRunner(
+      'a .ts action with type annotations runs',
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        const actionPath = join(actionDir, 'typed.ts');
+        fs.writeFileSync(
+          actionPath,
+          'interface Params { n: number }\nexport function handler(params: Params): number {\n  return params.n * 2;\n}\n',
+        );
+
+        await runTest(actionPath, '--params', '{"n": 21}');
+
+        expect(output.error).not.toHaveBeenCalled();
+        expect(output.success).toHaveBeenCalledWith('Test passed');
+        expect(processMocks.log).toHaveBeenCalledWith(expect.stringMatching(/^Returned: 42 /));
+      },
+    );
+
+    testWithRealRunner.for([
+      { file: 'action.js', manifest: {} },
+      { file: 'action.ts', manifest: {} },
+      { file: 'action.js', manifest: { type: 'commonjs' } },
+      { file: 'action.ts', manifest: { type: 'commonjs' } },
+    ])(
+      '$file runs as an ES module, as it does once deployed, in an app whose package.json is $manifest',
+      async ({ file, manifest }, { actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        using stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+        fs.writeFileSync(join(actionDir, 'package.json'), JSON.stringify(manifest));
+        const actionPath = join(actionDir, file);
+        fs.writeFileSync(actionPath, 'export const handler = () => 42;\n');
+
+        await runTest(actionPath);
+
+        expect(output.error).not.toHaveBeenCalled();
+        expect(processMocks.log).toHaveBeenCalledWith(expect.stringMatching(/^Returned: 42 /));
+        expect(stderrSpy).not.toHaveBeenCalled();
+      },
+    );
+
+    testWithRealRunner(
+      'an action that logs to stderr still reports what it returned',
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        using stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+        const actionPath = join(actionDir, 'noisy.mjs');
+        fs.writeFileSync(
+          actionPath,
+          "export const handler = () => {\n  console.error('careful');\n  return 42;\n};\n",
+        );
+
+        await runTest(actionPath);
+
+        expect(output.error).not.toHaveBeenCalled();
+        expect(stderrSpy).toHaveBeenCalledWith('careful\n');
+        expect(processMocks.log).toHaveBeenCalledWith(expect.stringMatching(/^Returned: 42 /));
+      },
+    );
+
+    testWithRealRunner(
+      'an action that imports a missing package says which one',
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        const actionPath = join(actionDir, 'missing.js');
+        fs.writeFileSync(
+          actionPath,
+          "import { a } from 'not-installed';\nexport const handler = () => a;\n",
+        );
+
+        await runTest(actionPath);
+
+        expect(output.error).toHaveBeenCalledWith('Test failed');
+        expect(output.error).toHaveBeenCalledWith(
+          expect.stringContaining("Cannot find package 'not-installed'"),
+        );
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+      },
+    );
+
+    testWithRealRunner(
+      'a .ts action with an enum fails as it would once deployed, saying what to write instead',
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        const actionPath = join(actionDir, 'enum.ts');
+        fs.writeFileSync(actionPath, 'enum Size { S }\nexport const handler = () => Size.S;\n');
+
+        await runTest(actionPath);
+
+        expect(output.error).toHaveBeenCalledWith('Test failed');
+        expect(output.error).toHaveBeenCalledWith(
+          expect.stringContaining('write enums, namespaces and constructor parameter properties'),
+        );
         expect(processMocks.exit).toHaveBeenCalledWith(1);
       },
     );
@@ -756,7 +828,7 @@ describe('actions test command', () => {
       await runTest('my-script.py', '--params', '{not json');
 
       expect(output.error).toHaveBeenCalledWith(expect.stringContaining('Invalid --params'));
-      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(processMocks.exit).toHaveBeenCalledWith(2);
     });
 
     test('--context with bad JSON prints a plain message', async ({ output, processMocks }) => {
@@ -771,7 +843,7 @@ describe('actions test command', () => {
         'Invalid --context: failed to parse JSON string.',
       );
       expect(output.error).not.toHaveBeenCalledWith(expect.stringContaining('in JSON at position'));
-      expect(processMocks.exit).toHaveBeenNthCalledWith(1, 1);
+      expect(processMocks.exit).toHaveBeenNthCalledWith(1, 2);
     });
 
     test('exits when action file is not found', async ({ output, processMocks }) => {
@@ -820,7 +892,7 @@ describe('actions test command', () => {
       expect(output.error).toHaveBeenCalledWith(
         expect.stringContaining('Invalid --params: failed to parse JSON from file'),
       );
-      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(processMocks.exit).toHaveBeenCalledWith(2);
     });
 
     test('exits when action path with separator does not exist', async ({

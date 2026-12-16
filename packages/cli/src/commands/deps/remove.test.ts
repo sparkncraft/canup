@@ -108,7 +108,7 @@ describe('deps remove command', () => {
     await timers.advance(3000);
     await run;
 
-    expect(spin.fail).toHaveBeenCalledExactlyOnceWith('Rebuilding layer...');
+    expect(spin.fail).toHaveBeenCalledExactlyOnceWith('Removing express...');
     expect(spin.succeed).not.toHaveBeenCalled();
     expect(output.error).toHaveBeenCalledExactlyOnceWith("Couldn't reach test.api (ECONNREFUSED).");
     expect(output.hint).toHaveBeenCalledExactlyOnceWith('Not removed: express.');
@@ -265,7 +265,7 @@ describe('deps remove command', () => {
     await program.parseAsync(['deps', 'remove', 'express', '--language', 'ruby'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith(expect.stringContaining('Invalid language'));
-    expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(processMocks.exit).toHaveBeenCalledWith(2);
   });
 
   test('handles build failure during layer rebuild', async ({ client, processMocks, timers }) => {
@@ -328,7 +328,7 @@ describe('deps remove command', () => {
     await timers.advance(3000);
     await parsePromise;
 
-    expect(mockSpin.update).toHaveBeenCalledWith(expect.stringContaining('Rebuilding layer'));
+    expect(mockSpin.update).toHaveBeenCalledWith(expect.stringContaining('Removing express'));
     expect(mockSpin.succeed).toHaveBeenCalled();
   });
 

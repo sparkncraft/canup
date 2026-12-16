@@ -286,6 +286,23 @@ describe('ActionButton default failure alert', () => {
     expect(screen.queryByText(/Action not found/)).toBeNull();
   });
 
+  test('without onError, the cause goes to the console for the developer', async () => {
+    using warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found: my-action', 404));
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary">
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    await screen.findByRole('note');
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '[canup] action "my-action" failed: ACTION_NOT_FOUND: Action not found: my-action',
+    );
+  });
+
   test('a network failure shows the connection sentence', async () => {
     failWith(new CanupError('TRANSPORT_ERROR', 'Failed to fetch'));
 

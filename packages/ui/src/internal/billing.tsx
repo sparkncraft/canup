@@ -28,11 +28,12 @@ async function openBilling(): Promise<void> {
 }
 
 /**
- * A payments-gated billing link. Renders nothing on surfaces that forbid
- * external payment flows (`canAcceptPayments === false`, e.g. iOS) — Canva's
- * store policy disallows payment call-to-actions there; the surrounding
- * component still shows status, only the CTA is withheld. If a click fails to
- * mint or open, an inline error appears and the link stays put for a retry.
+ * A payments-gated billing link. Surfaces that forbid external payment flows
+ * (`canAcceptPayments === false`, e.g. iOS) disallow payment call-to-actions,
+ * so there the link gives way to a line asking the user to open the app in a
+ * web browser, as Canva's external payment links guide requires. If a click
+ * fails to mint or open, an inline error appears and the link stays put for a
+ * retry.
  */
 function BillingLink({ label }: { label: string }) {
   const intl = useIntl();
@@ -47,7 +48,9 @@ function BillingLink({ label }: { label: string }) {
     });
   }, []);
 
-  if (!getPlatformInfo().canAcceptPayments) return null;
+  if (!getPlatformInfo().canAcceptPayments) {
+    return <Text size="small">{intl.formatMessage(billingMessages.openInBrowser)}</Text>;
+  }
 
   return (
     <>

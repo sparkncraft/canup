@@ -1,7 +1,7 @@
 import { describe, expect, vi } from 'vitest';
 import type { PackageJson } from 'type-fest';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { CanupError } from '@canup/contracts';
@@ -35,6 +35,7 @@ const {
   mockWriteFileSync,
   mockSelect,
   mockInput,
+  mockConfirm,
 } = vi.hoisted(() => ({
   mockPerformLogin: vi.fn(),
   mockSaveProjectConfig: vi.fn(),
@@ -44,6 +45,7 @@ const {
   mockWriteFileSync: vi.fn(),
   mockSelect: vi.fn(),
   mockInput: vi.fn(),
+  mockConfirm: vi.fn(),
 }));
 
 vi.mock('../auth/token-store.js', () => tokenStore);
@@ -70,6 +72,7 @@ vi.mock('../ui/output.js', () => output);
 vi.mock('@inquirer/prompts', () => ({
   select: mockSelect,
   input: mockInput,
+  confirm: mockConfirm,
   Separator: class Separator {
     isSeparator = true;
   },
@@ -410,7 +413,7 @@ describe('init command', () => {
       await runInit(args);
 
       expect(output.error).toHaveBeenCalledExactlyOnceWith('--name cannot be empty.');
-      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
       expect(mockPerformLogin).not.toHaveBeenCalled();
       expect(vi.mocked(CanupClient)).not.toHaveBeenCalled();
     },
@@ -439,7 +442,7 @@ describe('init command', () => {
         expect.stringContaining('Detected Canva App ID from .env'),
       );
       expect(output.error).toHaveBeenCalledWith(NO_APP_ID_MESSAGE);
-      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(processMocks.exit).toHaveBeenCalledWith(2);
       expect(mockPerformLogin).not.toHaveBeenCalled();
     });
 
@@ -473,7 +476,7 @@ describe('init command', () => {
         await runInit([]);
 
         expect(output.error).toHaveBeenCalledWith(NO_APP_ID_MESSAGE);
-        expect(processMocks.exit).toHaveBeenCalledWith(1);
+        expect(processMocks.exit).toHaveBeenCalledWith(2);
         expect(mockPerformLogin).not.toHaveBeenCalled();
         expect(vi.mocked(CanupClient)).not.toHaveBeenCalled();
       },
@@ -503,25 +506,113 @@ describe('init command', () => {
     );
   });
 
+  describe('the CanUp section for coding agents', () => {
+    testInProjectDir.for([
+      { name: 'creates AGENTS.md', files: {}, target: 'AGENTS.md', before: '' },
+      {
+        name: 'keeps what AGENTS.md holds',
+        files: { 'AGENTS.md': '# Mine\n', 'CLAUDE.md': '# Other\n' },
+        target: 'AGENTS.md',
+        before: '# Mine\n\n',
+      },
+      {
+        name: 'uses CLAUDE.md when there is no AGENTS.md',
+        files: { 'CLAUDE.md': '# Mine\n' },
+        target: 'CLAUDE.md',
+        before: '# Mine\n\n',
+      },
+    ])('on yes, $name', async ({ files, target, before }, { projectDir }) => {
+      using _tty = mockIsTTY(true);
+      for (const [file, text] of Object.entries(files)) {
+        await writeFile(join(projectDir, file), text);
+      }
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
+      client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
+      mockConfirm.mockResolvedValue(true);
+
+      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+      const text = await readFile(join(projectDir, target), 'utf-8');
+      expect(text.startsWith(`${before}## CanUp\n`)).toBe(true);
+      expect(text).toContain('https://canup.link/llms.txt');
+    });
+
+    testInProjectDir('on no, writes nothing', async ({ projectDir }) => {
+      using _tty = mockIsTTY(true);
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
+      client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
+      mockConfirm.mockResolvedValue(false);
+
+      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+      expect(mockConfirm).toHaveBeenCalledOnce();
+      expect(await readdir(projectDir)).not.toContain('AGENTS.md');
+    });
+
+    testInProjectDir('Ctrl-C declines it and init still finishes', async ({ projectDir }) => {
+      using _tty = mockIsTTY(true);
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
+      client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
+      mockConfirm.mockRejectedValue(
+        Object.assign(new Error('closed'), { name: 'ExitPromptError' }),
+      );
+
+      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+      expect(await readdir(projectDir)).not.toContain('AGENTS.md');
+      expect(output.hint).toHaveBeenLastCalledWith('Next: `canup actions new <name>`.');
+    });
+
+    testInProjectDir('does not ask when the section is already there', async ({ projectDir }) => {
+      using _tty = mockIsTTY(true);
+      await writeFile(join(projectDir, 'CLAUDE.md'), 'Docs: https://canup.link/llms.txt\n');
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
+      client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
+
+      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+      expect(mockConfirm).not.toHaveBeenCalled();
+    });
+  });
+
   describe('without a terminal', () => {
-    test('uses the directory name as the app name instead of prompting', async ({
-      client,
+    test('refuses to name the app after the folder, before logging in', async ({
       output,
       processMocks,
     }) => {
       using _tty = mockIsTTY(false);
-      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      tokenStore.loadCredentials.mockReturnValue(null);
       projectConfig.loadProjectConfig.mockReturnValue(null);
-      const directoryName = basename(process.cwd());
 
       await runInit(['--app-id', 'AAFtest']);
 
-      expect(mockInput).not.toHaveBeenCalled();
-      expect(output.info).toHaveBeenCalledWith(
-        `Using the directory name "${directoryName}" as the app name. Pass --name to change it.`,
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(
+        'No app name given. Pass --name when not running in a terminal. Your users see it in credit and subscription messages.',
       );
-      expect(client.registerApp).toHaveBeenCalledWith('AAFtest', directoryName);
-      expect(processMocks.exit).not.toHaveBeenCalled();
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
+      expect(mockPerformLogin).not.toHaveBeenCalled();
+      expect(client.registerApp).not.toHaveBeenCalled();
+    });
+
+    testInProjectDir('leaves the agent instructions alone', async ({ projectDir }) => {
+      using _tty = mockIsTTY(false);
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
+      client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
+
+      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+      expect(mockConfirm).not.toHaveBeenCalled();
+      expect(await readdir(projectDir)).not.toContain('AGENTS.md');
     });
 
     test.for([
@@ -541,7 +632,7 @@ describe('init command', () => {
         await runInit([]);
 
         expect(output.error).toHaveBeenCalledWith(NO_APP_ID_MESSAGE);
-        expect(processMocks.exit).toHaveBeenCalledWith(1);
+        expect(processMocks.exit).toHaveBeenCalledWith(2);
         expect(mockPerformLogin).not.toHaveBeenCalled();
         expect(mockSelect).not.toHaveBeenCalled();
         expect(mockInput).not.toHaveBeenCalled();
@@ -1141,6 +1232,6 @@ describe('init command', () => {
     });
 
     expect(output.error).toHaveBeenCalledWith('--name cannot be empty.');
-    expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(processMocks.exit).toHaveBeenCalledWith(2);
   });
 });

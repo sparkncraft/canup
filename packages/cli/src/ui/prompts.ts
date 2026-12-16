@@ -1,5 +1,6 @@
 import { confirm } from '@inquirer/prompts';
 import { readStdinPipe, reduceHiddenInput, type HiddenInputState } from '../lib/input.js';
+import { USAGE_ERROR_EXIT_CODE } from '../lib/exit-codes.js';
 import { error, hint, info } from './output.js';
 
 /** Exit code for a prompt closed with Ctrl-C: 128 + SIGINT, as shells report an interrupt. */
@@ -14,13 +15,18 @@ const PROMPT_EXIT_ERROR_NAME = 'ExitPromptError';
 /** Help text of the `--yes` option on commands that ask before changing data. */
 export const YES_OPTION_DESCRIPTION = 'Skip the confirmation prompt';
 
+/** True when the user closed an interactive prompt with Ctrl-C. */
+export function isPromptCancelled(err: unknown): boolean {
+  return err instanceof Error && err.name === PROMPT_EXIT_ERROR_NAME;
+}
+
 /**
  * Print `Cancelled.` when the user closed an interactive prompt with Ctrl-C.
  * Returns true when it printed, so the command only exits with
  * {@link PROMPT_CANCELLED_EXIT_CODE}; returns false for any other error.
  */
 export function reportPromptCancelled(err: unknown): boolean {
-  if (!(err instanceof Error) || err.name !== PROMPT_EXIT_ERROR_NAME) return false;
+  if (!isPromptCancelled(err)) return false;
   error(PROMPT_CANCELLED_MESSAGE);
   return true;
 }
@@ -28,7 +34,7 @@ export function reportPromptCancelled(err: unknown): boolean {
 /**
  * Ask before a command changes or deletes data. True to proceed, false when
  * declined, after printing `Nothing changed.`. `--yes` proceeds without asking.
- * Exits 1 without a terminal and without --yes; exits 130 on Ctrl-C.
+ * Exits 2 without a terminal and without --yes; exits 130 on Ctrl-C.
  */
 export async function confirmDestructive(
   question: string,
@@ -39,7 +45,7 @@ export async function confirmDestructive(
   if (!process.stdin.isTTY) {
     error('This command changes data and needs confirmation.');
     hint('Run it in a terminal, or pass `--yes`.');
-    process.exit(1);
+    process.exit(USAGE_ERROR_EXIT_CODE);
     return false;
   }
 

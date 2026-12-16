@@ -2,17 +2,24 @@ import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { formatDate } from '../../lib/format.js';
 import { error, info, hint, formatTable } from '../../ui/output.js';
+import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerActionsListAction(actionsCommand: Command): void {
   actionsCommand
     .command('list')
     .description('List all actions')
-    .action(async () => {
+    .option('--json', JSON_OPTION_DESCRIPTION)
+    .action(async (options: { json?: boolean }) => {
       const { config, client } = requireClient();
 
       try {
         const actions = await client.listActions(config.appId);
+
+        if (options.json) {
+          printJson(actions);
+          return;
+        }
 
         if (actions.length === 0) {
           info('No actions found.');

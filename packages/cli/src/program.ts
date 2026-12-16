@@ -11,6 +11,7 @@ import { registerActionsCommand } from './commands/actions/index.js';
 import { registerSecretsCommand } from './commands/secrets/index.js';
 import { registerDepsCommand } from './commands/deps/index.js';
 import { registerStripeCommand } from './commands/stripe/index.js';
+import { USAGE_ERROR_EXIT_CODE } from './lib/exit-codes.js';
 import { error } from './ui/output.js';
 import { CLI_VERSION } from './version.js';
 
@@ -23,13 +24,24 @@ export function createProgram(): Command {
     .description('CanUp CLI - Deploy and manage actions for Canva Apps')
     .version(CLI_VERSION)
     .option('--cwd <path>', 'Run as if canup was started in <path>')
+    .addHelpText(
+      'after',
+      `
+Examples:
+  $ canup init                        Link this folder to your Canva app
+  $ canup actions new add-caption     Create an action
+  $ canup actions test add-caption    Run it on your machine
+  $ canup actions deploy              Deploy every changed action
+
+Exit codes: 0 success, 1 the command failed, 2 the command was called the wrong way.`,
+    )
     .hook('preAction', () => {
       const { cwd } = program.opts<{ cwd?: string }>();
       if (!cwd) return;
       const dir = resolve(cwd);
       if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
         error(`--cwd: no such directory: ${dir}`);
-        process.exit(1);
+        process.exit(USAGE_ERROR_EXIT_CODE);
       }
       process.chdir(dir);
     });
@@ -45,7 +57,19 @@ export function createProgram(): Command {
   registerDepsCommand(program);
   registerStripeCommand(program);
 
+  exitWithUsageCode(program);
   return program;
+}
+
+/**
+ * Commander exits 1 on a command line it cannot parse. Give those their own
+ * code on every command; help and version still exit 0.
+ */
+function exitWithUsageCode(command: Command): void {
+  command.exitOverride(({ exitCode }) => {
+    process.exit(exitCode === 0 ? 0 : USAGE_ERROR_EXIT_CODE);
+  });
+  command.commands.forEach(exitWithUsageCode);
 }
 
 /**

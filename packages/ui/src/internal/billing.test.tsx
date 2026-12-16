@@ -52,11 +52,19 @@ describe('billing CTAs', () => {
     );
   });
 
-  test('renders nothing when the surface forbids payments (Canva store policy)', () => {
-    mockGetPlatformInfo.mockReturnValue({ canAcceptPayments: false });
-    renderWithCanva(<SubscribeLink appName="Acme" />);
-    expect(screen.queryByText('Subscribe to Acme')).toBeNull();
-  });
+  test.for([
+    ['BuyCreditsLink', BuyCreditsLink],
+    ['SubscribeLink', SubscribeLink],
+    ['ManageSubscriptionLink', ManageSubscriptionLink],
+  ] as const)(
+    '%s gives way to the web-browser line when the surface forbids payments',
+    ([, BillingCta]) => {
+      mockGetPlatformInfo.mockReturnValue({ canAcceptPayments: false });
+      renderWithCanva(<BillingCta appName="Acme" />);
+      expect(screen.queryByRole('link')).toBeNull();
+      expect(screen.getByText('Open this app in a web browser to manage your plan.')).toBeTruthy();
+    },
+  );
 
   test('clicking mints a fresh link and opens it externally', async () => {
     renderWithCanva(<BuyCreditsLink appName="Acme" />);

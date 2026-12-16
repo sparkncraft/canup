@@ -23,16 +23,23 @@ interface ExhaustedCreditsAlertProps {
   appName: string;
   resetAt: string | null;
   subscribed: boolean;
+  billingAvailable: boolean;
 }
 
-function ExhaustedCreditsAlert({ appName, resetAt, subscribed }: ExhaustedCreditsAlertProps) {
+function ExhaustedCreditsAlert({
+  appName,
+  resetAt,
+  subscribed,
+  billingAvailable,
+}: ExhaustedCreditsAlertProps) {
   const intl = useIntl();
   const resetDate = formatDate(resetAt, intl.locale);
 
   // The resolution pathway lives inside the critical alert — Canva's
   // access-limitation guideline asks the alert to provide it. A subscriber's
   // resolution is their existing plan (change it, or wait for the refresh), so
-  // they get the manage CTA; "Buy credits" is for an end-user with no plan yet.
+  // they get the manage CTA; "Buy credits" is for an end-user with no plan yet,
+  // and only once the app has Stripe connected: before that its link dead-ends.
   return (
     <Alert tone="critical" title={intl.formatMessage(creditsMessages.exhaustedTitle, { appName })}>
       <Rows spacing="1u">
@@ -43,9 +50,9 @@ function ExhaustedCreditsAlert({ appName, resetAt, subscribed }: ExhaustedCredit
         ) : null}
         {subscribed ? (
           <ManageSubscriptionLink appName={appName} />
-        ) : (
+        ) : billingAvailable ? (
           <BuyCreditsLink appName={appName} />
-        )}
+        ) : null}
       </Rows>
     </Alert>
   );
@@ -56,7 +63,8 @@ function ExhaustedCreditsAlert({ appName, resetAt, subscribed }: ExhaustedCredit
  * the app name. Renders only when the action is credit-metered (`quota != null`).
  * When the balance is exhausted, renders a critical Alert with a payments-gated
  * CTA, per Canva's Monetization Status pattern: "Buy credits" for an
- * unsubscribed end-user, "Manage subscription" for a subscribed one.
+ * unsubscribed end-user once the app has Stripe connected, "Manage
+ * subscription" for a subscribed one.
  *
  * Waits for the customer resource (which carries `appName`) before rendering, so
  * attribution is never missing; if it can't resolve, the surface is omitted
@@ -64,7 +72,7 @@ function ExhaustedCreditsAlert({ appName, resetAt, subscribed }: ExhaustedCredit
  */
 export function ActionCredits({ action }: ActionCreditsProps) {
   const { data, exhausted, loading: creditsLoading } = useCredits(action);
-  const { appName, subscriptionStatus, loading: customerLoading } = useCustomer();
+  const { appName, subscriptionStatus, billingAvailable, loading: customerLoading } = useCustomer();
   const intl = useIntl();
 
   if (creditsLoading || customerLoading) return <TextPlaceholder size="small" />;
@@ -75,7 +83,12 @@ export function ActionCredits({ action }: ActionCreditsProps) {
   if (exhausted) {
     const subscribed = subscriptionStatus != null && SUBSCRIBED_STATUSES.has(subscriptionStatus);
     return (
-      <ExhaustedCreditsAlert appName={appName} resetAt={data.resetAt} subscribed={subscribed} />
+      <ExhaustedCreditsAlert
+        appName={appName}
+        resetAt={data.resetAt}
+        subscribed={subscribed}
+        billingAvailable={billingAvailable}
+      />
     );
   }
 
@@ -83,16 +96,17 @@ export function ActionCredits({ action }: ActionCreditsProps) {
   // the message's `other` arm, which omits the cadence word so the absence reads
   // as one-time credits. The count is emphasized in a bold span (Canva's pattern);
   // passing it as a node keeps every locale's count bold without per-locale markup.
-  const bold = (value: number) => (
-    <Text variant="bold" tagName="span" size="small">
+  // formatMessage returns the parts as an array, so each node needs its own key.
+  const bold = (key: string, value: number) => (
+    <Text key={key} variant="bold" tagName="span" size="small">
       {value}
     </Text>
   );
   return (
     <Text alignment="center" tone="secondary" size="small">
       {intl.formatMessage(creditsMessages.remaining, {
-        remaining: bold(data.remaining),
-        quota: bold(data.quota),
+        remaining: bold('remaining', data.remaining),
+        quota: bold('quota', data.quota),
         appName,
         interval: data.interval ?? 'lifetime',
       })}

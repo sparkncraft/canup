@@ -1,18 +1,9 @@
 import type { Language, PackageSpec } from '@canup/contracts';
 import { type CanupClient } from '../../api-client.js';
-import { error } from '../../ui/output.js';
 import { createSpinner } from '../../ui/spinner.js';
 
 export const BUILD_POLL_INTERVAL_MS = 2000;
 export const MAX_LAYER_SIZE_DISPLAY = '250MB';
-
-/** Validate the `--language` option, exiting with a message on anything else. */
-export function assertLanguage(language: string): asserts language is Language {
-  if (language !== 'python' && language !== 'nodejs') {
-    error(`Invalid language: "${language}". Must be "python" or "nodejs".`);
-    process.exit(1);
-  }
-}
 
 /**
  * Parse package specs like "express@4.18.2", "@types/node@20", "requests==2.31.0"
@@ -51,8 +42,7 @@ export function formatBytes(bytes: number): string {
 
 /**
  * Poll a layer build to completion, driving the spinner with elapsed seconds.
- * `progress` is the in-flight verb phrase ("Building layer" / "Rebuilding
- * layer") and `done` the success phrase. Resolves true on success; on a failed
+ * `progress` is the in-flight verb phrase ("Installing packages") and `done` the success phrase. Resolves true on success; on a failed
  * build it ends the spinner with the failure and resolves false. A status
  * request that throws fails the spinner and rethrows for the command to report.
  */

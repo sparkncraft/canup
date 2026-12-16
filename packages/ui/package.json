@@ -3,6 +3,9 @@
   "version": "0.2.0",
   "description": "React components for Canva apps with a managed CanUp backend — actions, credits, and monetization status.",
   "license": "MIT",
+  "author": "Spark N Craft",
+  "homepage": "https://canup.link",
+  "bugs": "https://github.com/sparkncraft/canup/issues",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/sparkncraft/canup.git",

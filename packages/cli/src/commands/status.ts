@@ -3,6 +3,7 @@ import { requireClient } from '../config/require-project.js';
 import { getActionsDir } from '../config/project-config.js';
 import { discoverActions } from '../config/actions-discovery.js';
 import { error, dim } from '../ui/output.js';
+import { JSON_OPTION_DESCRIPTION, printJson } from '../ui/json.js';
 import { reportApiError } from '../ui/api-errors.js';
 
 /**
@@ -27,27 +28,49 @@ function timeAgo(dateStr: string): string {
  */
 interface MergedAction {
   name: string;
-  language: string;
-  deployed: boolean;
-  localOnly: boolean;
+  /** Null for a track-only action, which has no code on CanUp. */
+  language: string | null;
+  state: ActionState;
   updatedAt?: string;
+}
+
+/**
+ * - `deployed`: its code runs on CanUp.
+ * - `not_deployed`: CanUp knows it, its code is not up yet.
+ * - `local_only`: a file in this project CanUp has not seen.
+ * - `track_only`: CanUp counts its runs; the app runs the code itself.
+ */
+type ActionState = 'deployed' | 'not_deployed' | 'local_only' | 'track_only';
+
+const STATE_LABELS: Record<Exclude<ActionState, 'deployed'>, string> = {
+  not_deployed: 'not deployed',
+  local_only: 'local only',
+  track_only: 'track only',
+};
+
+const LANGUAGE_LABELS: Record<string, string> = { python: 'Python', nodejs: 'Node.js' };
+
+function languageLabel(language: string | null): string {
+  return language === null ? '—' : (LANGUAGE_LABELS[language] ?? language);
 }
 
 function mergeActionState(
   localActions: { name: string; language: string }[],
   remoteActions: { slug: string; language: string | null; deployed: boolean; updatedAt: string }[],
 ): MergedAction[] {
+  const localLanguages = new Map(localActions.map((a) => [a.name, a.language]));
   const seen = new Set<string>();
   const result: MergedAction[] = [];
 
   // Remote actions first (deployed state is authoritative)
   for (const remote of remoteActions) {
     seen.add(remote.slug);
+    const language = remote.language ?? localLanguages.get(remote.slug) ?? null;
+    const undeployedState = language === null ? 'track_only' : 'not_deployed';
     result.push({
       name: remote.slug,
-      language: remote.language === 'python' ? 'Python' : 'Node.js',
-      deployed: remote.deployed,
-      localOnly: false,
+      language,
+      state: remote.deployed ? 'deployed' : undeployedState,
       updatedAt: remote.updatedAt,
     });
   }
@@ -57,9 +80,8 @@ function mergeActionState(
     if (!seen.has(local.name)) {
       result.push({
         name: local.name,
-        language: local.language === 'python' ? 'Python' : 'Node.js',
-        deployed: false,
-        localOnly: true,
+        language: local.language,
+        state: 'local_only',
       });
     }
   }
@@ -71,7 +93,8 @@ export function registerStatusCommand(program: Command): void {
   program
     .command('status')
     .description('Show project status dashboard')
-    .action(async () => {
+    .option('--json', JSON_OPTION_DESCRIPTION)
+    .action(async (options: { json?: boolean }) => {
       try {
         const { config, canupDir, client } = requireClient();
         const actionsDir = getActionsDir(canupDir, config);
@@ -93,6 +116,20 @@ export function registerStatusCommand(program: Command): void {
         // Merge action state
         const merged = mergeActionState(localActions, remoteActions);
 
+        if (options.json) {
+          printJson({
+            app: { id: appInfo.id, name: appInfo.name },
+            actions: merged,
+            secrets: secrets.map((s) => s.name),
+            packages: {
+              python: pythonDepsResult?.packages ?? null,
+              nodejs: nodejsDepsResult?.packages ?? null,
+            },
+            stripe: stripe?.state ?? null,
+          });
+          return;
+        }
+
         // ─── Output ───
 
         // Header
@@ -106,17 +143,17 @@ export function registerStatusCommand(program: Command): void {
 
           // Calculate column widths for alignment
           const maxName = Math.max(...merged.map((a) => a.name.length));
-          const maxLang = Math.max(...merged.map((a) => a.language.length));
+          const maxLang = Math.max(...merged.map((a) => languageLabel(a.language).length));
 
           for (const action of merged) {
             const name = action.name.padEnd(maxName + 2);
-            const lang = action.language.padEnd(maxLang + 2);
+            const lang = languageLabel(action.language).padEnd(maxLang + 2);
 
-            if (action.deployed) {
+            if (action.state === 'deployed') {
               const time = action.updatedAt ? timeAgo(action.updatedAt) : '';
               console.log(`    ${name}${lang}\u2713 deployed   ${dim(time)}`);
             } else {
-              console.log(`    ${name}${lang}${dim('\u25CB local only')}`);
+              console.log(`    ${name}${lang}${dim(`\u25CB ${STATE_LABELS[action.state]}`)}`);
             }
           }
         } else {

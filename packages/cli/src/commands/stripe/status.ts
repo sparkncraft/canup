@@ -2,17 +2,24 @@ import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { formatDateTime } from '../../lib/format.js';
 import { error, hint, warn, label } from '../../ui/output.js';
+import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerStripeStatusAction(stripeCommand: Command): void {
   stripeCommand
     .command('status')
     .description('Show Stripe connection status')
-    .action(async () => {
+    .option('--json', JSON_OPTION_DESCRIPTION)
+    .action(async (options: { json?: boolean }) => {
       const { config, client } = requireClient();
 
       try {
         const status = await client.stripeStatus(config.appId);
+
+        if (options.json) {
+          printJson(status);
+          return;
+        }
 
         if (status.state === 'not_connected') {
           console.log('Stripe: Not connected');

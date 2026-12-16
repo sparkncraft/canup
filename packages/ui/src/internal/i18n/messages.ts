@@ -37,6 +37,10 @@ export const billingMessages = defineMessages({
     id: 'canup.billing.openFailed',
     defaultMessage: "Couldn't open billing. Please try again.",
   },
+  openInBrowser: {
+    id: 'canup.billing.openInBrowser',
+    defaultMessage: 'Open this app in a web browser to manage your plan.',
+  },
 });
 
 /**

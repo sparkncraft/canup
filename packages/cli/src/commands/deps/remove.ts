@@ -2,9 +2,10 @@ import type { Command } from 'commander';
 import { isCanupError, type Language } from '@canup/contracts';
 import type { CanupClient } from '../../api-client.js';
 import { requireClient } from '../../config/require-project.js';
+import { assertLanguage } from '../../lib/options.js';
 import { success, error, hint } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
-import { assertLanguage, pollLayerBuild } from './_shared.js';
+import { pollLayerBuild } from './_shared.js';
 
 /** Remove one package and wait for its layer rebuild. False, after printing why, on failure. */
 async function removePackage(
@@ -17,8 +18,8 @@ async function removePackage(
     const result = await client.removeDep(appId, language, packageName);
     if (result.status !== 'building') return true;
     return await pollLayerBuild(client, appId, language, result.buildId, {
-      progress: 'Rebuilding layer',
-      done: 'Layer rebuilt',
+      progress: `Removing ${packageName}`,
+      done: 'Packages updated',
     });
   } catch (err) {
     if (isCanupError(err) && err.code === 'PACKAGE_NOT_FOUND') {

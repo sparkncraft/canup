@@ -51,7 +51,7 @@ describe('deps clear command', () => {
     expect(output.error).toHaveBeenCalledWith(
       'Invalid language: "ruby". Must be "python" or "nodejs".',
     );
-    expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(processMocks.exit).toHaveBeenCalledWith(2);
   });
 
   test('handles API error', async ({ client, output, processMocks }) => {
@@ -115,7 +115,7 @@ describe('deps clear command', () => {
     expect(output.error).toHaveBeenCalledExactlyOnceWith(
       'This command changes data and needs confirmation.',
     );
-    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
   });
 
   test('--yes proceeds', async ({ client, output }) => {

@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isActionFailureType, type TestErrorDetail, type TestResult } from '@canup/contracts';
+import { USAGE_ERROR_EXIT_CODE } from '../../lib/exit-codes.js';
 import { error, dim } from '../../ui/output.js';
 import { createSpinner } from '../../ui/spinner.js';
 import { formatDuration } from '../../lib/format.js';
@@ -18,7 +19,7 @@ export function parseParams(paramsArg?: string): unknown {
       return JSON.parse(trimmed);
     } catch {
       error('Invalid --params: failed to parse JSON string.');
-      process.exit(1);
+      process.exit(USAGE_ERROR_EXIT_CODE);
     }
   }
 
@@ -30,12 +31,12 @@ export function parseParams(paramsArg?: string): unknown {
       return JSON.parse(content);
     } catch {
       error(`Invalid --params: failed to parse JSON from file ${trimmed}`);
-      process.exit(1);
+      process.exit(USAGE_ERROR_EXIT_CODE);
     }
   }
 
   error('Invalid --params: must be a JSON string or path to a JSON file.');
-  process.exit(1);
+  process.exit(USAGE_ERROR_EXIT_CODE);
 }
 
 export interface RunLabels {

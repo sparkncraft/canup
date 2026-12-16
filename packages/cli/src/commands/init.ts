@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 import type { PackageJson } from 'type-fest';
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { input, select, Separator } from '@inquirer/prompts';
+import { confirm, input, select, Separator } from '@inquirer/prompts';
 import {
   loadApiKey,
   loadCredentials,
@@ -20,16 +20,25 @@ import {
   DEFAULT_ACTIONS_DIR,
   type LoadedProject,
 } from '../config/project-config.js';
+import { addCanupBlock, agentsFileToUpdate } from '../config/agents-file.js';
 import { isCanupError } from '@canup/contracts';
+import { USAGE_ERROR_EXIT_CODE } from '../lib/exit-codes.js';
 import { success, error, hint, info, label } from '../ui/output.js';
 import { reportApiError } from '../ui/api-errors.js';
-import { PROMPT_CANCELLED_EXIT_CODE, reportPromptCancelled } from '../ui/prompts.js';
+import {
+  PROMPT_CANCELLED_EXIT_CODE,
+  isPromptCancelled,
+  reportPromptCancelled,
+} from '../ui/prompts.js';
 import { CLI_VERSION } from '../version.js';
 
 const API_KEY_SOURCE = 'canup-cli';
 
 const NO_APP_ID_MESSAGE =
   'No Canva App ID found. Pass --app-id or set CANVA_APP_ID in .env when not running in a terminal.';
+
+const NO_APP_NAME_MESSAGE =
+  'No app name given. Pass --name when not running in a terminal. Your users see it in credit and subscription messages.';
 
 /**
  * `CANVA_APP_ID=<value>` in a .env file. The value stays on its line and ends
@@ -65,22 +74,39 @@ function detectCanvaAppId(): string | null {
 }
 
 /**
- * The display name for an app being registered: --name when given; otherwise
- * a prompt defaulting to the directory name (init is expected to run from
- * inside the Canva app folder), or that name as is when there is no terminal.
+ * The display name for an app being registered: --name when given, otherwise a
+ * prompt that suggests the directory name. End users read this name in every
+ * credit and subscription message, so a folder name is never taken unasked.
  */
 async function resolveAppName(nameOption: string | undefined): Promise<string> {
   if (nameOption) return nameOption.trim();
-  const directoryName = basename(process.cwd());
-  if (!process.stdin.isTTY) {
-    info(`Using the directory name "${directoryName}" as the app name. Pass --name to change it.`);
-    return directoryName;
-  }
+  if (!process.stdin.isTTY) throw new Error(NO_APP_NAME_MESSAGE);
   return input({
-    message: 'App name:',
-    default: directoryName,
+    message: 'App name, as your users see it in credit and subscription messages:',
+    default: basename(process.cwd()),
     validate: (v) => v.trim().length > 0 || 'Name is required',
   });
+}
+
+/**
+ * Offer to add the CanUp block to the project's agent instructions, so a
+ * coding agent knows about CanUp from its first session. Asks only in a
+ * terminal, and not when the block is already there.
+ */
+async function offerAgentsBlock(projectDir: string): Promise<void> {
+  if (!process.stdin.isTTY) return;
+  const file = agentsFileToUpdate(projectDir);
+  if (!file) return;
+  try {
+    const message = `Add a short CanUp section to ${file} for coding agents?`;
+    if (!(await confirm({ message }))) return;
+  } catch (err) {
+    // The project is linked by now, so Ctrl-C here only declines the section.
+    if (isPromptCancelled(err)) return;
+    throw err;
+  }
+  addCanupBlock(projectDir, file);
+  info(`Added a CanUp section to ${file}`);
 }
 
 /** The stored login, or a new one from the browser login flow when there is none. */
@@ -172,7 +198,7 @@ export function registerInitCommand(program: Command): void {
     .action(async (opts: { appId?: string; name?: string }) => {
       if (opts.name !== undefined && !opts.name.trim()) {
         error('--name cannot be empty.');
-        process.exit(1);
+        process.exit(USAGE_ERROR_EXIT_CODE);
         return;
       }
 
@@ -197,7 +223,12 @@ export function registerInitCommand(program: Command): void {
         const detected = opts.appId ? null : detectCanvaAppId();
         if (!opts.appId && !detected && !process.stdin.isTTY) {
           error(NO_APP_ID_MESSAGE);
-          process.exit(1);
+          process.exit(USAGE_ERROR_EXIT_CODE);
+          return;
+        }
+        if (!opts.name && !process.stdin.isTTY) {
+          error(NO_APP_NAME_MESSAGE);
+          process.exit(USAGE_ERROR_EXIT_CODE);
           return;
         }
 
@@ -296,6 +327,8 @@ export function registerInitCommand(program: Command): void {
           // Non-critical: user can add manually
           hint('Add "@canup/ui" to your package.json dependencies');
         }
+
+        await offerAgentsBlock(process.cwd());
 
         // j. Suggest install command based on lockfile detection
         try {

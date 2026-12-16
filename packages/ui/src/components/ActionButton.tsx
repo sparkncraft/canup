@@ -12,7 +12,7 @@ type CanvaButtonProps = ComponentProps<typeof Button>;
 /** Preserves discriminated union structure (unlike built-in Omit which collapses unions). */
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
-export type ActionButtonProps = DistributiveOmit<
+export type ActionButtonProps<TResult = unknown> = DistributiveOmit<
   CanvaButtonProps,
   'onClick' | 'loading' | 'pressed'
 > & {
@@ -20,8 +20,9 @@ export type ActionButtonProps = DistributiveOmit<
   params?: Record<string, unknown>;
   /** Fires synchronously when the user clicks, before the action runs. Useful for starting an external timer or progress UI. */
   onStart?: () => void;
-  onResult?: (result: unknown) => void;
-  /** Replaces the default inline error alert. */
+  /** Receives what the action's handler returned. Type it with `<ActionButton<MyResult> …>`; the SDK does not check it at run time. */
+  onResult?: (result: TResult) => void;
+  /** Replaces the default inline error alert and its console warning. */
   onError?: (error: CanupError) => void;
   /** Fires after the action settles (success or error). Pair with `onStart` to bracket consumer-side loading state. */
   onSettled?: () => void;
@@ -44,7 +45,17 @@ function ActionFailedAlert({ error, onDismiss }: { error: CanupError; onDismiss:
   );
 }
 
-export function ActionButton({
+/**
+ * The default alert tells the end-user to retry and nothing more, so the cause
+ * goes to the console for the app's developer. Out of credits is an expected
+ * state with its own UI, not a fault.
+ */
+function warnActionFailed(action: string, error: CanupError): void {
+  if (error.code === 'CREDITS_EXHAUSTED') return;
+  console.warn(`[canup] action "${action}" failed: ${error.code}: ${error.message}`);
+}
+
+export function ActionButton<TResult = unknown>({
   action,
   params,
   onStart,
@@ -56,8 +67,8 @@ export function ActionButton({
   children,
   variant,
   ...rest
-}: ActionButtonProps) {
-  const { execute, loading } = useAction(action);
+}: ActionButtonProps<TResult>) {
+  const { execute, loading } = useAction<TResult>(action);
   const { exhausted } = useCredits(action);
   const [failure, setFailure] = useState<CanupError | null>(null);
 
@@ -75,13 +86,17 @@ export function ActionButton({
       })
       .catch((err: unknown) => {
         const error = toCanupError(err);
-        if (latest.current.onError) latest.current.onError(error);
-        else setFailure(error);
+        if (latest.current.onError) {
+          latest.current.onError(error);
+          return;
+        }
+        warnActionFailed(action, error);
+        setFailure(error);
       })
       .finally(() => {
         latest.current.onSettled?.();
       });
-  }, [execute]);
+  }, [action, execute]);
 
   // Canva's Button uses nested discriminated unions (pressed × size × variant)
   // that TypeScript cannot narrow through a variable (TS #41184). We reassemble

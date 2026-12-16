@@ -46,7 +46,7 @@ describe('--cwd', () => {
     expect(action).toHaveBeenCalledOnce();
   });
 
-  test('--cwd to a missing directory prints one line and exits 1', async ({
+  test('--cwd to a missing directory prints one line and exits 2', async ({
     dir,
     output,
     processMocks,
@@ -65,9 +65,31 @@ describe('--cwd', () => {
     ).rejects.toThrow('process.exit');
 
     expect(output.error).toHaveBeenCalledExactlyOnceWith(`--cwd: no such directory: ${missing}`);
-    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
     expect(chdir).not.toHaveBeenCalled();
     expect(action).not.toHaveBeenCalled();
+  });
+});
+
+describe('exit codes', () => {
+  test.for([
+    { name: 'an unknown command', args: ['bogus'], code: 2 },
+    { name: 'an unknown option on a subcommand', args: ['actions', 'list', '--bogus'], code: 2 },
+    { name: 'a missing required option', args: ['deps', 'list'], code: 2 },
+    { name: '--help', args: ['--help'], code: 0 },
+    { name: '--help on a subcommand', args: ['actions', 'new', '--help'], code: 0 },
+  ])('$name exits $code', async ({ args, code }, { processMocks }) => {
+    using _stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    using _stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    processMocks.exit.mockImplementation(() => {
+      throw new Error('process.exit');
+    });
+
+    await expect(createProgram().parseAsync(args, { from: 'user' })).rejects.toThrow(
+      'process.exit',
+    );
+
+    expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(code);
   });
 });
 

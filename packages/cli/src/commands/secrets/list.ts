@@ -1,17 +1,24 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
 import { error, info, hint, formatTable } from '../../ui/output.js';
+import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
 
 export function registerSecretsListAction(secretsCommand: Command): void {
   secretsCommand
     .command('list')
     .description('List all secrets')
-    .action(async () => {
+    .option('--json', JSON_OPTION_DESCRIPTION)
+    .action(async (options: { json?: boolean }) => {
       const { config, client } = requireClient();
 
       try {
         const secrets = await client.listSecrets(config.appId);
+
+        if (options.json) {
+          printJson(secrets);
+          return;
+        }
 
         if (secrets.length === 0) {
           info('No secrets found.');

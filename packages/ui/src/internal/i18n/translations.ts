@@ -5,8 +5,9 @@
  * Every message is translated in every supported locale (a test pins full
  * coverage and ICU-placeholder parity against the English source). Each locale
  * has had a native-fluent review pass for grammar, register, and terminology;
- * the `ar` and `th` entries, and the `canup.action.*` messages in every locale,
- * still warrant a final native spot-check before a public stable release.
+ * the `ar` and `th` entries, and `canup.action.*` and
+ * `canup.billing.openInBrowser` in every locale, still warrant a final native
+ * spot-check before a public stable release.
  *
  * `canup.credits.remaining` carries an ICU `select` on the refresh interval:
  * the daily/weekly/monthly arms inflect the cadence as an adjective on "credits"
@@ -30,6 +31,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'الاشتراك في {appName}',
     'canup.subscription.billingEmail': 'البريد الإلكتروني للفوترة: {email}.',
     'canup.billing.openFailed': 'تعذّر فتح صفحة الفوترة. يُرجى المحاولة مرة أخرى.',
+    'canup.billing.openInBrowser': 'افتح هذا التطبيق في متصفح ويب لإدارة خطتك.',
     'canup.action.failed': 'تعذّر إتمام العملية. يُرجى المحاولة مرة أخرى.',
     'canup.action.offline': 'تعذّر الاتصال. يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى.',
   },
@@ -51,6 +53,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.billingEmail': 'Rechnungs-E-Mail: {email}.',
     'canup.billing.openFailed':
       'Die Abrechnung konnte nicht geöffnet werden. Bitte versuche es erneut.',
+    'canup.billing.openInBrowser':
+      'Öffne diese App in einem Webbrowser, um deinen Tarif zu verwalten.',
     'canup.action.failed':
       'Der Vorgang konnte nicht abgeschlossen werden. Bitte versuche es erneut.',
     'canup.action.offline':
@@ -73,6 +77,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Suscribirse a {appName}',
     'canup.subscription.billingEmail': 'Correo electrónico de facturación: {email}.',
     'canup.billing.openFailed': 'No se pudo abrir la página de pago. Inténtalo de nuevo.',
+    'canup.billing.openInBrowser': 'Abre esta app en un navegador web para gestionar tu plan.',
     'canup.action.failed': 'No se pudo completar la acción. Inténtalo de nuevo.',
     'canup.action.offline':
       'No se pudo conectar. Comprueba tu conexión a internet e inténtalo de nuevo.',
@@ -94,6 +99,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Suscribirse a {appName}',
     'canup.subscription.billingEmail': 'Correo electrónico de facturación: {email}.',
     'canup.billing.openFailed': 'No se pudo abrir la página de pago. Vuelve a intentarlo.',
+    'canup.billing.openInBrowser': 'Abre esta app en un navegador web para administrar tu plan.',
     'canup.action.failed': 'No se pudo completar la acción. Vuelve a intentarlo.',
     'canup.action.offline':
       'No se pudo conectar. Revisa tu conexión a internet y vuelve a intentarlo.',
@@ -115,6 +121,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': "S'abonner à {appName}",
     'canup.subscription.billingEmail': 'E-mail de facturation : {email}.',
     'canup.billing.openFailed': "Impossible d'ouvrir la page de paiement. Veuillez réessayer.",
+    'canup.billing.openInBrowser':
+      'Ouvrez cette application dans un navigateur web pour gérer votre forfait.',
     'canup.action.failed': "Impossible de terminer l'opération. Veuillez réessayer.",
     'canup.action.offline':
       'Impossible de se connecter. Vérifiez votre connexion Internet et réessayez.',
@@ -136,6 +144,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Berlangganan {appName}',
     'canup.subscription.billingEmail': 'Email penagihan: {email}.',
     'canup.billing.openFailed': 'Tidak dapat membuka halaman pembayaran. Coba lagi.',
+    'canup.billing.openInBrowser': 'Buka aplikasi ini di browser web untuk mengelola paket Anda.',
     'canup.action.failed': 'Tidak dapat menyelesaikan tindakan ini. Coba lagi.',
     'canup.action.offline': 'Tidak dapat terhubung. Periksa koneksi internet Anda, lalu coba lagi.',
   },
@@ -156,6 +165,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Abbonati a {appName}',
     'canup.subscription.billingEmail': 'Email di fatturazione: {email}.',
     'canup.billing.openFailed': 'Impossibile aprire la pagina di pagamento. Riprova.',
+    'canup.billing.openInBrowser': 'Apri questa app in un browser web per gestire il tuo piano.',
     'canup.action.failed': "Impossibile completare l'operazione. Riprova.",
     'canup.action.offline':
       'Impossibile connettersi. Controlla la connessione a Internet e riprova.',
@@ -178,6 +188,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': '{appName} のサブスクリプションに登録',
     'canup.subscription.billingEmail': '請求先メールアドレス：{email}',
     'canup.billing.openFailed': '請求ページを開けませんでした。もう一度お試しください。',
+    'canup.billing.openInBrowser':
+      'プランを管理するには、ウェブブラウザでこのアプリを開いてください。',
     'canup.action.failed': '処理を完了できませんでした。もう一度お試しください。',
     'canup.action.offline':
       '接続できませんでした。インターネット接続を確認して、もう一度お試しください。',
@@ -199,6 +211,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': '{appName} 구독',
     'canup.subscription.billingEmail': '결제 이메일: {email}',
     'canup.billing.openFailed': '결제 페이지를 열 수 없습니다. 다시 시도해 주세요.',
+    'canup.billing.openInBrowser': '요금제를 관리하려면 웹 브라우저에서 이 앱을 여세요.',
     'canup.action.failed': '작업을 완료할 수 없습니다. 다시 시도해 주세요.',
     'canup.action.offline': '연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도해 주세요.',
   },
@@ -219,6 +232,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Langgan {appName}',
     'canup.subscription.billingEmail': 'E-mel pengebilan: {email}.',
     'canup.billing.openFailed': 'Tidak dapat membuka halaman pembayaran. Cuba lagi.',
+    'canup.billing.openInBrowser': 'Buka aplikasi ini dalam pelayar web untuk mengurus pelan anda.',
     'canup.action.failed': 'Tidak dapat menyelesaikan tindakan ini. Cuba lagi.',
     'canup.action.offline': 'Tidak dapat menyambung. Semak sambungan internet anda dan cuba lagi.',
   },
@@ -239,6 +253,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Abonneren op {appName}',
     'canup.subscription.billingEmail': 'Factuur-e-mailadres: {email}.',
     'canup.billing.openFailed': 'Kan de betaalpagina niet openen. Probeer het opnieuw.',
+    'canup.billing.openInBrowser': 'Open deze app in een webbrowser om je abonnement te beheren.',
     'canup.action.failed': 'Dat is niet gelukt. Probeer het opnieuw.',
     'canup.action.offline':
       'Kan geen verbinding maken. Controleer je internetverbinding en probeer het opnieuw.',
@@ -260,6 +275,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Subskrybuj {appName}',
     'canup.subscription.billingEmail': 'E-mail rozliczeniowy: {email}.',
     'canup.billing.openFailed': 'Nie można otworzyć strony płatności. Spróbuj ponownie.',
+    'canup.billing.openInBrowser':
+      'Otwórz tę aplikację w przeglądarce internetowej, aby zarządzać swoim planem.',
     'canup.action.failed': 'Nie udało się wykonać tej czynności. Spróbuj ponownie.',
     'canup.action.offline':
       'Nie można nawiązać połączenia. Sprawdź połączenie z internetem i spróbuj ponownie.',
@@ -281,6 +298,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Assinar o {appName}',
     'canup.subscription.billingEmail': 'E-mail de cobrança: {email}.',
     'canup.billing.openFailed': 'Não foi possível abrir a página de pagamento. Tente novamente.',
+    'canup.billing.openInBrowser': 'Abra este app em um navegador da web para gerenciar seu plano.',
     'canup.action.failed': 'Não foi possível concluir a ação. Tente novamente.',
     'canup.action.offline':
       'Não foi possível conectar. Verifique sua conexão com a internet e tente novamente.',
@@ -302,6 +320,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Abonează-te la {appName}',
     'canup.subscription.billingEmail': 'E-mail de facturare: {email}.',
     'canup.billing.openFailed': 'Pagina de plată nu a putut fi deschisă. Încearcă din nou.',
+    'canup.billing.openInBrowser':
+      'Deschide această aplicație într-un browser web pentru a-ți gestiona planul.',
     'canup.action.failed': 'Acțiunea nu a putut fi finalizată. Încearcă din nou.',
     'canup.action.offline':
       'Nu s-a putut realiza conexiunea. Verifică-ți conexiunea la internet și încearcă din nou.',
@@ -323,6 +343,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Prenumerera på {appName}',
     'canup.subscription.billingEmail': 'E-postadress för fakturering: {email}.',
     'canup.billing.openFailed': 'Det gick inte att öppna betalsidan. Försök igen.',
+    'canup.billing.openInBrowser': 'Öppna appen i en webbläsare för att hantera ditt abonnemang.',
     'canup.action.failed': 'Det gick inte att slutföra åtgärden. Försök igen.',
     'canup.action.offline':
       'Det gick inte att ansluta. Kontrollera din internetanslutning och försök igen.',
@@ -344,6 +365,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'สมัครสมาชิก {appName}',
     'canup.subscription.billingEmail': 'อีเมลสำหรับการเรียกเก็บเงิน: {email}',
     'canup.billing.openFailed': 'ไม่สามารถเปิดหน้าการชำระเงินได้ โปรดลองอีกครั้ง',
+    'canup.billing.openInBrowser': 'เปิดแอปนี้ในเว็บเบราว์เซอร์เพื่อจัดการแพ็กเกจของคุณ',
     'canup.action.failed': 'ไม่สามารถดำเนินการให้เสร็จสิ้นได้ โปรดลองอีกครั้ง',
     'canup.action.offline':
       'ไม่สามารถเชื่อมต่อได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง',
@@ -365,6 +387,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': '{appName} aboneliği başlatın',
     'canup.subscription.billingEmail': 'Fatura e-postası: {email}.',
     'canup.billing.openFailed': 'Ödeme sayfası açılamadı. Lütfen tekrar deneyin.',
+    'canup.billing.openInBrowser':
+      'Planınızı yönetmek için bu uygulamayı bir web tarayıcısında açın.',
     'canup.action.failed': 'İşlem tamamlanamadı. Lütfen tekrar deneyin.',
     'canup.action.offline':
       'Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.',
@@ -386,6 +410,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.subscribe': 'Đăng ký {appName}',
     'canup.subscription.billingEmail': 'Email thanh toán: {email}.',
     'canup.billing.openFailed': 'Không thể mở trang thanh toán. Vui lòng thử lại.',
+    'canup.billing.openInBrowser': 'Mở ứng dụng này trong trình duyệt web để quản lý gói của bạn.',
     'canup.action.failed': 'Không thể hoàn tất thao tác. Vui lòng thử lại.',
     'canup.action.offline': 'Không thể kết nối. Vui lòng kiểm tra kết nối internet và thử lại.',
   },

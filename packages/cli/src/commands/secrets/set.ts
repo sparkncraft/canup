@@ -8,7 +8,10 @@ export function registerSecretsSetAction(secretsCommand: Command): void {
   secretsCommand
     .command('set <name>')
     .description('Set a secret value')
-    .option('--value <value>', 'Secret value (for CI/scripting)')
+    .option(
+      '--value <value>',
+      'Secret value. Piping it through stdin keeps it out of your shell history',
+    )
     .action(async (name: string, options: { value?: string }) => {
       const { config, client } = requireClient();
 

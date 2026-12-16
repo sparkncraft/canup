@@ -1,9 +1,9 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
+import { assertLanguage } from '../../lib/options.js';
 import { success, error, label } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import {
-  assertLanguage,
   pollLayerBuild,
   parsePackageSpecs,
   formatBytes,
@@ -13,7 +13,7 @@ import {
 export function registerDepsAddAction(depsCommand: Command): void {
   depsCommand
     .command('add <packages...>')
-    .description('Add packages and build layer')
+    .description('Add packages')
     .requiredOption('-l, --language <language>', 'Language (python or nodejs)')
     .action(async (packages: string[], options: { language: string }) => {
       const { language } = options;
@@ -31,14 +31,14 @@ export function registerDepsAddAction(depsCommand: Command): void {
           for (const pkg of result.packages) {
             label('Package', `${pkg.name}${pkg.version ? `@${pkg.version}` : ''}`);
           }
-          label('Layer', `${formatBytes(result.layerSize)} / ${MAX_LAYER_SIZE_DISPLAY}`);
+          label('Size', `${formatBytes(result.layerSize)} / ${MAX_LAYER_SIZE_DISPLAY}`);
           return;
         }
 
         // Not cached: a build was kicked off — poll it, then list the packages.
         const built = await pollLayerBuild(client, config.appId, language, result.buildId, {
-          progress: 'Building layer',
-          done: 'Layer built',
+          progress: 'Installing packages',
+          done: 'Packages installed',
         });
         if (!built) {
           process.exit(1);
