@@ -108,6 +108,8 @@ The `deps` commands need the language the packages are for: `--language python` 
 | `canup stripe status`     | Show the Stripe connection                           |
 | `canup stripe disconnect` | Disconnect Stripe                                    |
 
+`connect` and `disconnect` act as you, with the login from `canup login`. A project's key can't change the Stripe connection.
+
 ### In scripts and CI
 
 - `canup status`, `canup actions list`, `canup actions invocations`, `canup secrets list`, `canup deps list` and `canup stripe status` print JSON with `--json`.

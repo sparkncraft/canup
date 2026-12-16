@@ -5,8 +5,7 @@ import { CanupError } from '@canup/contracts';
 const { mockReadSecretInput } = vi.hoisted(() => ({ mockReadSecretInput: vi.fn() }));
 
 vi.mock('../../config/require-project.js', () => ({
-  requireProject: vi.fn(() => project),
-  requireClient: vi.fn(() => ({ ...project, client })),
+  requireAccountClient: vi.fn(() => ({ config: project.config, client })),
 }));
 vi.mock('../../api-client.js', () => ({
   CanupClient: vi.fn(function () {

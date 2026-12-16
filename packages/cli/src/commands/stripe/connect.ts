@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { requireClient } from '../../config/require-project.js';
+import { requireAccountClient } from '../../config/require-project.js';
 import { isCanupError } from '@canup/contracts';
 import { readSecretInput } from '../../ui/prompts.js';
 import { error, hint } from '../../ui/output.js';
@@ -21,7 +21,7 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
       'Stripe API key. Piping it through stdin keeps it out of your shell history',
     )
     .action(async (options: { value?: string }) => {
-      const { config, client } = requireClient();
+      const { config, client } = requireAccountClient();
 
       if (options.value === undefined && process.stdin.isTTY) {
         hint(PERMISSIONS_HINT);
@@ -51,7 +51,7 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
           error('Invalid Stripe API key. Check that you copied the full key.');
         } else if (isCanupError(err) && err.code === 'STRIPE_PERMISSION_ERROR') {
           error(`Stripe key lacks required permissions: ${err.message}`);
-        } else if (!reportApiError(err, 'app')) {
+        } else if (!reportApiError(err, 'user')) {
           error(err instanceof Error ? err.message : String(err));
         }
 

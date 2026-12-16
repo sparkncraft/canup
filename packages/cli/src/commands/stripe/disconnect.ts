@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { requireClient } from '../../config/require-project.js';
+import { requireAccountClient } from '../../config/require-project.js';
 import { success, error } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { confirmDestructive, YES_OPTION_DESCRIPTION } from '../../ui/prompts.js';
@@ -13,7 +13,7 @@ export function registerStripeDisconnectAction(stripeCommand: Command): void {
     .description('Disconnect Stripe from your app')
     .option('--yes', YES_OPTION_DESCRIPTION)
     .action(async (options: { yes?: boolean }) => {
-      const { config, client } = requireClient();
+      const { config, client } = requireAccountClient();
 
       if (!(await confirmDestructive(DISCONNECT_QUESTION, options))) return;
 
@@ -21,7 +21,7 @@ export function registerStripeDisconnectAction(stripeCommand: Command): void {
         await client.disconnectStripe(config.appId);
         success('Stripe disconnected. Webhook endpoint removed.');
       } catch (err) {
-        if (!reportApiError(err, 'app')) {
+        if (!reportApiError(err, 'user')) {
           const e = err as Error;
           error(e.message);
         }

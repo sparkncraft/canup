@@ -12,8 +12,7 @@ const { mockConfirm } = vi.hoisted(() => ({
 vi.mock('@inquirer/prompts', () => ({ confirm: mockConfirm }));
 
 vi.mock('../../config/require-project.js', () => ({
-  requireProject: vi.fn(() => project),
-  requireClient: vi.fn(() => ({ ...project, client })),
+  requireAccountClient: vi.fn(() => ({ config: project.config, client })),
 }));
 
 vi.mock('../../api-client.js', () => ({
