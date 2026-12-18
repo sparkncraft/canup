@@ -17,23 +17,17 @@ const mockRunAction = vi.mocked(runAction);
 const setQueryDataSpy = vi.spyOn(queryClient, 'setQueryData');
 
 const BALANCE: CreditBalance = {
-  subscribed: false,
   quota: 10,
   used: 1,
   remaining: 9,
   resetAt: null,
   interval: 'monthly',
-  billingAvailable: true,
 };
 
-const test = baseTest.extend('_rtl', [
-  async ({}, use) => {
-    queryClient.clear();
-    await use();
-    cleanup();
-  },
-  { auto: true },
-]);
+const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
+  queryClient.clear();
+  onCleanup(cleanup);
+});
 
 describe('useAction', () => {
   test('returns { execute, loading: false, error: null } initially', () => {

@@ -314,9 +314,9 @@ describe('CanupClient', () => {
       mockFetch.mockRejectedValueOnce(aborted);
       const client = createClient();
 
-      await expect(
-        client.revokeUserKey('apikey_x', { signal: AbortSignal.abort() }),
-      ).rejects.toBe(aborted);
+      await expect(client.revokeUserKey('apikey_x', { signal: AbortSignal.abort() })).rejects.toBe(
+        aborted,
+      );
     });
   });
 
@@ -996,13 +996,25 @@ describe('CanupClient', () => {
 
   describe('disconnectStripe', () => {
     test('sends DELETE to /v1/apps/:appId/stripe', async () => {
-      mockFetch.mockResolvedValueOnce(okResponse({ disconnected: true }));
+      mockFetch.mockResolvedValueOnce(okResponse({ disconnected: true, subscriptionsCanceled: 0 }));
       const client = createClient();
       const result = await client.disconnectStripe('a1');
 
       expect(fetchUrl()).toBe('https://test.api/v1/apps/a1/stripe');
       expect(fetchOpts().method).toBe('DELETE');
-      expect(result).toEqual({ disconnected: true });
+      expect(result).toEqual({ disconnected: true, subscriptionsCanceled: 0 });
+    });
+
+    test('asks to cancel renewing subscriptions at period end when told to', async () => {
+      mockFetch.mockResolvedValueOnce(okResponse({ disconnected: true, subscriptionsCanceled: 2 }));
+      const client = createClient();
+      const result = await client.disconnectStripe('a1', { cancelSubscriptionsAtPeriodEnd: true });
+
+      expect(fetchUrl()).toBe(
+        'https://test.api/v1/apps/a1/stripe?cancelSubscriptionsAtPeriodEnd=true',
+      );
+      expect(fetchOpts().method).toBe('DELETE');
+      expect(result).toEqual({ disconnected: true, subscriptionsCanceled: 2 });
     });
   });
 });

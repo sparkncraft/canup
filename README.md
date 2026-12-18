@@ -17,7 +17,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    npm install
    ```
 
-2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits a month.
+2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits in total.
 
 3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
 
@@ -36,7 +36,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    }
    ```
 
-4. Connect Stripe with a test key (`sk_test_…`):
+4. Connect Stripe in test mode. The command prints a Stripe link that creates a restricted key with exactly the permissions CanUp needs; create the key there and paste it:
 
    ```sh
    npx @canup/cli stripe connect
@@ -62,14 +62,14 @@ npx @canup/cli actions deploy generate-text   # Deploys it
 
 ## Components and hooks
 
-| Export                 | What it does                                                                                     |
-| ---------------------- | ------------------------------------------------------------------------------------------------ |
-| `<ActionButton>`       | Runs an action on click, shows the credits left under it, and disables itself when they run out  |
-| `<ActionCredits>`      | The credits left for one action, when they refresh, and a link to get more once they run out     |
-| `<SubscriptionStatus>` | The user's plan: free, on trial, subscribed or past due, with the link to subscribe or manage it |
-| `useAction`            | Runs an action from your own UI, with its loading and error state                                |
-| `useCredits`           | The live credit balance of one action                                                            |
-| `useCustomer`          | The live plan, trial and cancellation dates, and billing email of the user                       |
+| Export                 | What it does                                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `<ActionButton>`       | Runs an action on click, shows the credits left under it, and disables itself when they run out                  |
+| `<ActionCredits>`      | The credits left for one action, when they refresh, and a link to get more once they run out                     |
+| `<SubscriptionStatus>` | The user's plan: free, on trial, subscribed, past due, paused or unpaid, with the link to subscribe or manage it |
+| `useAction`            | Runs an action from your own UI, with its loading and error state                                                |
+| `useCredits`           | The live credit balance of one action                                                                            |
+| `useCustomer`          | The live plan, trial and cancellation dates, and billing email of the user                                       |
 
 The components name your app next to every credit and plan, as Canva's [monetization guidelines](https://www.canva.dev/docs/apps/design-guidelines/monetization-status/) ask, and follow the language your user has in Canva. Where Canva doesn't allow payments, as in its iOS app, they ask the user to open the app in a web browser instead of linking to a payment page.
 

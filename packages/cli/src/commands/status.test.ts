@@ -1,4 +1,4 @@
-import { describe, expect, vi } from 'vitest';
+import { describe, expect, vi, type Mock } from 'vitest';
 import { CanupError } from '@canup/contracts';
 import { test, output, client, project, projectConfig, actionsDiscovery } from '#test/fixtures.js';
 
@@ -20,7 +20,7 @@ vi.mock('../api-client.js', () => ({
 vi.mock('../ui/output.js', () => output);
 
 describe('status command', () => {
-  function allConsoleOutput(log: ReturnType<typeof vi.spyOn>): string {
+  function allConsoleOutput(log: Mock): string {
     return log.mock.calls.map((c) => c.join(' ')).join('\n');
   }
 

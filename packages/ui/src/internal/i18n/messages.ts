@@ -62,8 +62,9 @@ export const actionMessages = defineMessages({
 /**
  * Customer-level subscription status strings (`<SubscriptionStatus>`). Same
  * app-name attribution; `{appName}` is always set (the component renders only
- * once the customer has resolved). `subscribedToPlan` names the plan after the
- * app ("Acme Pro"); `subscribed` is its fallback when the plan name is unknown.
+ * once the customer has resolved). `subscribedToPlan`, `onPlan` and
+ * `graceEndsForPlan` name the plan after the app ("Acme Pro"); `subscribed`,
+ * `freePlan` and `graceEnds` are their fallbacks when the plan name is unknown.
  */
 export const subscriptionMessages = defineMessages({
   subscribed: {
@@ -94,16 +95,36 @@ export const subscriptionMessages = defineMessages({
     id: 'canup.subscription.pastDueTitle',
     defaultMessage: "There's a problem with your {appName} payment.",
   },
+  graceEnds: {
+    id: 'canup.subscription.graceEnds',
+    defaultMessage: 'Update your card by {graceEndDate} to keep your {appName} subscription.',
+  },
+  graceEndsForPlan: {
+    id: 'canup.subscription.graceEndsForPlan',
+    defaultMessage: 'Update your card by {graceEndDate} to keep {appName} {planName}.',
+  },
   freePlan: {
     id: 'canup.subscription.freePlan',
     defaultMessage: "You're on the {appName} free plan.",
+  },
+  onPlan: {
+    id: 'canup.subscription.onPlan',
+    defaultMessage: "You're on {appName} {planName}.",
+  },
+  pausedTitle: {
+    id: 'canup.subscription.pausedTitle',
+    defaultMessage: 'Your {appName} subscription is paused.',
+  },
+  unpaidTitle: {
+    id: 'canup.subscription.unpaidTitle',
+    defaultMessage: 'Your {appName} subscription is on hold because a payment is overdue.',
   },
   subscribe: {
     id: 'canup.subscription.subscribe',
     defaultMessage: 'Subscribe to {appName}',
   },
-  billingEmail: {
-    id: 'canup.subscription.billingEmail',
-    defaultMessage: 'Billing email: {email}.',
+  subscribedAs: {
+    id: 'canup.subscription.subscribedAs',
+    defaultMessage: 'Subscribed as {email}.',
   },
 });

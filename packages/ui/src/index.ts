@@ -14,8 +14,5 @@ export type { ActionCreditsProps } from './components/ActionCredits.js';
 export type { UseActionResult } from './hooks/use-action.js';
 export type { UseCreditsResult } from './hooks/use-credits.js';
 export type { UseCustomerResult } from './hooks/use-customer.js';
-// The `SubscriptionStatus` enum is intentionally not re-exported under that name
-// — it would collide with the `<SubscriptionStatus>` component. Consumers who
-// need the union can reach it via `Customer['subscriptionStatus']`.
-export type { CreditBalance, Customer } from '@canup/contracts';
+export type { CreditBalance, Customer, CustomerSubscriptionStatus } from '@canup/contracts';
 export { CanupError } from '@canup/contracts';

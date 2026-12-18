@@ -491,4 +491,104 @@ describe('actions deploy command', () => {
       'Lambda is being provisioned. First execution may take longer.',
     );
   });
+
+  describe('the plans a new action was added to', () => {
+    const deployed = (slug: string, addedToPlans?: unknown) => ({
+      action: {
+        id: '1',
+        slug,
+        language: 'python',
+        deployed: true,
+        contentHash: 'hash1',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+      lambdaReady: true,
+      ...(addedToPlans !== undefined && { addedToPlans }),
+    });
+
+    async function deploy(args: string[]) {
+      const { Command } = await import('commander');
+      const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+      const program = new Command();
+      registerActionsDeployAction(program.command('actions'));
+      await program.parseAsync(['actions', 'deploy', ...args], { from: 'user' });
+    }
+
+    test('a new action lists each plan with its starting quota, and where to change it', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.resolveActionByName.mockReturnValue({
+        name: 'my-script',
+        filePath: '/project/canup/actions/my-script.py',
+        language: 'python',
+      });
+      client.listActions.mockResolvedValue([]);
+      client.deployAction.mockResolvedValue(
+        deployed('my-script', [
+          { planName: 'Free', quota: 3, interval: 'lifetime' },
+          { planName: 'Pro', quota: 10, interval: 'monthly' },
+          { planName: 'Team', quota: null, interval: 'monthly' },
+        ]),
+      );
+      mockReadFileSync.mockReturnValue('code');
+
+      await deploy(['my-script']);
+
+      expect(output.info).toHaveBeenCalledWith(
+        'Added to your plans: Free 3 in total, Pro 10 a month, Team unlimited. ' +
+          'Change it in the dashboard under Actions → my-script → Quotas.',
+      );
+    });
+
+    test('an action deployed before lists no plans', async ({ client, output, processMocks }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.resolveActionByName.mockReturnValue({
+        name: 'my-script',
+        filePath: '/project/canup/actions/my-script.py',
+        language: 'python',
+      });
+      client.listActions.mockResolvedValue([{ slug: 'my-script', contentHash: 'old' }]);
+      client.deployAction.mockResolvedValue(deployed('my-script'));
+      mockReadFileSync.mockReturnValue('code');
+
+      await deploy(['my-script']);
+
+      expect(client.deployAction).toHaveBeenCalledOnce();
+      expect(output.info).not.toHaveBeenCalledWith(expect.stringContaining('Added to your plans'));
+    });
+
+    test('deploying all actions lists the plans for each new one only', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.discoverActions.mockReturnValue([
+        { name: 'new-one', filePath: '/project/canup/actions/new-one.py', language: 'python' },
+        { name: 'old-one', filePath: '/project/canup/actions/old-one.py', language: 'python' },
+      ]);
+      client.listActions.mockResolvedValue([{ slug: 'old-one', contentHash: 'old' }]);
+      client.deployAction
+        .mockResolvedValueOnce(
+          deployed('new-one', [{ planName: 'Free', quota: 3, interval: 'lifetime' }]),
+        )
+        .mockResolvedValueOnce(deployed('old-one'));
+      mockReadFileSync.mockReturnValue('code');
+
+      await deploy([]);
+
+      const planLines = output.info.mock.calls.filter(([msg]) =>
+        String(msg).startsWith('Added to your plans'),
+      );
+      expect(planLines).toEqual([
+        [
+          'Added to your plans: Free 3 in total. Change it in the dashboard under Actions → new-one → Quotas.',
+        ],
+      ]);
+    });
+  });
 });

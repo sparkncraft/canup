@@ -33,7 +33,7 @@ const { mockEventSourceCtor, mockClose, lastInstance, resetEsState } = vi.hoiste
   }
 
   return {
-    mockEventSourceCtor: vi.fn(Ctor as never),
+    mockEventSourceCtor: vi.fn(Ctor),
     mockClose: closeFn,
     lastInstance: () => inst,
     resetEsState: () => {
@@ -87,8 +87,11 @@ function customer(overrides: Record<string, unknown> = {}) {
     planName: 'Pro',
     cancelAt: null,
     trialEnd: null,
-    email: 'subscriber@example.com',
+    graceEndsAt: null,
+    billingOwner: 'you' as const,
+    billingEmail: 'subscriber@example.com',
     billingAvailable: true,
+    portalLoginUrl: 'https://billing.example.com/p/login/abc',
     ...overrides,
   };
 }
@@ -231,8 +234,8 @@ describe('realtime — dispatch', () => {
     const { acquire } = await load();
     acquire();
 
-    const newer = customer({ email: 'new@example.com' });
-    const older = customer({ email: 'old@example.com' });
+    const newer = customer({ billingEmail: 'new@example.com' });
+    const older = customer({ billingEmail: 'old@example.com' });
     emit({ type: 'customer', customer: newer, at: '2026-06-01T00:00:02.000Z' });
     emit({ type: 'customer', customer: older, at: '2026-06-01T00:00:01.000Z' });
 
@@ -254,25 +257,25 @@ describe('realtime — dispatch', () => {
 
   test('a later customer event replaces the cached one wholesale — a deleted email clears', async () => {
     // Each update writes the whole customer, so a re-subscribe (new email) or a
-    // customer.deleted (email: null) simply overwrites the prior value — there is
+    // customer.deleted (billingEmail: null) simply overwrites the prior value — there is
     // no field-level merge that could leave a stale email behind.
     const { acquire } = await load();
     acquire();
 
     emit({
       type: 'customer',
-      customer: customer({ email: 'old@example.com' }),
+      customer: customer({ billingEmail: 'old@example.com' }),
       at: '2026-06-01T00:00:00.000Z',
     });
-    expect(queryClient.getQueryData<ReturnType<typeof customer>>(customerKey())?.email).toBe(
+    expect(queryClient.getQueryData<ReturnType<typeof customer>>(customerKey())?.billingEmail).toBe(
       'old@example.com',
     );
 
-    const afterDelete = customer({ email: null, subscriptionStatus: 'none' });
+    const afterDelete = customer({ billingEmail: null, subscriptionStatus: 'none' });
     emit({ type: 'customer', customer: afterDelete, at: '2026-06-01T00:00:01.000Z' });
 
     expect(queryClient.getQueryData(customerKey())).toEqual(afterDelete);
-    expect(queryClient.getQueryData<typeof afterDelete>(customerKey())?.email).toBeNull();
+    expect(queryClient.getQueryData<typeof afterDelete>(customerKey())?.billingEmail).toBeNull();
   });
 });
 

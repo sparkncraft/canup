@@ -3,7 +3,7 @@ import { screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { renderWithCanva } from '#test/setup/ui.js';
 import { getPlatformInfo, requestOpenExternalUrl } from '@canva/platform';
 import { fetchSubscribeLink } from './api-client.js';
-import { BuyCreditsLink, SubscribeLink, ManageSubscriptionLink } from './billing.js';
+import { BuyCreditsLink, SubscribeLink, ManageSubscriptionLink, manageRoute } from './billing.js';
 
 vi.mock('@canva/platform', () => ({
   getPlatformInfo: vi.fn(),
@@ -18,16 +18,14 @@ const mockGetPlatformInfo = vi.mocked(getPlatformInfo);
 const mockRequestOpen = vi.mocked(requestOpenExternalUrl);
 const mockFetchSubscribeLink = vi.mocked(fetchSubscribeLink);
 
-const test = baseTest.extend('_rtl', [
-  async ({}, use) => {
-    mockGetPlatformInfo.mockReturnValue({ canAcceptPayments: true });
-    mockRequestOpen.mockResolvedValue({ status: 'completed' } as never);
-    mockFetchSubscribeLink.mockResolvedValue({ url: 'https://x/subscribe/abc' });
-    await use();
-    cleanup();
-  },
-  { auto: true },
-]);
+const LOGIN_URL = 'https://billing.example.com/p/login/abc';
+
+const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
+  mockGetPlatformInfo.mockReturnValue({ canAcceptPayments: true });
+  mockRequestOpen.mockResolvedValue({ status: 'completed' } as never);
+  mockFetchSubscribeLink.mockResolvedValue({ url: 'https://x/subscribe/abc' });
+  onCleanup(cleanup);
+});
 
 describe('billing CTAs', () => {
   test('BuyCreditsLink renders the attributed label', () => {
@@ -41,7 +39,7 @@ describe('billing CTAs', () => {
   });
 
   test('ManageSubscriptionLink renders the attributed label', () => {
-    renderWithCanva(<ManageSubscriptionLink appName="Acme" />);
+    renderWithCanva(<ManageSubscriptionLink appName="Acme" route={{ via: 'subscribeLink' }} />);
     expect(screen.getByText('Manage Acme subscription')).toBeTruthy();
   });
 
@@ -53,14 +51,21 @@ describe('billing CTAs', () => {
   });
 
   test.for([
-    ['BuyCreditsLink', BuyCreditsLink],
-    ['SubscribeLink', SubscribeLink],
-    ['ManageSubscriptionLink', ManageSubscriptionLink],
+    ['BuyCreditsLink', <BuyCreditsLink appName="Acme" />],
+    ['SubscribeLink', <SubscribeLink appName="Acme" />],
+    [
+      'ManageSubscriptionLink',
+      <ManageSubscriptionLink appName="Acme" route={{ via: 'subscribeLink' }} />,
+    ],
+    [
+      'ManageSubscriptionLink to the sign-in page',
+      <ManageSubscriptionLink appName="Acme" route={{ via: 'loginPage', url: LOGIN_URL }} />,
+    ],
   ] as const)(
     '%s gives way to the web-browser line when the surface forbids payments',
-    ([, BillingCta]) => {
+    ([, billingCta]) => {
       mockGetPlatformInfo.mockReturnValue({ canAcceptPayments: false });
-      renderWithCanva(<BillingCta appName="Acme" />);
+      renderWithCanva(billingCta);
       expect(screen.queryByRole('link')).toBeNull();
       expect(screen.getByText('Open this app in a web browser to manage your plan.')).toBeTruthy();
     },
@@ -101,5 +106,59 @@ describe('billing CTAs', () => {
     // dead, silent click.
     expect(screen.getByText("Couldn't open billing. Please try again.")).toBeTruthy();
     expect(screen.getByText('Buy Acme credits')).toBeTruthy();
+  });
+
+  test('managing through the sign-in page opens it as is, without minting a link', async () => {
+    renderWithCanva(
+      <ManageSubscriptionLink appName="Acme" route={{ via: 'loginPage', url: LOGIN_URL }} />,
+    );
+    const link = screen.getByText('Manage Acme subscription');
+    expect(link.closest('a')?.getAttribute('href')).toBe(LOGIN_URL);
+    fireEvent.click(link);
+
+    await waitFor(() => expect(mockRequestOpen).toHaveBeenCalledWith({ url: LOGIN_URL }));
+    expect(mockFetchSubscribeLink).not.toHaveBeenCalled();
+  });
+
+  test('a sign-in page that fails to open surfaces an inline error and leaves the CTA in place', async () => {
+    mockRequestOpen.mockRejectedValueOnce(new Error('blocked'));
+    renderWithCanva(
+      <ManageSubscriptionLink appName="Acme" route={{ via: 'loginPage', url: LOGIN_URL }} />,
+    );
+    fireEvent.click(screen.getByText('Manage Acme subscription'));
+
+    expect(await screen.findByText("Couldn't open billing. Please try again.")).toBeTruthy();
+    expect(screen.getByText('Manage Acme subscription')).toBeTruthy();
+  });
+});
+
+describe('manageRoute', () => {
+  test.for([
+    // The owner opens the billing portal directly while billing works.
+    ['the owner', 'you', true, LOGIN_URL, { via: 'subscribeLink' }],
+    // A teammate signs in with the billing email; the portal session is the owner's.
+    ['a teammate', 'teammate', true, LOGIN_URL, { via: 'loginPage', url: LOGIN_URL }],
+    // Without a working Stripe key nobody can get a portal session: the sign-in page still works.
+    [
+      'the owner while billing is unavailable',
+      'you',
+      false,
+      LOGIN_URL,
+      { via: 'loginPage', url: LOGIN_URL },
+    ],
+    [
+      'a teammate while billing is unavailable',
+      'teammate',
+      false,
+      LOGIN_URL,
+      { via: 'loginPage', url: LOGIN_URL },
+    ],
+    // No sign-in page: the minted link, as long as billing works.
+    ['a teammate with no sign-in page', 'teammate', true, null, { via: 'subscribeLink' }],
+    ['anyone with no known owner', null, true, null, { via: 'subscribeLink' }],
+    ['the owner with neither', 'you', false, null, null],
+    ['a teammate with neither', 'teammate', false, null, null],
+  ] as const)('%s', ([, billingOwner, billingAvailable, portalLoginUrl, expected]) => {
+    expect(manageRoute({ billingOwner, billingAvailable, portalLoginUrl })).toEqual(expected);
   });
 });

@@ -27,25 +27,21 @@ vi.mock('./ActionCredits.js', () => ({
 const mockUseAction = vi.mocked(useAction);
 const mockUseCredits = vi.mocked(useCredits);
 
-const test = baseTest.extend('_rtl', [
-  async ({}, use) => {
-    mockUseAction.mockReturnValue({
-      execute: vi.fn().mockResolvedValue({ result: 'ok', durationMs: 10 }),
-      loading: false,
-      error: null,
-    });
-    mockUseCredits.mockReturnValue({
-      data: { quota: 100, used: 10, remaining: 90, resetAt: null, interval: 'monthly' },
-      loading: false,
-      exhausted: false,
-      error: null,
-      refresh: vi.fn(),
-    });
-    await use();
-    cleanup();
-  },
-  { auto: true },
-]);
+const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
+  mockUseAction.mockReturnValue({
+    execute: vi.fn().mockResolvedValue({ result: 'ok', durationMs: 10 }),
+    loading: false,
+    error: null,
+  });
+  mockUseCredits.mockReturnValue({
+    data: { quota: 100, used: 10, remaining: 90, resetAt: null, interval: 'monthly' },
+    loading: false,
+    exhausted: false,
+    error: null,
+    refresh: vi.fn(),
+  });
+  onCleanup(cleanup);
+});
 
 describe('ActionButton', () => {
   test('renders Canva Button with children text', () => {

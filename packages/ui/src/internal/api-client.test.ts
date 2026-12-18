@@ -240,8 +240,11 @@ describe('api-client', () => {
       planName: 'Pro',
       cancelAt: null,
       trialEnd: null,
-      email: 'subscriber@example.com',
+      graceEndsAt: null,
+      billingOwner: 'you' as const,
+      billingEmail: 'subscriber@example.com',
       billingAvailable: true,
+      portalLoginUrl: 'https://billing.example.com/login',
     };
 
     test('sends GET /customer with Authorization header and returns the Customer', async () => {
@@ -311,6 +314,44 @@ describe('api-client', () => {
       const { fetchSubscribeLink } = await getModule();
 
       await expect(fetchSubscribeLink()).rejects.toBeInstanceOf(CanupError);
+    });
+  });
+
+  describe('build mode header', () => {
+    test.for(['production', 'development'] as const)(
+      'tells CanUp the app is a %s build',
+      async (nodeEnv) => {
+        vi.stubEnv('NODE_ENV', nodeEnv);
+        let capturedHeaders: Headers | null = null;
+        server.use(
+          http.get(`${BASE_URL}/run/my-action/credits`, ({ request }) => {
+            capturedHeaders = request.headers;
+            return HttpResponse.json({ ok: true, data: null });
+          }),
+        );
+
+        const { fetchCredits } = await getModule();
+        await fetchCredits('my-action');
+
+        expect(capturedHeaders!.get('X-CanUp-Build')).toBe(nodeEnv);
+      },
+    );
+
+    test('is left out when the build mode is unknown', async () => {
+      vi.stubEnv('NODE_ENV', undefined);
+      let capturedHeaders: Headers | null = null;
+      server.use(
+        http.post(`${BASE_URL}/subscribe/link`, ({ request }) => {
+          capturedHeaders = request.headers;
+          return HttpResponse.json({ ok: true, data: { url: `${BASE_URL}/subscribe/abc123` } });
+        }),
+      );
+
+      const { fetchSubscribeLink } = await getModule();
+      await fetchSubscribeLink();
+
+      expect(capturedHeaders!.has('X-CanUp-Build')).toBe(false);
+      expect(capturedHeaders!.get('Authorization')).toBe(`Bearer ${TEST_TOKEN}`);
     });
   });
 

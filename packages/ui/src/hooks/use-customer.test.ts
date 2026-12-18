@@ -29,20 +29,19 @@ const mockCustomer: Customer = {
   planName: 'Pro',
   cancelAt: null,
   trialEnd: null,
-  email: 'subscriber@example.com',
+  graceEndsAt: null,
+  billingOwner: 'you',
+  billingEmail: 'subscriber@example.com',
   billingAvailable: true,
+  portalLoginUrl: 'https://billing.example.com/p/login/abc',
 };
 
-const test = baseTest.extend('_rtl', [
-  async ({}, use) => {
-    queryClient.clear();
-    mockFetchCustomer.mockResolvedValue(mockCustomer);
-    mockAcquire.mockReturnValue(release); // re-apply impl after global mockReset
-    await use();
-    cleanup();
-  },
-  { auto: true },
-]);
+const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
+  queryClient.clear();
+  mockFetchCustomer.mockResolvedValue(mockCustomer);
+  mockAcquire.mockReturnValue(release); // re-apply impl after global mockReset
+  onCleanup(cleanup);
+});
 
 describe('useCustomer', () => {
   test('returns null fields, loading: true initially', () => {
@@ -53,8 +52,11 @@ describe('useCustomer', () => {
     expect(result.current.planName).toBeNull();
     expect(result.current.cancelAt).toBeNull();
     expect(result.current.trialEnd).toBeNull();
-    expect(result.current.email).toBeNull();
+    expect(result.current.graceEndsAt).toBeNull();
+    expect(result.current.billingOwner).toBeNull();
+    expect(result.current.billingEmail).toBeNull();
     expect(result.current.billingAvailable).toBe(false);
+    expect(result.current.portalLoginUrl).toBeNull();
     expect(result.current.loading).toBe(true);
     expect(result.current.error).toBeNull();
     expect(typeof result.current.refresh).toBe('function');
@@ -69,8 +71,10 @@ describe('useCustomer', () => {
 
     expect(mockFetchCustomer).toHaveBeenCalledOnce();
     expect(result.current.subscriptionStatus).toBe('active');
-    expect(result.current.email).toBe('subscriber@example.com');
+    expect(result.current.billingOwner).toBe('you');
+    expect(result.current.billingEmail).toBe('subscriber@example.com');
     expect(result.current.billingAvailable).toBe(true);
+    expect(result.current.portalLoginUrl).toBe('https://billing.example.com/p/login/abc');
     expect(result.current.loading).toBe(false);
   });
 
@@ -110,6 +114,21 @@ describe('useCustomer', () => {
     expect(result.current.cancelAt).toBe('2026-08-01T00:00:00Z');
   });
 
+  test('surfaces graceEndsAt while past due', async () => {
+    mockFetchCustomer.mockResolvedValue({
+      ...mockCustomer,
+      subscriptionStatus: 'past_due',
+      graceEndsAt: '2026-07-08T00:00:00Z',
+    });
+
+    const { result } = renderHook(() => useCustomer());
+
+    await waitFor(() => {
+      expect(result.current.subscriptionStatus).toBe('past_due');
+    });
+    expect(result.current.graceEndsAt).toBe('2026-07-08T00:00:00Z');
+  });
+
   test('refresh() triggers a refetch from server', async () => {
     const { result } = renderHook(() => useCustomer());
 
@@ -140,13 +159,15 @@ describe('useCustomer', () => {
     queryClient.setQueryData<Customer>(customerKey(), {
       ...mockCustomer,
       subscriptionStatus: 'none',
-      email: null,
+      billingOwner: null,
+      billingEmail: null,
+      portalLoginUrl: null,
     });
 
     await waitFor(() => {
       expect(result.current.subscriptionStatus).toBe('none');
     });
-    expect(result.current.email).toBeNull();
+    expect(result.current.billingEmail).toBeNull();
   });
 
   test('exposes error as CanupError when fetch fails after retries', async () => {
