@@ -4,23 +4,53 @@ import { queryClient, customerKey } from '../internal/query.js';
 import { fetchCustomer } from '../internal/api-client.js';
 import { acquire } from '../internal/realtime.js';
 import { type CanupError, toCanupError } from '@canup/contracts';
-import type { Customer, SubscriptionStatus } from '@canup/contracts';
+import type { Customer, CustomerSubscriptionStatus } from '@canup/contracts';
 
 export interface UseCustomerResult {
   /** Canonical app name, for attributing every credit/plan/manage noun. */
   appName: string | null;
-  /** Stripe-projected subscription status (`active` | `trialing` | `past_due` | `none`). */
-  subscriptionStatus: SubscriptionStatus | null;
-  /** Display name of the subscribed plan (e.g. `Pro`), `null` when there's no subscription. */
+  /**
+   * The user's standing: `active` | `trialing` | `past_due` (paid plan kept while
+   * Stripe retries) | `paused` | `unpaid` (on the free plan until resumed) | `none`.
+   */
+  subscriptionStatus: CustomerSubscriptionStatus | null;
+  /**
+   * Display name of the plan the user is on (e.g. `Pro`), the free plan's name
+   * when they have no paid plan; `null` only for an app with no plans.
+   */
   planName: string | null;
   /** Cancel-at-period-end schedule, `null` when renewing normally or unsubscribed. */
   cancelAt: string | null;
   /** When the current trial ends, set only while `subscriptionStatus` is `trialing`. */
   trialEnd: string | null;
-  /** Stripe customer email, `null` when there's no subscription. */
-  email: string | null;
-  /** True when the app has Stripe connected — gates the subscribe/manage CTA. */
+  /**
+   * When a past-due subscription loses its plan unless a payment succeeds, set
+   * only while `subscriptionStatus` is `past_due`.
+   */
+  graceEndsAt: string | null;
+  /**
+   * Who manages the subscription, as seen by this user: `you` for the member
+   * who subscribed, `teammate` for every other member of the brand; `null` when
+   * there's no subscription.
+   */
+  billingOwner: Customer['billingOwner'];
+  /**
+   * The subscription's billing email: the brand's, in full for every member;
+   * `null` when there's no subscription.
+   */
+  billingEmail: string | null;
+  /**
+   * True when the app's Stripe key is connected and not rejected — gates the
+   * subscribe CTA, and whether "Manage subscription" opens the billing portal
+   * directly.
+   */
   billingAvailable: boolean;
+  /**
+   * The billing portal's sign-in page, where anyone with the billing email signs
+   * in; set while there's a subscription. "Manage subscription" opens it for a
+   * teammate, and for everyone while billing is unavailable.
+   */
+  portalLoginUrl: string | null;
   loading: boolean;
   error: CanupError | null;
   refresh: () => void;
@@ -71,8 +101,11 @@ export function useCustomer(): UseCustomerResult {
     planName: customer?.planName ?? null,
     cancelAt: customer?.cancelAt ?? null,
     trialEnd: customer?.trialEnd ?? null,
-    email: customer?.email ?? null,
+    graceEndsAt: customer?.graceEndsAt ?? null,
+    billingOwner: customer?.billingOwner ?? null,
+    billingEmail: customer?.billingEmail ?? null,
     billingAvailable: customer?.billingAvailable ?? false,
+    portalLoginUrl: customer?.portalLoginUrl ?? null,
     loading: isLoading,
     error,
     refresh: () => void refetch(),

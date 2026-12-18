@@ -1,4 +1,5 @@
 import { getJwt } from './jwt-cache.js';
+import { BUILD_MODE_HEADER, canvaBuildMode } from './build-mode.js';
 import { toCanupError, unwrapResponse, DEFAULT_CANUP_URL } from '@canup/contracts';
 import type { CreditBalance, Customer, RunResult, SubscribeLinkResult } from '@canup/contracts';
 
@@ -13,11 +14,14 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   let res: Response;
   try {
     const jwt = await getJwt();
+    const buildMode = canvaBuildMode();
     res = await fetch(`${getBaseUrl()}${path}`, {
       ...options,
       headers: {
         ...options?.headers,
         Authorization: `Bearer ${jwt}`,
+        // Tells CanUp whether a production or a development build sent the request.
+        ...(buildMode ? { [BUILD_MODE_HEADER]: buildMode } : {}),
       },
     });
   } catch (err) {

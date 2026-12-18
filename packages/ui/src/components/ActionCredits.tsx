@@ -4,42 +4,56 @@ import { useCustomer } from '../hooks/use-customer.js';
 import { useIntl } from '../internal/i18n/use-intl.js';
 import { creditsMessages } from '../internal/i18n/messages.js';
 import { formatDate } from '../internal/format.js';
-import { BuyCreditsLink, ManageSubscriptionLink } from '../internal/billing.js';
-import type { SubscriptionStatus } from '@canup/contracts';
+import {
+  BuyCreditsLink,
+  ManageSubscriptionLink,
+  manageRoute,
+  type ManageRoute,
+} from '../internal/billing.js';
+import type { CustomerSubscriptionStatus } from '@canup/contracts';
 
 export interface ActionCreditsProps {
   /** The action whose credit balance to display. */
   action: string;
 }
 
-/** Statuses that hold a subscription the end-user can manage in the billing portal. */
-const SUBSCRIBED_STATUSES: ReadonlySet<SubscriptionStatus> = new Set([
+/**
+ * Statuses of a subscription the end-user still holds, and manages in the
+ * billing portal rather than buying another: a paid one, or one paused or
+ * unpaid that they resume there.
+ */
+const HELD_STATUSES: ReadonlySet<CustomerSubscriptionStatus> = new Set([
   'active',
   'trialing',
   'past_due',
+  'paused',
+  'unpaid',
 ]);
 
 interface ExhaustedCreditsAlertProps {
   appName: string;
   resetAt: string | null;
-  subscribed: boolean;
+  holdsSubscription: boolean;
   billingAvailable: boolean;
+  manage: ManageRoute | null;
 }
 
 function ExhaustedCreditsAlert({
   appName,
   resetAt,
-  subscribed,
+  holdsSubscription,
   billingAvailable,
+  manage,
 }: ExhaustedCreditsAlertProps) {
   const intl = useIntl();
   const resetDate = formatDate(resetAt, intl.locale);
 
   // The resolution pathway lives inside the critical alert — Canva's
-  // access-limitation guideline asks the alert to provide it. A subscriber's
-  // resolution is their existing plan (change it, or wait for the refresh), so
-  // they get the manage CTA; "Buy credits" is for an end-user with no plan yet,
-  // and only once the app has Stripe connected: before that its link dead-ends.
+  // access-limitation guideline asks the alert to provide it. A user holding a
+  // subscription resolves it there (change or resume it, or wait for the
+  // refresh), so they get the manage CTA whenever it has somewhere to go (see
+  // `manageRoute`); "Buy credits" is for an end-user with none, only while
+  // billing is available: without it the link dead-ends.
   return (
     <Alert tone="critical" title={intl.formatMessage(creditsMessages.exhaustedTitle, { appName })}>
       <Rows spacing="1u">
@@ -48,8 +62,10 @@ function ExhaustedCreditsAlert({
             {intl.formatMessage(creditsMessages.exhaustedRefresh, { resetDate })}
           </Text>
         ) : null}
-        {subscribed ? (
-          <ManageSubscriptionLink appName={appName} />
+        {holdsSubscription ? (
+          manage ? (
+            <ManageSubscriptionLink appName={appName} route={manage} />
+          ) : null
         ) : billingAvailable ? (
           <BuyCreditsLink appName={appName} />
         ) : null}
@@ -62,9 +78,9 @@ function ExhaustedCreditsAlert({
  * Per-action credit status. Shows the live balance for `action`, attributed with
  * the app name. Renders only when the action is credit-metered (`quota != null`).
  * When the balance is exhausted, renders a critical Alert with a payments-gated
- * CTA, per Canva's Monetization Status pattern: "Buy credits" for an
- * unsubscribed end-user once the app has Stripe connected, "Manage
- * subscription" for a subscribed one.
+ * CTA, per Canva's Monetization Status pattern: "Buy credits" for an end-user
+ * without a subscription while the app's billing is available, "Manage
+ * subscription" for one who holds one.
  *
  * Waits for the customer resource (which carries `appName`) before rendering, so
  * attribution is never missing; if it can't resolve, the surface is omitted
@@ -72,7 +88,14 @@ function ExhaustedCreditsAlert({
  */
 export function ActionCredits({ action }: ActionCreditsProps) {
   const { data, exhausted, loading: creditsLoading } = useCredits(action);
-  const { appName, subscriptionStatus, billingAvailable, loading: customerLoading } = useCustomer();
+  const {
+    appName,
+    subscriptionStatus,
+    billingOwner,
+    billingAvailable,
+    portalLoginUrl,
+    loading: customerLoading,
+  } = useCustomer();
   const intl = useIntl();
 
   if (creditsLoading || customerLoading) return <TextPlaceholder size="small" />;
@@ -81,13 +104,14 @@ export function ActionCredits({ action }: ActionCreditsProps) {
   if (data?.quota == null || appName == null) return null;
 
   if (exhausted) {
-    const subscribed = subscriptionStatus != null && SUBSCRIBED_STATUSES.has(subscriptionStatus);
+    const holdsSubscription = subscriptionStatus != null && HELD_STATUSES.has(subscriptionStatus);
     return (
       <ExhaustedCreditsAlert
         appName={appName}
         resetAt={data.resetAt}
-        subscribed={subscribed}
+        holdsSubscription={holdsSubscription}
         billingAvailable={billingAvailable}
+        manage={manageRoute({ billingOwner, billingAvailable, portalLoginUrl })}
       />
     );
   }

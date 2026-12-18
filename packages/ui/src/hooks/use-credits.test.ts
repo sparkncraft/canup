@@ -31,16 +31,12 @@ const mockBalance: CreditBalance = {
   interval: 'monthly',
 };
 
-const test = baseTest.extend('_rtl', [
-  async ({}, use) => {
-    queryClient.clear();
-    mockFetchCredits.mockResolvedValue(mockBalance);
-    mockAcquire.mockReturnValue(release); // re-apply impl after global mockReset
-    await use();
-    cleanup();
-  },
-  { auto: true },
-]);
+const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
+  queryClient.clear();
+  mockFetchCredits.mockResolvedValue(mockBalance);
+  mockAcquire.mockReturnValue(release); // re-apply impl after global mockReset
+  onCleanup(cleanup);
+});
 
 describe('useCredits', () => {
   test('returns { data: null, loading: true, exhausted: false, error: null } initially', () => {

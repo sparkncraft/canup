@@ -413,11 +413,21 @@ export class CanupClient {
 
   /**
    * Disconnect Stripe from an app.
-   * Removes webhook endpoint and clears stored key.
+   * Removes webhook endpoint and clears stored key. With
+   * `cancelSubscriptionsAtPeriodEnd`, first sets every subscription that would
+   * renew to end at the end of its current period.
    */
-  async disconnectStripe(appId: string): Promise<StripeDisconnectResult> {
+  async disconnectStripe(
+    appId: string,
+    options: { cancelSubscriptionsAtPeriodEnd?: boolean } = {},
+  ): Promise<StripeDisconnectResult> {
+    const params = new URLSearchParams();
+    if (options.cancelSubscriptionsAtPeriodEnd)
+      params.set('cancelSubscriptionsAtPeriodEnd', 'true');
+
+    const query = params.toString();
     return this.request<StripeDisconnectResult>(
-      `/${API_VERSION}/apps/${encodeURIComponent(appId)}/stripe`,
+      `/${API_VERSION}/apps/${encodeURIComponent(appId)}/stripe${query ? `?${query}` : ''}`,
       {
         method: 'DELETE',
       },

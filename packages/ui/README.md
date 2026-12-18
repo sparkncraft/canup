@@ -26,7 +26,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    npm install
    ```
 
-2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits a month.
+2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits in total.
 
 3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
 
@@ -45,7 +45,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    }
    ```
 
-4. Connect Stripe with a test key (`sk_test_…`):
+4. Connect Stripe in test mode. The command prints a Stripe link that creates a restricted key with exactly the permissions CanUp needs; create the key there and paste it:
 
    ```sh
    npx @canup/cli stripe connect
@@ -78,11 +78,13 @@ It also takes the App UI Kit's `Button` props, such as `variant` and `stretch`.
 
 ### `<ActionCredits action>`
 
-The credits left for one action and when they refresh. When they run out, an alert links to "Buy credits", or to "Manage subscription" for a subscriber. It renders nothing for an action without a credit limit, and leaves out the Buy link until your app has Stripe connected.
+The credits left for one action and when they refresh. When they run out, an alert links to "Buy credits", or to "Manage subscription" for a user whose team has a subscription, a paused or unpaid one included. It renders nothing for an action without a credit limit. "Buy credits" appears only while your app's Stripe key works; "Manage subscription" works as in `<SubscriptionStatus>`.
 
 ### `<SubscriptionStatus>`
 
-The user's plan: free, on trial, subscribed or payment past due, with the link to subscribe or manage it. It renders nothing until your app has Stripe connected.
+The user's plan: free, on trial, subscribed, payment past due (with the date to update the card by), or paused or on hold over an unpaid payment, with the link to subscribe or manage it and the account the subscription is under ("Subscribed as {email}."). The subscribe link appears only while your app's Stripe key works; before your app has Stripe connected, a user with no subscription sees nothing.
+
+"Manage subscription" stays while the user's team has a subscription. The member who subscribed goes straight to the Stripe billing portal. Any other member of the team, and everyone while your app's Stripe key is missing or rejected, goes to the portal's sign-in page, where whoever holds the billing email signs in. Every member of the team sees that email in full.
 
 ## Hooks
 
@@ -90,7 +92,7 @@ The same data, for your own UI:
 
 - `useAction(action)` runs an action and tracks its loading and error state.
 - `useCredits(action)` is the live credit balance of one action.
-- `useCustomer()` is the user's live billing state: app name, subscription status, plan name, trial and cancellation dates, billing email.
+- `useCustomer()` is the user's live billing state: app name, subscription status, the name of the plan the user is on (`planName`, the free plan's name when they have no paid plan), trial, cancellation and grace-period dates (`graceEndsAt`, while a payment is past due), whether this user or a teammate manages the subscription (`billingOwner`), the billing email (`billingEmail`) and the billing portal's sign-in page (`portalLoginUrl`).
 
 ```tsx
 import { useAction, useCredits } from '@canup/ui';

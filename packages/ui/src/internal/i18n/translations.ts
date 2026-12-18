@@ -5,9 +5,12 @@
  * Every message is translated in every supported locale (a test pins full
  * coverage and ICU-placeholder parity against the English source). Each locale
  * has had a native-fluent review pass for grammar, register, and terminology;
- * the `ar` and `th` entries, and `canup.action.*` and
- * `canup.billing.openInBrowser` in every locale, still warrant a final native
- * spot-check before a public stable release.
+ * the `ar` and `th` entries, and `canup.action.*`,
+ * `canup.billing.openInBrowser`, `canup.subscription.onPlan`,
+ * `canup.subscription.pausedTitle`, `canup.subscription.unpaidTitle`,
+ * `canup.subscription.graceEnds`, `canup.subscription.graceEndsForPlan` and
+ * `canup.subscription.subscribedAs` in every locale, still warrant a final
+ * native spot-check before a public stable release.
  *
  * `canup.credits.remaining` carries an ICU `select` on the refresh interval:
  * the daily/weekly/monthly arms inflect the cadence as an adjective on "credits"
@@ -27,9 +30,16 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'أنت تستخدم النسخة التجريبية من {appName}.',
     'canup.subscription.trialEnds': 'تنتهي الفترة التجريبية في {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'هناك مشكلة في عملية الدفع الخاصة بـ {appName}.',
+    'canup.subscription.graceEnds':
+      'حدّث بطاقتك في موعد أقصاه {graceEndDate} للاحتفاظ باشتراكك في {appName}.',
+    'canup.subscription.graceEndsForPlan':
+      'حدّث بطاقتك في موعد أقصاه {graceEndDate} للاحتفاظ بـ {appName} {planName}.',
     'canup.subscription.freePlan': 'أنت تستخدم الخطة المجانية من {appName}.',
+    'canup.subscription.onPlan': 'أنت تستخدم {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'اشتراكك في {appName} متوقف مؤقتًا.',
+    'canup.subscription.unpaidTitle': 'اشتراكك في {appName} معلّق بسبب دفعة متأخرة.',
     'canup.subscription.subscribe': 'الاشتراك في {appName}',
-    'canup.subscription.billingEmail': 'البريد الإلكتروني للفوترة: {email}.',
+    'canup.subscription.subscribedAs': 'الاشتراك باسم {email}.',
     'canup.billing.openFailed': 'تعذّر فتح صفحة الفوترة. يُرجى المحاولة مرة أخرى.',
     'canup.billing.openInBrowser': 'افتح هذا التطبيق في متصفح ويب لإدارة خطتك.',
     'canup.action.failed': 'تعذّر إتمام العملية. يُرجى المحاولة مرة أخرى.',
@@ -48,9 +58,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Du testest {appName}.',
     'canup.subscription.trialEnds': 'Testphase endet am {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Es gibt ein Problem mit deiner {appName}-Zahlung.',
+    'canup.subscription.graceEnds':
+      'Aktualisiere deine Karte bis zum {graceEndDate}, um dein {appName}-Abonnement zu behalten.',
+    'canup.subscription.graceEndsForPlan':
+      'Aktualisiere deine Karte bis zum {graceEndDate}, um {appName} {planName} zu behalten.',
     'canup.subscription.freePlan': 'Du nutzt den kostenlosen {appName}-Tarif.',
+    'canup.subscription.onPlan': 'Du nutzt {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Dein {appName}-Abonnement ist pausiert.',
+    'canup.subscription.unpaidTitle':
+      'Dein {appName}-Abonnement ist ausgesetzt, weil eine Zahlung überfällig ist.',
     'canup.subscription.subscribe': '{appName} abonnieren',
-    'canup.subscription.billingEmail': 'Rechnungs-E-Mail: {email}.',
+    'canup.subscription.subscribedAs': 'Abonniert als {email}.',
     'canup.billing.openFailed':
       'Die Abrechnung konnte nicht geöffnet werden. Bitte versuche es erneut.',
     'canup.billing.openInBrowser':
@@ -73,9 +91,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Tienes una prueba de {appName}.',
     'canup.subscription.trialEnds': 'La prueba finaliza el {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Hay un problema con tu pago de {appName}.',
+    'canup.subscription.graceEnds':
+      'Actualiza tu tarjeta a más tardar el {graceEndDate} para conservar tu suscripción a {appName}.',
+    'canup.subscription.graceEndsForPlan':
+      'Actualiza tu tarjeta a más tardar el {graceEndDate} para conservar {appName} {planName}.',
     'canup.subscription.freePlan': 'Estás en el plan gratuito de {appName}.',
+    'canup.subscription.onPlan': 'Estás en {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Tu suscripción a {appName} está en pausa.',
+    'canup.subscription.unpaidTitle':
+      'Tu suscripción a {appName} está suspendida porque hay un pago vencido.',
     'canup.subscription.subscribe': 'Suscribirse a {appName}',
-    'canup.subscription.billingEmail': 'Correo electrónico de facturación: {email}.',
+    'canup.subscription.subscribedAs': 'Suscripción a nombre de {email}.',
     'canup.billing.openFailed': 'No se pudo abrir la página de pago. Inténtalo de nuevo.',
     'canup.billing.openInBrowser': 'Abre esta app en un navegador web para gestionar tu plan.',
     'canup.action.failed': 'No se pudo completar la acción. Inténtalo de nuevo.',
@@ -95,9 +121,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Estás en una prueba de {appName}.',
     'canup.subscription.trialEnds': 'La prueba termina el {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Hay un problema con tu pago de {appName}.',
+    'canup.subscription.graceEnds':
+      'Actualiza tu tarjeta a más tardar el {graceEndDate} para conservar tu suscripción a {appName}.',
+    'canup.subscription.graceEndsForPlan':
+      'Actualiza tu tarjeta a más tardar el {graceEndDate} para conservar {appName} {planName}.',
     'canup.subscription.freePlan': 'Estás en el plan gratuito de {appName}.',
+    'canup.subscription.onPlan': 'Estás en {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Tu suscripción a {appName} está en pausa.',
+    'canup.subscription.unpaidTitle':
+      'Tu suscripción a {appName} está suspendida porque hay un pago vencido.',
     'canup.subscription.subscribe': 'Suscribirse a {appName}',
-    'canup.subscription.billingEmail': 'Correo electrónico de facturación: {email}.',
+    'canup.subscription.subscribedAs': 'Suscripción a nombre de {email}.',
     'canup.billing.openFailed': 'No se pudo abrir la página de pago. Vuelve a intentarlo.',
     'canup.billing.openInBrowser': 'Abre esta app en un navegador web para administrar tu plan.',
     'canup.action.failed': 'No se pudo completar la acción. Vuelve a intentarlo.',
@@ -117,9 +151,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': "Vous bénéficiez d'un essai de {appName}.",
     'canup.subscription.trialEnds': "L'essai prend fin le {trialEndDate}.",
     'canup.subscription.pastDueTitle': 'Un problème est survenu avec votre paiement {appName}.',
+    'canup.subscription.graceEnds':
+      'Mettez à jour votre carte au plus tard le {graceEndDate} pour conserver votre abonnement {appName}.',
+    'canup.subscription.graceEndsForPlan':
+      'Mettez à jour votre carte au plus tard le {graceEndDate} pour conserver {appName} {planName}.',
     'canup.subscription.freePlan': 'Vous utilisez le forfait gratuit de {appName}.',
+    'canup.subscription.onPlan': 'Vous utilisez {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Votre abonnement {appName} est en pause.',
+    'canup.subscription.unpaidTitle':
+      "Votre abonnement {appName} est suspendu en raison d'un paiement en retard.",
     'canup.subscription.subscribe': "S'abonner à {appName}",
-    'canup.subscription.billingEmail': 'E-mail de facturation : {email}.',
+    'canup.subscription.subscribedAs': 'Abonnement au nom de {email}.',
     'canup.billing.openFailed': "Impossible d'ouvrir la page de paiement. Veuillez réessayer.",
     'canup.billing.openInBrowser':
       'Ouvrez cette application dans un navigateur web pour gérer votre forfait.',
@@ -140,9 +182,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Anda sedang menjalani uji coba {appName}.',
     'canup.subscription.trialEnds': 'Uji coba berakhir pada {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Ada masalah dengan pembayaran {appName} Anda.',
+    'canup.subscription.graceEnds':
+      'Perbarui kartu Anda paling lambat {graceEndDate} agar langganan {appName} Anda tetap aktif.',
+    'canup.subscription.graceEndsForPlan':
+      'Perbarui kartu Anda paling lambat {graceEndDate} agar tetap dapat menggunakan {appName} {planName}.',
     'canup.subscription.freePlan': 'Anda menggunakan paket gratis {appName}.',
+    'canup.subscription.onPlan': 'Anda menggunakan {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Langganan {appName} Anda dijeda.',
+    'canup.subscription.unpaidTitle':
+      'Langganan {appName} Anda ditangguhkan karena ada pembayaran yang terlambat.',
     'canup.subscription.subscribe': 'Berlangganan {appName}',
-    'canup.subscription.billingEmail': 'Email penagihan: {email}.',
+    'canup.subscription.subscribedAs': 'Berlangganan sebagai {email}.',
     'canup.billing.openFailed': 'Tidak dapat membuka halaman pembayaran. Coba lagi.',
     'canup.billing.openInBrowser': 'Buka aplikasi ini di browser web untuk mengelola paket Anda.',
     'canup.action.failed': 'Tidak dapat menyelesaikan tindakan ini. Coba lagi.',
@@ -152,18 +202,26 @@ const translations: Record<string, Record<string, string>> = {
     'canup.credits.remaining':
       '{interval, select, daily {Ti rimangono {remaining} crediti giornalieri {appName} su {quota}} weekly {Ti rimangono {remaining} crediti settimanali {appName} su {quota}} monthly {Ti rimangono {remaining} crediti mensili {appName} su {quota}} other {Ti rimangono {remaining} crediti {appName} su {quota}}}',
     'canup.credits.exhaustedTitle': 'Hai esaurito i crediti {appName}.',
-    'canup.credits.exhaustedRefresh': 'I crediti si rinnovano il {resetDate}.',
+    'canup.credits.exhaustedRefresh': 'I crediti si rinnovano in data {resetDate}.',
     'canup.credits.buy': 'Acquista crediti {appName}',
     'canup.subscription.subscribed': 'Hai un abbonamento a {appName}.',
     'canup.subscription.subscribedToPlan': 'Hai un abbonamento a {appName} {planName}.',
     'canup.subscription.manage': "Gestisci l'abbonamento a {appName}",
-    'canup.subscription.cancelScheduled': "L'abbonamento termina il {cancelDate}.",
+    'canup.subscription.cancelScheduled': "L'abbonamento termina in data {cancelDate}.",
     'canup.subscription.trial': 'Hai una prova gratuita di {appName}.',
-    'canup.subscription.trialEnds': 'La prova termina il {trialEndDate}.',
+    'canup.subscription.trialEnds': 'La prova termina in data {trialEndDate}.',
     'canup.subscription.pastDueTitle': "C'è un problema con il pagamento di {appName}.",
+    'canup.subscription.graceEnds':
+      'Aggiorna la tua carta entro {graceEndDate} per mantenere il tuo abbonamento a {appName}.',
+    'canup.subscription.graceEndsForPlan':
+      'Aggiorna la tua carta entro {graceEndDate} per mantenere {appName} {planName}.',
     'canup.subscription.freePlan': 'Usi il piano gratuito di {appName}.',
+    'canup.subscription.onPlan': 'Usi {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Il tuo abbonamento a {appName} è in pausa.',
+    'canup.subscription.unpaidTitle':
+      'Il tuo abbonamento a {appName} è sospeso perché un pagamento è scaduto.',
     'canup.subscription.subscribe': 'Abbonati a {appName}',
-    'canup.subscription.billingEmail': 'Email di fatturazione: {email}.',
+    'canup.subscription.subscribedAs': 'Abbonamento intestato a {email}.',
     'canup.billing.openFailed': 'Impossibile aprire la pagina di pagamento. Riprova.',
     'canup.billing.openInBrowser': 'Apri questa app in un browser web per gestire il tuo piano.',
     'canup.action.failed': "Impossibile completare l'operazione. Riprova.",
@@ -184,9 +242,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': '{appName} の無料トライアル中です。',
     'canup.subscription.trialEnds': 'トライアルは{trialEndDate}に終了します。',
     'canup.subscription.pastDueTitle': '{appName} のお支払いに問題があります。',
+    'canup.subscription.graceEnds':
+      '{appName} のサブスクリプションを継続するには、{graceEndDate}までにカード情報を更新してください。',
+    'canup.subscription.graceEndsForPlan':
+      '{appName} {planName} を継続するには、{graceEndDate}までにカード情報を更新してください。',
     'canup.subscription.freePlan': '{appName} の無料プランをご利用中です。',
+    'canup.subscription.onPlan': '{appName} {planName} をご利用中です。',
+    'canup.subscription.pausedTitle': '{appName} のサブスクリプションは一時停止中です。',
+    'canup.subscription.unpaidTitle':
+      'お支払いの期限が過ぎているため、{appName} のサブスクリプションは保留中です。',
     'canup.subscription.subscribe': '{appName} のサブスクリプションに登録',
-    'canup.subscription.billingEmail': '請求先メールアドレス：{email}',
+    'canup.subscription.subscribedAs': '{email} で登録済み',
     'canup.billing.openFailed': '請求ページを開けませんでした。もう一度お試しください。',
     'canup.billing.openInBrowser':
       'プランを管理するには、ウェブブラウザでこのアプリを開いてください。',
@@ -207,9 +273,16 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': '{appName} 무료 체험을 이용 중입니다.',
     'canup.subscription.trialEnds': '무료 체험이 {trialEndDate}에 종료됩니다.',
     'canup.subscription.pastDueTitle': '{appName} 결제에 문제가 있습니다.',
+    'canup.subscription.graceEnds':
+      '{appName} 구독을 유지하려면 {graceEndDate}까지 카드 정보를 업데이트하세요.',
+    'canup.subscription.graceEndsForPlan':
+      '{appName} {planName}을(를) 유지하려면 {graceEndDate}까지 카드 정보를 업데이트하세요.',
     'canup.subscription.freePlan': '{appName} 무료 요금제를 이용 중입니다.',
+    'canup.subscription.onPlan': '{appName} {planName}을(를) 이용 중입니다.',
+    'canup.subscription.pausedTitle': '{appName} 구독이 일시 중지되었습니다.',
+    'canup.subscription.unpaidTitle': '결제가 연체되어 {appName} 구독이 보류되었습니다.',
     'canup.subscription.subscribe': '{appName} 구독',
-    'canup.subscription.billingEmail': '결제 이메일: {email}',
+    'canup.subscription.subscribedAs': '{email} 계정으로 구독 중',
     'canup.billing.openFailed': '결제 페이지를 열 수 없습니다. 다시 시도해 주세요.',
     'canup.billing.openInBrowser': '요금제를 관리하려면 웹 브라우저에서 이 앱을 여세요.',
     'canup.action.failed': '작업을 완료할 수 없습니다. 다시 시도해 주세요.',
@@ -228,9 +301,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Anda sedang dalam tempoh percubaan {appName}.',
     'canup.subscription.trialEnds': 'Percubaan tamat pada {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Terdapat masalah dengan pembayaran {appName} anda.',
+    'canup.subscription.graceEnds':
+      'Kemas kini kad anda paling lambat {graceEndDate} untuk mengekalkan langganan {appName} anda.',
+    'canup.subscription.graceEndsForPlan':
+      'Kemas kini kad anda paling lambat {graceEndDate} untuk terus menggunakan {appName} {planName}.',
     'canup.subscription.freePlan': 'Anda menggunakan pelan percuma {appName}.',
+    'canup.subscription.onPlan': 'Anda menggunakan {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Langganan {appName} anda dijeda.',
+    'canup.subscription.unpaidTitle':
+      'Langganan {appName} anda digantung kerana terdapat bayaran yang tertunggak.',
     'canup.subscription.subscribe': 'Langgan {appName}',
-    'canup.subscription.billingEmail': 'E-mel pengebilan: {email}.',
+    'canup.subscription.subscribedAs': 'Melanggan sebagai {email}.',
     'canup.billing.openFailed': 'Tidak dapat membuka halaman pembayaran. Cuba lagi.',
     'canup.billing.openInBrowser': 'Buka aplikasi ini dalam pelayar web untuk mengurus pelan anda.',
     'canup.action.failed': 'Tidak dapat menyelesaikan tindakan ini. Cuba lagi.',
@@ -249,9 +330,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Je gebruikt een proefperiode van {appName}.',
     'canup.subscription.trialEnds': 'Proefperiode eindigt op {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Er is een probleem met je betaling voor {appName}.',
+    'canup.subscription.graceEnds':
+      'Werk je kaart uiterlijk op {graceEndDate} bij om je abonnement op {appName} te behouden.',
+    'canup.subscription.graceEndsForPlan':
+      'Werk je kaart uiterlijk op {graceEndDate} bij om {appName} {planName} te behouden.',
     'canup.subscription.freePlan': 'Je gebruikt het gratis abonnement van {appName}.',
+    'canup.subscription.onPlan': 'Je gebruikt {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Je abonnement op {appName} is gepauzeerd.',
+    'canup.subscription.unpaidTitle':
+      'Je abonnement op {appName} is opgeschort omdat een betaling achterstallig is.',
     'canup.subscription.subscribe': 'Abonneren op {appName}',
-    'canup.subscription.billingEmail': 'Factuur-e-mailadres: {email}.',
+    'canup.subscription.subscribedAs': 'Geabonneerd als {email}.',
     'canup.billing.openFailed': 'Kan de betaalpagina niet openen. Probeer het opnieuw.',
     'canup.billing.openInBrowser': 'Open deze app in een webbrowser om je abonnement te beheren.',
     'canup.action.failed': 'Dat is niet gelukt. Probeer het opnieuw.',
@@ -271,9 +360,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Korzystasz z wersji próbnej {appName}.',
     'canup.subscription.trialEnds': 'Wersja próbna kończy się {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Wystąpił problem z płatnością za {appName}.',
+    'canup.subscription.graceEnds':
+      'Zaktualizuj kartę do {graceEndDate}, aby zachować subskrypcję {appName}.',
+    'canup.subscription.graceEndsForPlan':
+      'Zaktualizuj kartę do {graceEndDate}, aby zachować {appName} {planName}.',
     'canup.subscription.freePlan': 'Korzystasz z darmowego planu {appName}.',
+    'canup.subscription.onPlan': 'Korzystasz z {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Twoja subskrypcja {appName} jest wstrzymana.',
+    'canup.subscription.unpaidTitle':
+      'Twoja subskrypcja {appName} jest zawieszona z powodu zaległej płatności.',
     'canup.subscription.subscribe': 'Subskrybuj {appName}',
-    'canup.subscription.billingEmail': 'E-mail rozliczeniowy: {email}.',
+    'canup.subscription.subscribedAs': 'Subskrypcja przypisana do {email}.',
     'canup.billing.openFailed': 'Nie można otworzyć strony płatności. Spróbuj ponownie.',
     'canup.billing.openInBrowser':
       'Otwórz tę aplikację w przeglądarce internetowej, aby zarządzać swoim planem.',
@@ -294,9 +391,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Você está em um período de avaliação do {appName}.',
     'canup.subscription.trialEnds': 'O período de avaliação termina em {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Há um problema com seu pagamento do {appName}.',
+    'canup.subscription.graceEnds':
+      'Atualize seu cartão até {graceEndDate} para manter sua assinatura do {appName}.',
+    'canup.subscription.graceEndsForPlan':
+      'Atualize seu cartão até {graceEndDate} para manter o {appName} {planName}.',
     'canup.subscription.freePlan': 'Você está no plano gratuito do {appName}.',
+    'canup.subscription.onPlan': 'Você está no {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Sua assinatura do {appName} está pausada.',
+    'canup.subscription.unpaidTitle':
+      'Sua assinatura do {appName} está suspensa porque há um pagamento em atraso.',
     'canup.subscription.subscribe': 'Assinar o {appName}',
-    'canup.subscription.billingEmail': 'E-mail de cobrança: {email}.',
+    'canup.subscription.subscribedAs': 'Assinatura em nome de {email}.',
     'canup.billing.openFailed': 'Não foi possível abrir a página de pagamento. Tente novamente.',
     'canup.billing.openInBrowser': 'Abra este app em um navegador da web para gerenciar seu plano.',
     'canup.action.failed': 'Não foi possível concluir a ação. Tente novamente.',
@@ -316,9 +421,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Ești în perioada de probă pentru {appName}.',
     'canup.subscription.trialEnds': 'Perioada de probă se încheie pe {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Există o problemă cu plata ta pentru {appName}.',
+    'canup.subscription.graceEnds':
+      'Actualizează-ți cardul până pe {graceEndDate} ca să-ți păstrezi abonamentul la {appName}.',
+    'canup.subscription.graceEndsForPlan':
+      'Actualizează-ți cardul până pe {graceEndDate} ca să păstrezi {appName} {planName}.',
     'canup.subscription.freePlan': 'Ești pe planul gratuit {appName}.',
+    'canup.subscription.onPlan': 'Folosești {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Abonamentul tău {appName} este întrerupt temporar.',
+    'canup.subscription.unpaidTitle':
+      'Abonamentul tău {appName} este suspendat din cauza unei plăți restante.',
     'canup.subscription.subscribe': 'Abonează-te la {appName}',
-    'canup.subscription.billingEmail': 'E-mail de facturare: {email}.',
+    'canup.subscription.subscribedAs': 'Abonament asociat cu {email}.',
     'canup.billing.openFailed': 'Pagina de plată nu a putut fi deschisă. Încearcă din nou.',
     'canup.billing.openInBrowser':
       'Deschide această aplicație într-un browser web pentru a-ți gestiona planul.',
@@ -339,9 +452,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Du testar {appName}.',
     'canup.subscription.trialEnds': 'Provperioden avslutas den {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Det finns ett problem med din {appName}-betalning.',
+    'canup.subscription.graceEnds':
+      'Uppdatera ditt kort senast {graceEndDate} för att behålla ditt {appName}-abonnemang.',
+    'canup.subscription.graceEndsForPlan':
+      'Uppdatera ditt kort senast {graceEndDate} för att behålla {appName} {planName}.',
     'canup.subscription.freePlan': 'Du använder {appName}-gratisplanen.',
+    'canup.subscription.onPlan': 'Du använder {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Ditt {appName}-abonnemang är pausat.',
+    'canup.subscription.unpaidTitle':
+      'Ditt {appName}-abonnemang är spärrat eftersom en betalning är försenad.',
     'canup.subscription.subscribe': 'Prenumerera på {appName}',
-    'canup.subscription.billingEmail': 'E-postadress för fakturering: {email}.',
+    'canup.subscription.subscribedAs': 'Prenumererar som {email}.',
     'canup.billing.openFailed': 'Det gick inte att öppna betalsidan. Försök igen.',
     'canup.billing.openInBrowser': 'Öppna appen i en webbläsare för att hantera ditt abonnemang.',
     'canup.action.failed': 'Det gick inte att slutföra åtgärden. Försök igen.',
@@ -361,9 +482,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'คุณกำลังทดลองใช้ {appName}',
     'canup.subscription.trialEnds': 'การทดลองใช้จะสิ้นสุดในวันที่ {trialEndDate}',
     'canup.subscription.pastDueTitle': 'มีปัญหากับการชำระเงิน {appName} ของคุณ',
+    'canup.subscription.graceEnds':
+      'อัปเดตบัตรของคุณภายในวันที่ {graceEndDate} เพื่อใช้การสมัครสมาชิก {appName} ต่อ',
+    'canup.subscription.graceEndsForPlan':
+      'อัปเดตบัตรของคุณภายในวันที่ {graceEndDate} เพื่อใช้ {appName} {planName} ต่อ',
     'canup.subscription.freePlan': 'คุณกำลังใช้แผนฟรีของ {appName}',
+    'canup.subscription.onPlan': 'คุณกำลังใช้ {appName} {planName}',
+    'canup.subscription.pausedTitle': 'การสมัครสมาชิก {appName} ของคุณถูกหยุดไว้ชั่วคราว',
+    'canup.subscription.unpaidTitle':
+      'การสมัครสมาชิก {appName} ของคุณถูกระงับเนื่องจากมียอดชำระที่เลยกำหนด',
     'canup.subscription.subscribe': 'สมัครสมาชิก {appName}',
-    'canup.subscription.billingEmail': 'อีเมลสำหรับการเรียกเก็บเงิน: {email}',
+    'canup.subscription.subscribedAs': 'สมัครสมาชิกในชื่อ {email}',
     'canup.billing.openFailed': 'ไม่สามารถเปิดหน้าการชำระเงินได้ โปรดลองอีกครั้ง',
     'canup.billing.openInBrowser': 'เปิดแอปนี้ในเว็บเบราว์เซอร์เพื่อจัดการแพ็กเกจของคุณ',
     'canup.action.failed': 'ไม่สามารถดำเนินการให้เสร็จสิ้นได้ โปรดลองอีกครั้ง',
@@ -383,9 +512,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': '{appName} deneme süresindesiniz.',
     'canup.subscription.trialEnds': 'Deneme süresi {trialEndDate} tarihinde sona erecek.',
     'canup.subscription.pastDueTitle': '{appName} ödemenizle ilgili bir sorun var.',
+    'canup.subscription.graceEnds':
+      '{appName} aboneliğinizi korumak için kartınızı {graceEndDate} tarihine kadar güncelleyin.',
+    'canup.subscription.graceEndsForPlan':
+      '{appName} {planName} kullanmaya devam etmek için kartınızı {graceEndDate} tarihine kadar güncelleyin.',
     'canup.subscription.freePlan': '{appName} ücretsiz planını kullanıyorsunuz.',
+    'canup.subscription.onPlan': '{appName} {planName} kullanıyorsunuz.',
+    'canup.subscription.pausedTitle': '{appName} aboneliğiniz duraklatıldı.',
+    'canup.subscription.unpaidTitle':
+      'Gecikmiş bir ödeme nedeniyle {appName} aboneliğiniz askıya alındı.',
     'canup.subscription.subscribe': '{appName} aboneliği başlatın',
-    'canup.subscription.billingEmail': 'Fatura e-postası: {email}.',
+    'canup.subscription.subscribedAs': 'Abonelik hesabı: {email}.',
     'canup.billing.openFailed': 'Ödeme sayfası açılamadı. Lütfen tekrar deneyin.',
     'canup.billing.openInBrowser':
       'Planınızı yönetmek için bu uygulamayı bir web tarayıcısında açın.',
@@ -406,9 +543,17 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.trial': 'Bạn đang dùng thử {appName}.',
     'canup.subscription.trialEnds': 'Thời gian dùng thử sẽ kết thúc vào {trialEndDate}.',
     'canup.subscription.pastDueTitle': 'Có sự cố với khoản thanh toán {appName} của bạn.',
+    'canup.subscription.graceEnds':
+      'Hãy cập nhật thẻ của bạn chậm nhất vào {graceEndDate} để giữ gói đăng ký {appName}.',
+    'canup.subscription.graceEndsForPlan':
+      'Hãy cập nhật thẻ của bạn chậm nhất vào {graceEndDate} để tiếp tục dùng {appName} {planName}.',
     'canup.subscription.freePlan': 'Bạn đang dùng gói miễn phí {appName}.',
+    'canup.subscription.onPlan': 'Bạn đang dùng {appName} {planName}.',
+    'canup.subscription.pausedTitle': 'Gói đăng ký {appName} của bạn đang tạm dừng.',
+    'canup.subscription.unpaidTitle':
+      'Gói đăng ký {appName} của bạn đang bị tạm ngưng do có khoản thanh toán quá hạn.',
     'canup.subscription.subscribe': 'Đăng ký {appName}',
-    'canup.subscription.billingEmail': 'Email thanh toán: {email}.',
+    'canup.subscription.subscribedAs': 'Đã đăng ký bằng {email}.',
     'canup.billing.openFailed': 'Không thể mở trang thanh toán. Vui lòng thử lại.',
     'canup.billing.openInBrowser': 'Mở ứng dụng này trong trình duyệt web để quản lý gói của bạn.',
     'canup.action.failed': 'Không thể hoàn tất thao tác. Vui lòng thử lại.',

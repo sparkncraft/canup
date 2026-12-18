@@ -1,5 +1,25 @@
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
+import type { StripeStatusResult } from '@canup/contracts';
+
+/** The Stripe links the API sends for creating a restricted key in each mode. */
+export const CREATE_KEY_URLS: StripeStatusResult['createKeyUrls'] = {
+  test: 'https://dashboard.stripe.com/test/apikeys/create?name=CanUp&permissions[]=rak_product_write',
+  live: 'https://dashboard.stripe.com/apikeys/create?name=CanUp&permissions[]=rak_product_write',
+};
+
+/** `GET /v1/apps/:appId/stripe` for an app with no Stripe key. */
+export const NOT_CONNECTED_STRIPE_STATUS: StripeStatusResult = {
+  state: 'not_connected',
+  maskedKey: null,
+  webhookUrl: null,
+  lastCheckedAt: null,
+  missingPermissions: [],
+  mode: null,
+  keyKind: null,
+  createKeyUrls: CREATE_KEY_URLS,
+  checkoutSettings: null,
+};
 
 // =============================================================================
 // MockCanupClient
@@ -118,12 +138,8 @@ export function resetMockCanupClient(client: MockCanupClient): void {
     updatedAt: '2026-01-01T00:00:00Z',
   });
   client.connectStripe.mockResolvedValue({ connected: true });
-  client.stripeStatus.mockResolvedValue({
-    state: 'not_connected',
-    maskedKey: null,
-    lastCheckedAt: null,
-  });
-  client.disconnectStripe.mockResolvedValue({ disconnected: true });
+  client.stripeStatus.mockResolvedValue(NOT_CONNECTED_STRIPE_STATUS);
+  client.disconnectStripe.mockResolvedValue({ disconnected: true, subscriptionsCanceled: 0 });
 }
 
 /**
@@ -218,10 +234,8 @@ export function createMockCanupClient(overrides?: Partial<MockCanupClient>): Moc
 
     // Stripe
     connectStripe: vi.fn().mockResolvedValue({ connected: true }),
-    stripeStatus: vi
-      .fn()
-      .mockResolvedValue({ state: 'not_connected', maskedKey: null, lastCheckedAt: null }),
-    disconnectStripe: vi.fn().mockResolvedValue({ disconnected: true }),
+    stripeStatus: vi.fn().mockResolvedValue(NOT_CONNECTED_STRIPE_STATUS),
+    disconnectStripe: vi.fn().mockResolvedValue({ disconnected: true, subscriptionsCanceled: 0 }),
 
     ...overrides,
   };

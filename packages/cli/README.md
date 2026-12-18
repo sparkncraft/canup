@@ -18,7 +18,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    npm install
    ```
 
-2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits a month.
+2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits in total.
 
 3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
 
@@ -37,7 +37,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    }
    ```
 
-4. Connect Stripe with a test key (`sk_test_…`):
+4. Connect Stripe in test mode. The command prints a Stripe link that creates a restricted key with exactly the permissions CanUp needs; create the key there and paste it:
 
    ```sh
    npx @canup/cli stripe connect
@@ -102,13 +102,17 @@ The `deps` commands need the language the packages are for: `--language python` 
 
 ### Stripe
 
-| Command                   | Description                                          |
-| ------------------------- | ---------------------------------------------------- |
-| `canup stripe connect`    | Connect your Stripe account, with a test or live key |
-| `canup stripe status`     | Show the Stripe connection                           |
-| `canup stripe disconnect` | Disconnect Stripe                                    |
+| Command                   | Description                                       |
+| ------------------------- | ------------------------------------------------- |
+| `canup stripe connect`    | Connect your Stripe account with a restricted key |
+| `canup stripe status`     | Show the Stripe connection                        |
+| `canup stripe disconnect` | Disconnect Stripe                                 |
 
 `connect` and `disconnect` act as you, with the login from `canup login`. A project's key can't change the Stripe connection.
+
+Before it asks for the key, `connect` prints the Stripe link that creates it. A live key must be restricted (`rk_live_…`); in test mode a secret key (`sk_test_…`) also works.
+
+After a disconnect, subscribers keep their plan until their current billing period ends, plus a few days' grace, then get the free plan; Stripe keeps billing them. Pass `--cancel-subscriptions` to `disconnect` to also set every renewing subscription to end at the end of its current period.
 
 ### In scripts and CI
 

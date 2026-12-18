@@ -33,7 +33,9 @@ const test = baseTest
   })
   .extend('timers', async ({}, { onCleanup }) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    onCleanup(() => vi.useRealTimers());
+    onCleanup(() => {
+      vi.useRealTimers();
+    });
   });
 
 describe('OAuth Callback Server', () => {

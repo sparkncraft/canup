@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 import type { Command } from 'commander';
+import type { CreditInterval, DeployActionResult, PlanStartingQuota } from '@canup/contracts';
 import { requireClient } from '../../config/require-project.js';
 import { getActionsDir } from '../../config/project-config.js';
 import {
@@ -13,6 +14,32 @@ import type { CanupClient } from '../../api-client.js';
 import { error, hint, label, success, info } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { withSpinner } from '../../ui/spinner.js';
+
+/** How a quota reads after its number: "3 in total", "10 a month". */
+const QUOTA_INTERVAL_WORDS: Record<CreditInterval, string> = {
+  daily: 'a day',
+  weekly: 'a week',
+  monthly: 'a month',
+  lifetime: 'in total',
+};
+
+function describeStartingQuota({ planName, quota, interval }: PlanStartingQuota): string {
+  return quota === null
+    ? `${planName} unlimited`
+    : `${planName} ${quota} ${QUOTA_INTERVAL_WORDS[interval]}`;
+}
+
+/**
+ * Tell the developer, on the deploy that published an action, which plans it
+ * was added to with what quota, and where to change it.
+ */
+function reportAddedToPlans(slug: string, result: DeployActionResult): void {
+  if (!result.addedToPlans?.length) return;
+  info(
+    `Added to your plans: ${result.addedToPlans.map(describeStartingQuota).join(', ')}. ` +
+      `Change it in the dashboard under Actions → ${slug} → Quotas.`,
+  );
+}
 
 /**
  * Compute SHA-256 content hash for skip-unchanged comparison.
@@ -75,6 +102,7 @@ async function deploySingle(
   if (!result.lambdaReady) {
     hint('Lambda is being provisioned. First execution may take longer.');
   }
+  reportAddedToPlans(action.name, result);
 }
 
 /**
@@ -118,11 +146,12 @@ async function deployAll(
       continue;
     }
 
-    await withSpinner(
+    const result = await withSpinner(
       `Deploying ${action.name}...`,
       () => client.deployAction(appId, action.name, code, action.language),
       `Deployed ${action.name}`,
     );
+    reportAddedToPlans(action.name, result);
     deployed++;
   }
 
