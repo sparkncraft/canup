@@ -3,7 +3,8 @@ import { Alert, Box, Button, Rows } from '@canva/app-ui-kit';
 import { useAction } from '../hooks/use-action.js';
 import { useCredits } from '../hooks/use-credits.js';
 import { useIntl } from '../internal/i18n/use-intl.js';
-import { actionMessages } from '../internal/i18n/messages.js';
+import { actionMessages, appMessages } from '../internal/i18n/messages.js';
+import { isAppUnavailable } from '../internal/load-failure.js';
 import { ActionCredits } from './ActionCredits.js';
 import { type CanupError, toCanupError } from '@canup/contracts';
 
@@ -37,7 +38,11 @@ function isConnectionFailure(error: CanupError): boolean {
 
 function ActionFailedAlert({ error, onDismiss }: { error: CanupError; onDismiss: () => void }) {
   const intl = useIntl();
-  const message = isConnectionFailure(error) ? actionMessages.offline : actionMessages.failed;
+  const message = isAppUnavailable(error)
+    ? appMessages.unavailable
+    : isConnectionFailure(error)
+      ? actionMessages.offline
+      : actionMessages.failed;
   return (
     <Alert tone="critical" onDismiss={onDismiss}>
       {intl.formatMessage(message)}

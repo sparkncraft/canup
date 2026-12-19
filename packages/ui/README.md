@@ -5,7 +5,7 @@ React components for monetized [Canva apps](https://www.canva.dev/), backed by [
 [![npm](https://img.shields.io/npm/v/@canup/ui)](https://www.npmjs.com/package/@canup/ui)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/sparkncraft/canup/blob/main/LICENSE)
 
-Drop-in components that run your app's actions, show the credits each user has left and sell plans through your own Stripe account. [`@canup/cli`](https://www.npmjs.com/package/@canup/cli) links your app to CanUp.
+Drop-in components that run your app's actions, show how many credits each user has used and sell plans through your own Stripe account. [`@canup/cli`](https://www.npmjs.com/package/@canup/cli) links your app to CanUp.
 
 ## Install
 
@@ -19,7 +19,7 @@ It uses the React, App UI Kit and `react-intl` that apps made from Canva's start
 
 You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-1. Link the app, in its folder. `init` opens your browser to sign in, and `--name` is the name Canva users see.
+1. Link the app, in its folder. `init` opens your browser to sign in, and `--name` is your Canva app's name, which users see in credit and subscription messages.
 
    ```sh
    npx @canup/cli init --name "Caption Studio"
@@ -45,15 +45,17 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    }
    ```
 
-4. Connect Stripe in test mode. The command prints a Stripe link that creates a restricted key with exactly the permissions CanUp needs; create the key there and paste it:
+4. Connect Stripe in test mode. The command prints a Stripe link that creates a secret key with limited access, holding exactly the permissions CanUp needs (older Stripe accounts call it a restricted key); create the key there and paste it:
 
    ```sh
    npx @canup/cli stripe connect
    ```
 
-5. In the dashboard's **Plans**, create a `Pro` plan, add a monthly price, and give `add-caption` a quota of 100 a month.
+5. In Canva's Developer Portal, open **Your apps**, then your app, then **Webhooks**, and set **App uninstall endpoint** to `https://canup.link/canva/uninstall`. When a user uninstalls your app, CanUp then deletes their data and, if they pay, ends their subscription at the end of the period they paid for. If they install the app again, they don't get its free credits again.
 
-6. Preview the app in Canva, click `Subscribe to <your app>` and pay with Stripe's test card `4242 4242 4242 4242`.
+6. In the dashboard's **Plans**, create a `Pro` plan, add a monthly price, and give `add-caption` a quota of 100 a month.
+
+7. Preview the app in Canva, click `Subscribe to <your app>` and pay with Stripe's test card `4242 4242 4242 4242`.
 
 The [full quickstart](https://canup.link/docs/quickstart) has every screen and a check after each step.
 
@@ -78,13 +80,15 @@ It also takes the App UI Kit's `Button` props, such as `variant` and `stretch`.
 
 ### `<ActionCredits action>`
 
-The credits left for one action and when they refresh. When they run out, an alert links to "Buy credits", or to "Manage subscription" for a user whose team has a subscription, a paused or unpaid one included. It renders nothing for an action without a credit limit. "Buy credits" appears only while your app's Stripe key works; "Manage subscription" works as in `<SubscriptionStatus>`.
+How many of one action's credits the user has used, such as "Used 2 of 10 Caption Studio monthly credits", and when they refresh. When they run out, an alert links to "Get more credits", or to "Manage subscription" for a user whose team has a subscription, a paused or unpaid one included. It renders nothing for an action without a credit limit. "Get more credits" appears only while your app's Stripe key works; "Manage subscription" works as in `<SubscriptionStatus>`.
 
 ### `<SubscriptionStatus>`
 
 The user's plan: free, on trial, subscribed, payment past due (with the date to update the card by), or paused or on hold over an unpaid payment, with the link to subscribe or manage it and the account the subscription is under ("Subscribed as {email}."). The subscribe link appears only while your app's Stripe key works; before your app has Stripe connected, a user with no subscription sees nothing.
 
 "Manage subscription" stays while the user's team has a subscription. The member who subscribed goes straight to the Stripe billing portal. Any other member of the team, and everyone while your app's Stripe key is missing or rejected, goes to the portal's sign-in page, where whoever holds the billing email signs in. Every member of the team sees that email in full.
+
+If the credits or the plan can't load, `<ActionCredits>` and `<SubscriptionStatus>` say so with a "Try again" button. If CanUp no longer has your app (for example, it was deleted), they and `<ActionButton>` say "This app is no longer available."
 
 ## Hooks
 
@@ -112,6 +116,7 @@ Canva's [monetization guidelines](https://www.canva.dev/docs/apps/design-guideli
 - The app's name comes from CanUp, with nothing to configure.
 - Where Canva doesn't allow payments, as in its iOS app, the links to pay are replaced by a line asking the user to open the app in a web browser.
 - The text follows the language your user has in Canva, with English as the fallback.
+- When a user uninstalls your app, CanUp deletes their personal and payment data, through the app uninstall endpoint you set in step 5 of the quick start.
 
 The [example app](https://github.com/sparkncraft/canup/tree/main/examples/canva-app) is a complete app.
 

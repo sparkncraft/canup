@@ -312,6 +312,21 @@ describe('ActionButton default failure alert', () => {
     expect((await screen.findByRole('note')).textContent).toContain(OFFLINE);
   });
 
+  test('an app CanUp no longer knows shows that it is no longer available', async () => {
+    failWith(new CanupError('APP_NOT_FOUND', "App 'app-123' not found", 404));
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary">
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    expect((await screen.findByRole('note')).textContent).toContain(
+      'This app is no longer available.',
+    );
+  });
+
   test('an unreadable server response shows the failure sentence, not the connection one', async () => {
     failWith(
       new CanupError(

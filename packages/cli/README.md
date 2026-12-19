@@ -11,7 +11,7 @@ It links your app to CanUp, connects Stripe, and creates, tests and deploys acti
 
 You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-1. Link the app, in its folder. `init` opens your browser to sign in, and `--name` is the name Canva users see.
+1. Link the app, in its folder. `init` opens your browser to sign in, and `--name` is your Canva app's name, which users see in credit and subscription messages.
 
    ```sh
    npx @canup/cli init --name "Caption Studio"
@@ -37,15 +37,17 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    }
    ```
 
-4. Connect Stripe in test mode. The command prints a Stripe link that creates a restricted key with exactly the permissions CanUp needs; create the key there and paste it:
+4. Connect Stripe in test mode. The command prints a Stripe link that creates a secret key with limited access, holding exactly the permissions CanUp needs (older Stripe accounts call it a restricted key); create the key there and paste it:
 
    ```sh
    npx @canup/cli stripe connect
    ```
 
-5. In the dashboard's **Plans**, create a `Pro` plan, add a monthly price, and give `add-caption` a quota of 100 a month.
+5. In Canva's Developer Portal, open **Your apps**, then your app, then **Webhooks**, and set **App uninstall endpoint** to `https://canup.link/canva/uninstall`. When a user uninstalls your app, CanUp then deletes their data and, if they pay, ends their subscription at the end of the period they paid for. If they install the app again, they don't get its free credits again.
 
-6. Preview the app in Canva, click `Subscribe to <your app>` and pay with Stripe's test card `4242 4242 4242 4242`.
+6. In the dashboard's **Plans**, create a `Pro` plan, add a monthly price, and give `add-caption` a quota of 100 a month.
+
+7. Preview the app in Canva, click `Subscribe to <your app>` and pay with Stripe's test card `4242 4242 4242 4242`.
 
 The [full quickstart](https://canup.link/docs/quickstart) has every screen and a check after each step.
 
@@ -102,15 +104,15 @@ The `deps` commands need the language the packages are for: `--language python` 
 
 ### Stripe
 
-| Command                   | Description                                       |
-| ------------------------- | ------------------------------------------------- |
-| `canup stripe connect`    | Connect your Stripe account with a restricted key |
-| `canup stripe status`     | Show the Stripe connection                        |
-| `canup stripe disconnect` | Disconnect Stripe                                 |
+| Command                   | Description                                                        |
+| ------------------------- | ------------------------------------------------------------------ |
+| `canup stripe connect`    | Connect your Stripe account using a secret key with limited access |
+| `canup stripe status`     | Show the Stripe connection                                         |
+| `canup stripe disconnect` | Disconnect Stripe                                                  |
 
 `connect` and `disconnect` act as you, with the login from `canup login`. A project's key can't change the Stripe connection.
 
-Before it asks for the key, `connect` prints the Stripe link that creates it. A live key must be restricted (`rk_live_…`); in test mode a secret key (`sk_test_…`) also works.
+Before it asks for the key, `connect` prints the Stripe link that creates it. A live key must be a secret key with limited access (`rk_live_…`); in test mode a key with full access (`sk_test_…`) also works.
 
 After a disconnect, subscribers keep their plan until their current billing period ends, plus a few days' grace, then get the free plan; Stripe keeps billing them. Pass `--cancel-subscriptions` to `disconnect` to also set every renewing subscription to end at the end of its current period.
 

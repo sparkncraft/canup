@@ -595,7 +595,7 @@ describe('init command', () => {
       await runInit(['--app-id', 'AAFtest']);
 
       expect(output.error).toHaveBeenCalledExactlyOnceWith(
-        'No app name given. Pass --name when not running in a terminal. Your users see it in credit and subscription messages.',
+        "Your Canva app's name is missing. Pass it with --name when not running in a terminal; users see it in credit and subscription messages.",
       );
       expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
       expect(mockPerformLogin).not.toHaveBeenCalled();
@@ -1214,7 +1214,7 @@ describe('init command', () => {
     await program.parseAsync(['init', '--app-id', 'AAFprompt'], { from: 'user' });
 
     expect(mockInput).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('name') }),
+      expect.objectContaining({ message: expect.stringContaining("Canva app's name") }),
     );
     expect(client.registerApp).toHaveBeenCalledWith('AAFprompt', 'Prompted Name');
   });

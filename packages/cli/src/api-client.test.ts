@@ -282,7 +282,7 @@ describe('CanupClient', () => {
       { name: 'a cause without a code', cause: new Error('bad port'), reason: 'bad port' },
       { name: 'a failure without a cause', cause: undefined, reason: 'fetch failed' },
     ])('$name is reported with $reason', async ({ cause, reason }) => {
-      mockFetch.mockRejectedValueOnce(fetchFailed(cause));
+      mockFetch.mockRejectedValue(fetchFailed(cause));
       const client = createClient();
 
       await expect(client.getMe()).rejects.toThrow(`Couldn't reach test.api (${reason}).`);
@@ -317,6 +317,106 @@ describe('CanupClient', () => {
       await expect(client.revokeUserKey('apikey_x', { signal: AbortSignal.abort() })).rejects.toBe(
         aborted,
       );
+    });
+  });
+
+  // ──── Transient transport failures (retried reads) ────
+
+  describe('transient transport failures', () => {
+    const retryTest = test.extend('timers', async ({}, { onCleanup }) => {
+      vi.useFakeTimers();
+      onCleanup(() => {
+        vi.useRealTimers();
+      });
+      return {
+        advance: async (ms: number) => {
+          await vi.advanceTimersByTimeAsync(ms);
+        },
+        /** Runs `promise` to completion while the retry waits elapse. */
+        settle: async <T>(promise: Promise<T>): Promise<T> => {
+          const settled = promise.then(
+            (value) => ({ value }),
+            (error: unknown) => ({ error }),
+          );
+          await vi.runAllTimersAsync();
+          const result = await settled;
+          if ('error' in result) throw result.error;
+          return result.value;
+        },
+      };
+    });
+
+    function transient(code: string): TypeError {
+      return new TypeError('fetch failed', {
+        cause: Object.assign(new Error(`connect ${code}`), { code }),
+      });
+    }
+
+    const USER = { id: '1', email: 'a@b.c', name: null, image: null, createdAt: '' };
+
+    retryTest.for(['ETIMEDOUT', 'ECONNRESET', 'ENETUNREACH'])(
+      'a read that fails with %s is sent again and succeeds',
+      async (code, { timers }) => {
+        mockFetch.mockRejectedValueOnce(transient(code)).mockResolvedValueOnce(okResponse(USER));
+        const client = createClient();
+
+        await expect(timers.settle(client.getMe())).resolves.toEqual(USER);
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    retryTest(
+      'a read that keeps failing is sent three times, then reported',
+      async ({ timers }) => {
+        mockFetch.mockRejectedValue(transient('ETIMEDOUT'));
+        const client = createClient();
+
+        await expect(timers.settle(client.listApps())).rejects.toThrow(
+          "Couldn't reach test.api (ETIMEDOUT).",
+        );
+        expect(mockFetch).toHaveBeenCalledTimes(3);
+      },
+    );
+
+    retryTest('each retry waits longer than the one before', async ({ timers }) => {
+      mockFetch
+        .mockRejectedValueOnce(transient('ECONNRESET'))
+        .mockRejectedValueOnce(transient('ECONNRESET'))
+        .mockResolvedValueOnce(okResponse([]));
+      const client = createClient();
+
+      const pending = client.listApps();
+      await timers.advance(0);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      await timers.advance(250);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      await timers.advance(250);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      await timers.advance(250);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+      await expect(pending).resolves.toEqual([]);
+    });
+
+    retryTest.for([
+      ['POST', (client: CanupClient) => client.registerApp('canva-1', 'Acme')],
+      ['PUT', (client: CanupClient) => client.setSecret('a1', 'KEY', 'value')],
+      ['DELETE', (client: CanupClient) => client.deleteSecret('a1', 'KEY')],
+    ] as const)('a %s is never sent again', async ([, call], { timers }) => {
+      mockFetch.mockRejectedValue(transient('ECONNRESET'));
+
+      await expect(timers.settle(call(createClient()))).rejects.toThrow(
+        "Couldn't reach test.api (ECONNRESET).",
+      );
+      expect(mockFetch).toHaveBeenCalledOnce();
+    });
+
+    retryTest('a failure that is not transient is reported at once', async ({ timers }) => {
+      mockFetch.mockRejectedValue(transient('ECONNREFUSED'));
+
+      await expect(timers.settle(createClient().getMe())).rejects.toThrow(
+        "Couldn't reach test.api (ECONNREFUSED).",
+      );
+      expect(mockFetch).toHaveBeenCalledOnce();
     });
   });
 

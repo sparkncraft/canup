@@ -2,8 +2,10 @@ import { describe, test, expect } from 'vitest';
 import { getTranslations } from './translations.js';
 import {
   actionMessages,
+  appMessages,
   billingMessages,
   creditsMessages,
+  loadMessages,
   subscriptionMessages,
 } from './messages.js';
 
@@ -35,12 +37,14 @@ const ALL_MESSAGES: { id: string; defaultMessage: string }[] = [
   ...Object.values(subscriptionMessages),
   ...Object.values(billingMessages),
   ...Object.values(actionMessages),
+  ...Object.values(appMessages),
+  ...Object.values(loadMessages),
 ];
 
-// The one message that uses an ICU select (the cadence-attributed remaining
-// balance); its `{...}` blocks aren't simple argument placeholders, so it gets a
+// The one message that uses an ICU select (the cadence-attributed credits
+// used); its `{...}` blocks aren't simple argument placeholders, so it gets a
 // dedicated structural check below.
-const SELECT_MESSAGE_ID = 'canup.credits.remaining';
+const SELECT_MESSAGE_ID = 'canup.credits.used';
 
 /** Simple `{name}` argument placeholders referenced by a message. */
 function placeholders(message: string): Set<string> {
@@ -75,7 +79,7 @@ describe('translations', () => {
     }
   });
 
-  test('the remaining-balance select keeps its ICU structure and placeholders in every locale', () => {
+  test('the credits-used select keeps its ICU structure and placeholders in every locale', () => {
     for (const locale of EXPECTED_LOCALES) {
       const msg = getTranslations(locale)[SELECT_MESSAGE_ID];
       expect(msg, `${locale} missing ${SELECT_MESSAGE_ID}`).toContain('{interval, select,');
@@ -83,7 +87,7 @@ describe('translations', () => {
         expect(msg, `${locale} missing select arm "${arm}"`).toContain(arm);
       }
       // Count + attribution placeholders must survive into the select arms.
-      for (const ph of ['{remaining}', '{quota}', '{appName}']) {
+      for (const ph of ['{used}', '{quota}', '{appName}']) {
         expect(msg, `${locale}/${SELECT_MESSAGE_ID} missing ${ph}`).toContain(ph);
       }
     }

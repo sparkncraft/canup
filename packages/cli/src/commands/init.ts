@@ -38,7 +38,7 @@ const NO_APP_ID_MESSAGE =
   'No Canva App ID found. Pass --app-id or set CANVA_APP_ID in .env when not running in a terminal.';
 
 const NO_APP_NAME_MESSAGE =
-  'No app name given. Pass --name when not running in a terminal. Your users see it in credit and subscription messages.';
+  "Your Canva app's name is missing. Pass it with --name when not running in a terminal; users see it in credit and subscription messages.";
 
 /**
  * `CANVA_APP_ID=<value>` in a .env file. The value stays on its line and ends
@@ -82,7 +82,7 @@ async function resolveAppName(nameOption: string | undefined): Promise<string> {
   if (nameOption) return nameOption.trim();
   if (!process.stdin.isTTY) throw new Error(NO_APP_NAME_MESSAGE);
   return input({
-    message: 'App name, as your users see it in credit and subscription messages:',
+    message: "Your Canva app's name (users see it in credit and subscription messages):",
     default: basename(process.cwd()),
     validate: (v) => v.trim().length > 0 || 'Name is required',
   });
@@ -194,7 +194,7 @@ export function registerInitCommand(program: Command): void {
     .command('init')
     .description('Initialize a CanUp project in this directory')
     .option('--app-id <id>', 'Canva App ID (skip interactive prompt)')
-    .option('--name <name>', 'Display name for the app (skip interactive prompt)')
+    .option('--name <name>', "Your Canva app's name (skips the interactive prompt)")
     .action(async (opts: { appId?: string; name?: string }) => {
       if (opts.name !== undefined && !opts.name.trim()) {
         error('--name cannot be empty.');

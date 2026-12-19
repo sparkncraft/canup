@@ -30,7 +30,7 @@ const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) =
 describe('billing CTAs', () => {
   test('BuyCreditsLink renders the attributed label', () => {
     renderWithCanva(<BuyCreditsLink appName="Acme" />);
-    expect(screen.getByText('Buy Acme credits')).toBeTruthy();
+    expect(screen.getByText('Get more Acme credits')).toBeTruthy();
   });
 
   test('SubscribeLink renders the attributed label', () => {
@@ -73,7 +73,7 @@ describe('billing CTAs', () => {
 
   test('clicking mints a fresh link and opens it externally', async () => {
     renderWithCanva(<BuyCreditsLink appName="Acme" />);
-    fireEvent.click(screen.getByText('Buy Acme credits'));
+    fireEvent.click(screen.getByText('Get more Acme credits'));
 
     await waitFor(() => expect(mockFetchSubscribeLink).toHaveBeenCalledOnce());
     await waitFor(() =>
@@ -87,7 +87,7 @@ describe('billing CTAs', () => {
     mockFetchSubscribeLink.mockReturnValue(new Promise<{ url: string }>((r) => (resolve = r)));
 
     renderWithCanva(<BuyCreditsLink appName="Acme" />);
-    const link = screen.getByText('Buy Acme credits');
+    const link = screen.getByText('Get more Acme credits');
     fireEvent.click(link);
     fireEvent.click(link); // in-flight → dropped
 
@@ -98,14 +98,14 @@ describe('billing CTAs', () => {
   test('a mint error surfaces an inline error and leaves the CTA in place', async () => {
     mockFetchSubscribeLink.mockRejectedValueOnce(new Error('network'));
     renderWithCanva(<BuyCreditsLink appName="Acme" />);
-    fireEvent.click(screen.getByText('Buy Acme credits'));
+    fireEvent.click(screen.getByText('Get more Acme credits'));
 
     await waitFor(() => expect(mockFetchSubscribeLink).toHaveBeenCalledOnce());
     expect(mockRequestOpen).not.toHaveBeenCalled();
     // The CTA stays put and the user gets a visible, retryable error — never a
     // dead, silent click.
     expect(screen.getByText("Couldn't open billing. Please try again.")).toBeTruthy();
-    expect(screen.getByText('Buy Acme credits')).toBeTruthy();
+    expect(screen.getByText('Get more Acme credits')).toBeTruthy();
   });
 
   test('managing through the sign-in page opens it as is, without minting a link', async () => {

@@ -56,7 +56,7 @@ describe('stripe connect command', () => {
     expect(output.success).not.toHaveBeenCalled();
   });
 
-  test('an unrestricted test key connects with a note recommending a restricted key and its link', async ({
+  test('a full-access test key connects with a note recommending a key with limited access and its link', async ({
     client,
     output,
   }) => {
@@ -73,11 +73,11 @@ describe('stripe connect command', () => {
     await program.parseAsync(['stripe', 'connect', '--value', 'sk_test_full'], { from: 'user' });
 
     expect(output.hint).toHaveBeenCalledWith(
-      `This key can do anything in your Stripe account. A restricted key holds only what CanUp needs, and live mode takes only a restricted key: ${CREATE_KEY_URLS.test}`,
+      `This key can do anything in your Stripe account. A secret key with limited access holds only what CanUp needs, and live mode takes only a key with limited access: ${CREATE_KEY_URLS.test}`,
     );
   });
 
-  test('a restricted test key connects with no note about restricted keys', async ({
+  test('a limited-access test key connects with no note about key access', async ({
     client,
     output,
   }) => {
@@ -96,7 +96,7 @@ describe('stripe connect command', () => {
     expect(output.hint).toHaveBeenCalledExactlyOnceWith('Test mode: no real payments.');
   });
 
-  test('in a terminal, prints the link that creates the restricted key before asking for it', async ({
+  test('in a terminal, prints the link that creates the key with limited access before asking for it', async ({
     client,
     output,
     processMocks,
@@ -116,7 +116,7 @@ describe('stripe connect command', () => {
 
     expect(client.stripeStatus).toHaveBeenCalledWith('test-app-id');
     expect(output.info).toHaveBeenCalledWith(
-      'Create a restricted key in Stripe with exactly the permissions CanUp needs:',
+      'Create a secret key with limited access in Stripe, with exactly the permissions CanUp needs:',
     );
     expect(processMocks.log).toHaveBeenCalledWith(`  ${CREATE_KEY_URLS.test}`);
     expect(output.hint).toHaveBeenCalledWith(
@@ -243,7 +243,7 @@ describe('stripe connect command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
-  test('an unrestricted live key is refused with the link the API gives for a restricted one', async ({
+  test('a full-access live key is refused with the link the API gives for one with limited access', async ({
     client,
     output,
     processMocks,

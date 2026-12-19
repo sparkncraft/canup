@@ -72,7 +72,7 @@ function BillingLink({ label, url }: { label: string; url?: string }) {
   );
 }
 
-/** "Buy {app} credits" — the exhausted-credits resolution CTA. */
+/** "Get more {app} credits" — the exhausted-credits resolution CTA. */
 export function BuyCreditsLink({ appName }: { appName: string }) {
   const intl = useIntl();
   return <BillingLink label={intl.formatMessage(creditsMessages.buy, { appName })} />;

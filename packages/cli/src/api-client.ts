@@ -64,16 +64,45 @@ function withRetryAfter(err: CanupError, res: Response): CanupError {
   return new RateLimitedError(err, parseRetryAfterSeconds(res.headers.get(RETRY_AFTER_HEADER)));
 }
 
+/** Methods safe to send again after a request got no response: they change nothing on the server. */
+const RETRYABLE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
+
+/** Network failures that are often transient: a stalled or dropped connection, a flapping route. */
+const RETRYABLE_TRANSPORT_CODES: ReadonlySet<string> = new Set([
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'ENETUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/** How many times a retryable request is sent again before its failure is reported. */
+const MAX_TRANSPORT_RETRIES = 2;
+
+/** The wait before the first retry; each later retry waits twice as long. */
+const TRANSPORT_RETRY_BASE_DELAY_MS = 250;
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
- * Why a request got no response. Node's fetch rejects with `TypeError('fetch failed')`
- * and puts the reason in `cause`: an error code such as `ECONNREFUSED`, `ENOTFOUND` or
- * `UND_ERR_CONNECT_TIMEOUT` when there is one, otherwise a message (`bad port`).
+ * Node's fetch rejects with `TypeError('fetch failed')` and puts the reason in
+ * `cause`: an error code such as `ECONNREFUSED`, `ENOTFOUND` or
+ * `UND_ERR_CONNECT_TIMEOUT` when there is one.
  */
-function transportFailureReason(err: unknown): string {
+function transportFailureCode(err: unknown): string | undefined {
   const cause = err instanceof Error ? err.cause : undefined;
-  if (cause instanceof Error) {
-    return 'code' in cause && typeof cause.code === 'string' ? cause.code : cause.message;
-  }
+  return cause instanceof Error && 'code' in cause && typeof cause.code === 'string'
+    ? cause.code
+    : undefined;
+}
+
+/** Why a request got no response: its error code, otherwise a message (`bad port`). */
+function transportFailureReason(err: unknown): string {
+  const code = transportFailureCode(err);
+  if (code) return code;
+  const cause = err instanceof Error ? err.cause : undefined;
+  if (cause instanceof Error) return cause.message;
   return err instanceof Error ? err.message : String(err);
 }
 
@@ -473,20 +502,32 @@ export class CanupClient {
 
   /**
    * The CLI's only `fetch` call, so every request fails the same way when no
-   * response arrives. An `AbortError` passes through for callers that bound a
-   * request with a signal.
+   * response arrives. A read that hits a transient network failure is sent
+   * again, waiting longer each time, before the failure is reported; a write
+   * never is, since the server may have applied it. An `AbortError` passes
+   * through for callers that bound a request with a signal.
    */
   private async send(url: string, init: RequestInit): Promise<Response> {
-    try {
-      return await fetch(url, init);
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') throw err;
-      throw new CanupError(
-        'TRANSPORT_ERROR',
-        `Couldn't reach ${hostOf(url)} (${transportFailureReason(err)}).`,
-        undefined,
-        { cause: err },
-      );
+    const retries = RETRYABLE_METHODS.has((init.method ?? 'GET').toUpperCase())
+      ? MAX_TRANSPORT_RETRIES
+      : 0;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await fetch(url, init);
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') throw err;
+        const code = transportFailureCode(err);
+        if (attempt < retries && code !== undefined && RETRYABLE_TRANSPORT_CODES.has(code)) {
+          await delay(TRANSPORT_RETRY_BASE_DELAY_MS * 2 ** attempt);
+          continue;
+        }
+        throw new CanupError(
+          'TRANSPORT_ERROR',
+          `Couldn't reach ${hostOf(url)} (${transportFailureReason(err)}).`,
+          undefined,
+          { cause: err },
+        );
+      }
     }
   }
 

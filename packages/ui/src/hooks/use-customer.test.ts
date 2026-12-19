@@ -188,7 +188,7 @@ describe('useCustomer', () => {
     expect(result.current.error!.code).toBe('TRANSPORT_ERROR');
   });
 
-  test('warns when the fetch fails, so the silent render-nothing surface is diagnosable', async () => {
+  test('warns when the fetch fails, so the cause is diagnosable', async () => {
     using warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mockFetchCustomer.mockRejectedValue(new Error('Network error'));
 

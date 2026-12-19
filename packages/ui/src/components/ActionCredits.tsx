@@ -10,6 +10,8 @@ import {
   manageRoute,
   type ManageRoute,
 } from '../internal/billing.js';
+import { LoadFailure } from '../internal/load-failure.js';
+import { useReportOnScreen } from '../internal/on-screen.js';
 import type { CustomerSubscriptionStatus } from '@canup/contracts';
 
 export interface ActionCreditsProps {
@@ -52,8 +54,18 @@ function ExhaustedCreditsAlert({
   // access-limitation guideline asks the alert to provide it. A user holding a
   // subscription resolves it there (change or resume it, or wait for the
   // refresh), so they get the manage CTA whenever it has somewhere to go (see
-  // `manageRoute`); "Buy credits" is for an end-user with none, only while
+  // `manageRoute`); "Get more credits" is for an end-user with none, only while
   // billing is available: without it the link dead-ends.
+  const resolution = holdsSubscription ? (
+    manage ? (
+      <ManageSubscriptionLink appName={appName} route={manage} />
+    ) : null
+  ) : billingAvailable ? (
+    <BuyCreditsLink appName={appName} />
+  ) : null;
+  // While this alert carries the link, `SubscriptionStatus` leaves out its own.
+  useReportOnScreen('creditsResolution', resolution != null);
+
   return (
     <Alert tone="critical" title={intl.formatMessage(creditsMessages.exhaustedTitle, { appName })}>
       <Rows spacing="1u">
@@ -62,13 +74,7 @@ function ExhaustedCreditsAlert({
             {intl.formatMessage(creditsMessages.exhaustedRefresh, { resetDate })}
           </Text>
         ) : null}
-        {holdsSubscription ? (
-          manage ? (
-            <ManageSubscriptionLink appName={appName} route={manage} />
-          ) : null
-        ) : billingAvailable ? (
-          <BuyCreditsLink appName={appName} />
-        ) : null}
+        {resolution}
       </Rows>
     </Alert>
   );
@@ -78,16 +84,17 @@ function ExhaustedCreditsAlert({
  * Per-action credit status. Shows the live balance for `action`, attributed with
  * the app name. Renders only when the action is credit-metered (`quota != null`).
  * When the balance is exhausted, renders a critical Alert with a payments-gated
- * CTA, per Canva's Monetization Status pattern: "Buy credits" for an end-user
+ * CTA, per Canva's Monetization Status pattern: "Get more credits" for an end-user
  * without a subscription while the app's billing is available, "Manage
  * subscription" for one who holds one.
  *
  * Waits for the customer resource (which carries `appName`) before rendering, so
- * attribution is never missing; if it can't resolve, the surface is omitted
- * rather than shown unattributed.
+ * attribution is never missing. If the balance or the customer fails to load, it
+ * shows why (the app is gone, or a failure line with a retry) instead of the
+ * placeholder; an action without a credit limit still renders nothing.
  */
 export function ActionCredits({ action }: ActionCreditsProps) {
-  const { data, exhausted, loading: creditsLoading } = useCredits(action);
+  const { data, exhausted, loading: creditsLoading, error: creditsError } = useCredits(action);
   const {
     appName,
     subscriptionStatus,
@@ -95,8 +102,16 @@ export function ActionCredits({ action }: ActionCreditsProps) {
     billingAvailable,
     portalLoginUrl,
     loading: customerLoading,
+    error: customerError,
   } = useCustomer();
   const intl = useIntl();
+
+  // A failure replaces the surface only when there's nothing loaded to show; a
+  // failed background refresh keeps the last good state. The customer only
+  // matters for a credit-metered action.
+  if (data == null && creditsError) return <LoadFailure error={creditsError} />;
+  if (data != null && data.quota == null) return null;
+  if (appName == null && customerError) return <LoadFailure error={customerError} />;
 
   if (creditsLoading || customerLoading) return <TextPlaceholder size="small" />;
 
@@ -128,8 +143,8 @@ export function ActionCredits({ action }: ActionCreditsProps) {
   );
   return (
     <Text alignment="center" tone="secondary" size="small">
-      {intl.formatMessage(creditsMessages.remaining, {
-        remaining: bold('remaining', data.remaining),
+      {intl.formatMessage(creditsMessages.used, {
+        used: bold('used', data.used),
         quota: bold('quota', data.quota),
         appName,
         interval: data.interval ?? 'lifetime',

@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import type { Mock } from 'vitest';
 import type { StripeStatusResult } from '@canup/contracts';
 
-/** The Stripe links the API sends for creating a restricted key in each mode. */
+/** The Stripe links the API sends for creating a secret key with limited access in each mode. */
 export const CREATE_KEY_URLS: StripeStatusResult['createKeyUrls'] = {
   test: 'https://dashboard.stripe.com/test/apikeys/create?name=CanUp&permissions[]=rak_product_write',
   live: 'https://dashboard.stripe.com/apikeys/create?name=CanUp&permissions[]=rak_product_write',

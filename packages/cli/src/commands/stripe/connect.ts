@@ -6,14 +6,14 @@ import { error, hint, info } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { createSpinner } from '../../ui/spinner.js';
 
-/** Secret (`sk_`) and restricted (`rk_`) keys name their kind before the mode. */
+/** Full-access (`sk_`) and limited-access (`rk_`) secret keys name their kind before the mode. */
 const STRIPE_KEY_PREFIX = /^([sr])k_(test|live)_/;
 
 const CREATE_KEY_STEPS = 'Review the key in Stripe, click Create key, then paste it here.';
 
 /**
- * The Stripe link that creates a restricted key with every permission CanUp
- * needs, in the mode of the key already connected (test when none is).
+ * The Stripe link that creates a secret key with limited access, holding every
+ * permission CanUp needs, in the mode of the key already connected (test when none is).
  */
 function createKeyUrl(status: StripeStatusResult): string {
   return status.createKeyUrls[status.mode ?? 'test'];
@@ -57,7 +57,9 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
       }
 
       if (options.value === undefined && process.stdin.isTTY) {
-        info('Create a restricted key in Stripe with exactly the permissions CanUp needs:');
+        info(
+          'Create a secret key with limited access in Stripe, with exactly the permissions CanUp needs:',
+        );
         console.log(`  ${createKeyUrl(status)}`);
         hint(CREATE_KEY_STEPS);
       }
@@ -81,7 +83,7 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
         }
         if (kind === 's' && mode === 'test') {
           hint(
-            `This key can do anything in your Stripe account. A restricted key holds only what CanUp needs, and live mode takes only a restricted key: ${status.createKeyUrls.test}`,
+            `This key can do anything in your Stripe account. A secret key with limited access holds only what CanUp needs, and live mode takes only a key with limited access: ${status.createKeyUrls.test}`,
           );
         }
       } catch (err) {

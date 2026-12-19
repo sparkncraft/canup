@@ -83,15 +83,12 @@ export function useCustomer(): UseCustomerResult {
   const customer: Customer | null = data ?? null;
   const error = queryError ? toCanupError(queryError) : null;
 
-  // The monetization components deliberately render nothing until the customer
-  // resolves (no app name → no compliant, attributed surface). That makes a
-  // failed fetch invisible, so surface it once for the developer to diagnose.
+  // The monetization components show the end-user only that the status failed
+  // to load, so surface the cause once for the developer to diagnose.
   const errorMessage = error?.message ?? null;
   useEffect(() => {
     if (errorMessage) {
-      console.warn(
-        `[canup] couldn't load the customer billing status — monetization components will render nothing until it loads: ${errorMessage}`,
-      );
+      console.warn(`[canup] couldn't load the customer billing status: ${errorMessage}`);
     }
   }, [errorMessage]);
 

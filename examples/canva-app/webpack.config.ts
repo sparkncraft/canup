@@ -1,5 +1,5 @@
 import type { Configuration } from 'webpack';
-import { optimize } from 'webpack';
+import { DefinePlugin, optimize } from 'webpack';
 import path from 'path';
 import TerserPlugin from 'terser-webpack-plugin';
 import type { Configuration as DevServerConfiguration } from 'webpack-dev-server';
@@ -79,6 +79,11 @@ export function buildConfig({
     plugins: [
       // Canva apps must submit a single JS file
       new optimize.LimitChunkCountPlugin({ maxChunks: 1 }),
+      // The CanUp API the app talks to, read when the bundle is built; empty
+      // keeps @canup/ui's default.
+      new DefinePlugin({
+        'process.env.CANUP_API_URL': JSON.stringify(process.env.CANUP_API_URL ?? ''),
+      }),
     ],
     ...buildDevConfig(devConfig),
   };
