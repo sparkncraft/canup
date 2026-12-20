@@ -43,7 +43,7 @@ describe('actions list command', () => {
 
     expect(formatTable).toHaveBeenCalledWith(
       ['Name', 'Language', 'Deployed', 'Updated'],
-      expect.arrayContaining([expect.arrayContaining(['my-action', 'python', 'yes'])]),
+      expect.arrayContaining([expect.arrayContaining(['my-action', 'Python', 'yes'])]),
     );
     expect(processMocks.log).toHaveBeenCalledWith('table-output');
   });
@@ -68,7 +68,7 @@ describe('actions list command', () => {
     await program.parseAsync(['actions', 'list'], { from: 'user' });
 
     expect(formatTable).toHaveBeenCalledWith(expect.any(Array), [
-      ['my-action', 'python', 'yes', '2026-01-02'],
+      ['my-action', 'Python', 'yes', '2026-01-02'],
     ]);
   });
 
@@ -99,7 +99,7 @@ describe('actions list command', () => {
 
     expect(formatTable).toHaveBeenCalledWith(
       ['Name', 'Language', 'Deployed', 'Updated'],
-      expect.arrayContaining([expect.arrayContaining(['draft-action', 'python', 'no'])]),
+      expect.arrayContaining([expect.arrayContaining(['draft-action', 'Python', 'no'])]),
     );
   });
 
@@ -116,9 +116,7 @@ describe('actions list command', () => {
     await program.parseAsync(['actions', 'list'], { from: 'user' });
 
     expect(output.info).toHaveBeenCalledWith('No actions found.');
-    expect(output.hint).toHaveBeenCalledExactlyOnceWith(
-      'Deploy one with `canup actions deploy <name>`.',
-    );
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith('Deploy one with `canup deploy <name>`.');
   });
 
   test('reports rate limiting and exits', async ({ client, output, processMocks }) => {
@@ -180,5 +178,31 @@ describe('actions list command', () => {
     expect(output.error).toHaveBeenCalledExactlyOnceWith(unreachable);
     expect(output.hint).not.toHaveBeenCalled();
     expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  test('names each language as people read it, and a track-only action with a dash and as track only', async ({
+    client,
+    output,
+  }) => {
+    const action = {
+      deployed: true,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-02T00:00:00Z',
+    };
+    client.listActions.mockResolvedValue([
+      { ...action, id: '1', slug: 'node-action', language: 'nodejs' },
+      { ...action, id: '2', slug: 'py-action', language: 'python' },
+      { ...action, id: '3', slug: 'counted', language: null, deployed: false },
+    ]);
+
+    const { Command } = await import('commander');
+    const { registerActionsListAction } = await import('../../commands/actions/list.js');
+    const program = new Command();
+    registerActionsListAction(program.command('actions'));
+    await program.parseAsync(['actions', 'list'], { from: 'user' });
+
+    const rows = output.formatTable.mock.calls[0][1] as string[][];
+    expect(rows.map((row) => row[1])).toEqual(['JavaScript/TypeScript', 'Python', '—']);
+    expect(rows[2][2]).toBe('track only');
   });
 });

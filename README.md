@@ -10,14 +10,20 @@ From a Canva app to a first test subscription.
 
 You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-1. Link the app, in its folder. `init` opens your browser to sign in, and `--name` is the name Canva users see.
+1. Link the app, in its folder. `init` opens your browser to sign in, and `--name` is your Canva app's name, which users see in credit and subscription messages.
 
    ```sh
    npx @canup/cli init --name "Caption Studio"
    npm install
    ```
 
-2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits in total.
+2. Create an action. A track-only action has no code on CanUp: your app runs the feature and CanUp counts each use. It starts with 3 free credits in total.
+
+   ```sh
+   npx @canup/cli actions new add-caption --track-only
+   ```
+
+   You can also create it in the [CanUp dashboard](https://canup.link/apps): your app's **Actions**, **New action**, type **Track only**.
 
 3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
 
@@ -36,15 +42,17 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    }
    ```
 
-4. Connect Stripe in test mode. The command prints a Stripe link that creates a restricted key with exactly the permissions CanUp needs; create the key there and paste it:
+4. Connect Stripe in test mode. The command prints a Stripe link that creates a secret key with limited access, holding exactly the permissions CanUp needs (older Stripe accounts call it a restricted key); create the key there and paste it:
 
    ```sh
    npx @canup/cli stripe connect
    ```
 
-5. In the dashboard's **Plans**, create a `Pro` plan, add a monthly price, and give `add-caption` a quota of 100 a month.
+5. In Canva's Developer Portal, open **Your apps**, then your app, then **Webhooks**, and set **App uninstall endpoint** to `https://canup.link/canva/uninstall`. When a user uninstalls your app, CanUp then deletes their data and, if they pay, ends their subscription at the end of the period they paid for. If they install the app again, they don't get its free credits again.
 
-6. Preview the app in Canva, click `Subscribe to <your app>` and pay with Stripe's test card `4242 4242 4242 4242`.
+6. In the dashboard's **Plans**, create a `Pro` plan, add a monthly price, and give `add-caption` a quota of 100 a month.
+
+7. Preview the app in Canva, click `Subscribe to <your app>` and pay with Stripe's test card `4242 4242 4242 4242`.
 
 The [full quickstart](https://canup.link/docs/quickstart) has every screen and a check after each step.
 
@@ -55,7 +63,7 @@ An action can also run Python or Node.js code on CanUp, so the app needs no serv
 ```sh
 npx @canup/cli actions new generate-text      # Creates canup/actions/generate-text.js
 npx @canup/cli actions test generate-text     # Runs it on your machine
-npx @canup/cli actions deploy generate-text   # Deploys it
+npx @canup/cli deploy generate-text           # Deploys it
 ```
 
 `<ActionButton action="generate-text" params={{ prompt }} onResult={…}>` then runs it and hands you what it returned. [Run code on CanUp](https://canup.link/docs/guides/run-code-on-canup) covers secrets and packages.
@@ -64,8 +72,8 @@ npx @canup/cli actions deploy generate-text   # Deploys it
 
 | Export                 | What it does                                                                                                     |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `<ActionButton>`       | Runs an action on click, shows the credits left under it, and disables itself when they run out                  |
-| `<ActionCredits>`      | The credits left for one action, when they refresh, and a link to get more once they run out                     |
+| `<ActionButton>`       | Runs an action on click, shows the credits used under it, and disables itself when they run out                  |
+| `<ActionCredits>`      | The credits used of one action's quota, when they refresh, and a link to get more once they run out              |
 | `<SubscriptionStatus>` | The user's plan: free, on trial, subscribed, past due, paused or unpaid, with the link to subscribe or manage it |
 | `useAction`            | Runs an action from your own UI, with its loading and error state                                                |
 | `useCredits`           | The live credit balance of one action                                                                            |

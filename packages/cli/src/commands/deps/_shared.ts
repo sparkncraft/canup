@@ -1,9 +1,49 @@
 import type { Language, PackageSpec } from '@canup/contracts';
 import { type CanupClient } from '../../api-client.js';
+import { discoverActions } from '../../config/actions-discovery.js';
+import { getActionsDir, type ProjectConfig } from '../../config/project-config.js';
+import { USAGE_ERROR_EXIT_CODE } from '../../lib/exit-codes.js';
+import { languageLabel } from '../../lib/format.js';
+import { assertLanguage } from '../../lib/options.js';
+import { error, hint } from '../../ui/output.js';
 import { createSpinner } from '../../ui/spinner.js';
 
 export const BUILD_POLL_INTERVAL_MS = 2000;
 export const MAX_LAYER_SIZE_DISPLAY = '250MB';
+
+/** Help text of `-l, --language` on the deps commands. */
+export const DEPS_LANGUAGE_OPTION_DESCRIPTION =
+  'Language: python or nodejs (optional when all your actions use one)';
+
+const PASS_LANGUAGE_HINT = 'Pass `-l nodejs` or `-l python`.';
+
+/**
+ * The language a deps command acts on: `-l` when given, otherwise the one
+ * language every action file in this project uses. Exits 2, saying to pass
+ * `-l`, when the project has no action files or has both languages.
+ */
+export function resolveDepsLanguage(
+  option: string | undefined,
+  { canupDir, config }: { canupDir: string; config: ProjectConfig },
+): Language {
+  if (option !== undefined) {
+    assertLanguage(option);
+    return option;
+  }
+
+  const languages = [
+    ...new Set(discoverActions(getActionsDir(canupDir, config)).map((a) => a.language)),
+  ];
+  if (languages.length === 1) return languages[0];
+
+  if (languages.length === 0) {
+    error('No action files to tell the language from.');
+  } else {
+    error(`Your actions use ${languages.map(languageLabel).join(' and ')}.`);
+  }
+  hint(PASS_LANGUAGE_HINT);
+  process.exit(USAGE_ERROR_EXIT_CODE);
+}
 
 /**
  * Parse package specs like "express@4.18.2", "@types/node@20", "requests==2.31.0"

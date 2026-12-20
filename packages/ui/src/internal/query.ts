@@ -36,3 +36,14 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+/**
+ * Loads again every query that failed before it had any data. Resetting (not
+ * refetching) puts them back in their loading state, so the components show
+ * their placeholder while the retry runs instead of a failure line that looks
+ * unchanged.
+ */
+export const retryFailedQueries = () =>
+  queryClient.resetQueries({
+    predicate: (query) => query.state.status === 'error' && query.state.data === undefined,
+  });

@@ -5,6 +5,8 @@ import { ActionCredits } from './ActionCredits.js';
 import { useCredits } from '../hooks/use-credits.js';
 import { useCustomer } from '../hooks/use-customer.js';
 import type { ManageRoute } from '../internal/billing.js';
+import { useIsOnScreen } from '../internal/on-screen.js';
+import { CanupError } from '@canup/contracts';
 
 vi.mock('../hooks/use-credits.js', () => ({ useCredits: vi.fn() }));
 vi.mock('../hooks/use-customer.js', () => ({ useCustomer: vi.fn() }));
@@ -66,15 +68,13 @@ const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) =
 });
 
 describe('ActionCredits', () => {
-  test('shows remaining credits, count bolded, attributed with the app name', () => {
+  test('shows the credits used of the quota, counts bolded, attributed with the app name', () => {
     renderWithCanva(<ActionCredits action="generate" />);
     // credits() defaults to a monthly interval — the cadence reads as an adjective.
     // The count lives in its own (bold) spans, so assert the assembled text.
-    expect(screen.getByText(/credits left/).textContent).toBe(
-      '12 of 100 Acme monthly credits left',
-    );
+    expect(screen.getByText(/^Used /).textContent).toBe('Used 88 of 100 Acme monthly credits');
     // Each count value is emphasized in its own span, per Canva's pattern.
-    expect(screen.getByText('12')).toBeTruthy();
+    expect(screen.getByText('88')).toBeTruthy();
     expect(screen.getByText('100')).toBeTruthy();
   });
 
@@ -85,9 +85,7 @@ describe('ActionCredits', () => {
   ] as const)('folds the %s cadence into the credit noun', ([interval, word]) => {
     mockUseCredits.mockReturnValue(credits({ interval }));
     renderWithCanva(<ActionCredits action="generate" />);
-    expect(screen.getByText(/credits left/).textContent).toBe(
-      `12 of 100 Acme ${word} credits left`,
-    );
+    expect(screen.getByText(/^Used /).textContent).toBe(`Used 88 of 100 Acme ${word} credits`);
   });
 
   test.for(['lifetime', null] as const)(
@@ -95,12 +93,12 @@ describe('ActionCredits', () => {
     (interval) => {
       mockUseCredits.mockReturnValue(credits({ interval }));
       renderWithCanva(<ActionCredits action="generate" />);
-      expect(screen.getByText(/credits left/).textContent).toBe('12 of 100 Acme credits left');
+      expect(screen.getByText(/^Used /).textContent).toBe('Used 88 of 100 Acme credits');
       expect(screen.queryByText(/daily|weekly|monthly|lifetime/)).toBeNull();
     },
   );
 
-  test('exhausted and unsubscribed still shows Buy credits', () => {
+  test('exhausted and unsubscribed still shows Get more credits', () => {
     mockUseCredits.mockReturnValue(
       credits({ used: 100, remaining: 0, resetAt: '2026-06-15T00:00:00.000Z' }),
     );
@@ -125,6 +123,28 @@ describe('ActionCredits', () => {
     expect(screen.queryByTestId('manage')).toBeNull();
   });
 
+  describe('tells the status block whether its alert carries the link', () => {
+    function LinkOnScreen() {
+      return <div data-testid="probe">{String(useIsOnScreen('creditsResolution'))}</div>;
+    }
+
+    test.for([
+      ['out of credits, with a link', { used: 100, remaining: 0 }, true, 'true'],
+      ['out of credits, nothing to sell', { used: 100, remaining: 0 }, false, 'false'],
+      ['credits left', {}, true, 'false'],
+    ] as const)('%s', ([, balance, billingAvailable, expected]) => {
+      mockUseCredits.mockReturnValue(credits(balance));
+      mockUseCustomer.mockReturnValue(customer({ subscriptionStatus: 'none', billingAvailable }));
+      renderWithCanva(
+        <>
+          <ActionCredits action="generate" />
+          <LinkOnScreen />
+        </>,
+      );
+      expect(screen.getByTestId('probe').textContent).toBe(expected);
+    });
+  });
+
   test('the bold counts raise no React key warning', () => {
     using consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     renderWithCanva(<ActionCredits action="generate" />);
@@ -132,7 +152,7 @@ describe('ActionCredits', () => {
   });
 
   test.for(['active', 'trialing', 'past_due', 'paused', 'unpaid'] as const)(
-    'exhausted while holding a subscription (%s) shows Manage subscription, not Buy credits',
+    'exhausted while holding a subscription (%s) shows Manage subscription, not Get more credits',
     (subscriptionStatus) => {
       mockUseCredits.mockReturnValue(
         credits({ used: 100, remaining: 0, resetAt: '2026-06-15T00:00:00.000Z' }),
@@ -205,5 +225,60 @@ describe('ActionCredits', () => {
     mockUseCredits.mockReturnValue({ ...credits(), data: null, loading: true });
     renderWithCanva(<ActionCredits action="generate" />);
     expect(screen.queryByText(/credits/)).toBeNull();
+  });
+
+  test('a failed balance shows the failure line and Try again instead of the placeholder', () => {
+    mockUseCredits.mockReturnValue({
+      ...credits(),
+      data: null,
+      exhausted: false,
+      error: new CanupError('INTERNAL_ERROR', 'boom', 500),
+    });
+    renderWithCanva(<ActionCredits action="generate" />);
+    expect(screen.getByText("Couldn't load billing details.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  test('a failed customer shows the failure line, even while the balance loads', () => {
+    mockUseCredits.mockReturnValue({ ...credits(), data: null, loading: true });
+    mockUseCustomer.mockReturnValue(
+      customer({ appName: null, error: new CanupError('TRANSPORT_ERROR', 'Failed to fetch') }),
+    );
+    renderWithCanva(<ActionCredits action="generate" />);
+    expect(screen.getByText("Couldn't load billing details.")).toBeTruthy();
+  });
+
+  test('an app CanUp no longer knows says so', () => {
+    mockUseCredits.mockReturnValue({
+      ...credits(),
+      data: null,
+      exhausted: false,
+      error: new CanupError('APP_NOT_FOUND', 'App not found', 404),
+    });
+    renderWithCanva(<ActionCredits action="generate" />);
+    expect(screen.getByText('This app is no longer available.')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  test('an action without a credit limit renders nothing, even if the customer failed', () => {
+    mockUseCredits.mockReturnValue(credits({ quota: null }));
+    mockUseCustomer.mockReturnValue(
+      customer({ appName: null, error: new CanupError('INTERNAL_ERROR', 'boom', 500) }),
+    );
+    renderWithCanva(<ActionCredits action="generate" />);
+    expect(screen.queryByText("Couldn't load billing details.")).toBeNull();
+  });
+
+  test('a failed background refresh keeps the last balance', () => {
+    mockUseCredits.mockReturnValue({
+      ...credits(),
+      error: new CanupError('TRANSPORT_ERROR', 'Failed to fetch'),
+    });
+    mockUseCustomer.mockReturnValue(
+      customer({ error: new CanupError('TRANSPORT_ERROR', 'Failed to fetch') }),
+    );
+    renderWithCanva(<ActionCredits action="generate" />);
+    expect(screen.getByText(/^Used /)).toBeTruthy();
+    expect(screen.queryByText("Couldn't load billing details.")).toBeNull();
   });
 });

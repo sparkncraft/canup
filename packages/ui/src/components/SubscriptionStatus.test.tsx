@@ -1,9 +1,12 @@
 import { describe, expect, test as baseTest, vi } from 'vitest';
-import { screen, cleanup } from '@testing-library/react';
+import { useState } from 'react';
+import { screen, cleanup, fireEvent } from '@testing-library/react';
 import { renderWithCanva } from '#test/setup/ui.js';
 import { SubscriptionStatus } from './SubscriptionStatus.js';
 import { useCustomer } from '../hooks/use-customer.js';
 import type { ManageRoute } from '../internal/billing.js';
+import { useReportOnScreen } from '../internal/on-screen.js';
+import { CanupError } from '@canup/contracts';
 
 vi.mock('../hooks/use-customer.js', () => ({ useCustomer: vi.fn() }));
 // CTAs (gate + mint) and the manage route are unit-tested in billing.test; here
@@ -19,6 +22,10 @@ vi.mock('../internal/billing.js', async (importOriginal) => ({
 }));
 
 const mockUseCustomer = vi.mocked(useCustomer);
+
+/** Whether `later` comes after `earlier` in the document. */
+const follows = (later: Element, earlier: Element) =>
+  Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 const LOGIN_URL = 'https://billing.example.com/p/login/abc';
 const GRACE_ENDS_AT = '2026-07-08T00:00:00.000Z';
@@ -56,8 +63,14 @@ describe('SubscriptionStatus', () => {
     expect(screen.getByTestId('manage').textContent).toBe('Acme');
   });
 
-  test("active with planName reads You're subscribed to App Plan", () => {
+  test("active with planName reads You're subscribed to the plan as named", () => {
     mockUseCustomer.mockReturnValue(customer({ planName: 'Pro' }));
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getByText("You're subscribed to Pro.")).toBeTruthy();
+  });
+
+  test('a plan named after the app names the app once', () => {
+    mockUseCustomer.mockReturnValue(customer({ planName: 'Acme Pro' }));
     renderWithCanva(<SubscriptionStatus />);
     expect(screen.getByText("You're subscribed to Acme Pro.")).toBeTruthy();
   });
@@ -114,7 +127,7 @@ describe('SubscriptionStatus', () => {
     );
     renderWithCanva(<SubscriptionStatus />);
     expect(
-      screen.getByText(`Update your card by ${GRACE_END_DATE} to keep Acme Pro.`),
+      screen.getByText(`Update your card by ${GRACE_END_DATE} to keep your subscription.`),
     ).toBeTruthy();
     expect(screen.getByText('Subscribed as user@example.com.')).toBeTruthy();
   });
@@ -165,20 +178,79 @@ describe('SubscriptionStatus', () => {
       );
       renderWithCanva(<SubscriptionStatus />);
       expect(
-        screen.getByText(`Update your card by ${GRACE_END_DATE} to keep Acme Pro.`),
+        screen.getByText(`Update your card by ${GRACE_END_DATE} to keep your subscription.`),
       ).toBeTruthy();
       expect(screen.getByTestId('manage').textContent).toBe('Acme');
     },
   );
 
-  test('past_due in its grace period without a plan name names the subscription', () => {
+  test('past_due: the alert names the app once in its message, in the title', () => {
     mockUseCustomer.mockReturnValue(
-      customer({ subscriptionStatus: 'past_due', planName: null, graceEndsAt: GRACE_ENDS_AT }),
+      customer({ subscriptionStatus: 'past_due', planName: 'Pro', graceEndsAt: GRACE_ENDS_AT }),
+    );
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getAllByText(/Acme/).map((el) => el.textContent)).toEqual([
+      "There's a problem with your Acme payment.",
+      'Acme',
+    ]);
+  });
+
+  test('past_due: the account line follows the manage CTA', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({ subscriptionStatus: 'past_due', billingEmail: 'user@example.com' }),
     );
     renderWithCanva(<SubscriptionStatus />);
     expect(
-      screen.getByText(`Update your card by ${GRACE_END_DATE} to keep your Acme subscription.`),
-    ).toBeTruthy();
+      follows(screen.getByText('Subscribed as user@example.com.'), screen.getByTestId('manage')),
+    ).toBe(true);
+  });
+
+  test('a scheduled end reads before the manage CTA', () => {
+    mockUseCustomer.mockReturnValue(customer({ cancelAt: '2027-01-19T00:00:00.000Z' }));
+    renderWithCanva(<SubscriptionStatus />);
+    expect(follows(screen.getByTestId('manage'), screen.getByText(/Subscription ends/))).toBe(true);
+  });
+
+  describe('beside an out-of-credits alert that carries the link', () => {
+    function CreditsAlertWithLink() {
+      useReportOnScreen('creditsResolution');
+      return null;
+    }
+
+    test.for([
+      ['active', 'manage'],
+      ['trialing', 'manage'],
+      ['past_due', 'manage'],
+      ['paused', 'manage'],
+      ['none', 'subscribe'],
+    ] as const)('%s leaves its %s link out', ([subscriptionStatus, link]) => {
+      mockUseCustomer.mockReturnValue(customer({ subscriptionStatus }));
+      renderWithCanva(
+        <>
+          <CreditsAlertWithLink />
+          <SubscriptionStatus />
+        </>,
+      );
+      expect(screen.queryByTestId(link)).toBeNull();
+    });
+
+    test('the link comes back once the alert is gone', () => {
+      function Panel() {
+        const [alertShown, setAlertShown] = useState(true);
+        return (
+          <>
+            {alertShown ? <CreditsAlertWithLink /> : null}
+            <button onClick={() => setAlertShown(false)}>Refill</button>
+            <SubscriptionStatus />
+          </>
+        );
+      }
+      mockUseCustomer.mockReturnValue(customer());
+      renderWithCanva(<Panel />);
+      expect(screen.queryByTestId('manage')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Refill' }));
+      expect(screen.getByTestId('manage')).toBeTruthy();
+    });
   });
 
   test('past_due with billing unavailable and no sign-in page: the alert stays, without a manage CTA', () => {
@@ -193,7 +265,7 @@ describe('SubscriptionStatus', () => {
   test('active with billing unavailable and no sign-in page: shows the status without a manage CTA', () => {
     mockUseCustomer.mockReturnValue(customer({ planName: 'Pro', billingAvailable: false }));
     renderWithCanva(<SubscriptionStatus />);
-    expect(screen.getByText("You're subscribed to Acme Pro.")).toBeTruthy();
+    expect(screen.getByText("You're subscribed to Pro.")).toBeTruthy();
     expect(screen.queryByTestId('manage')).toBeNull();
   });
 
@@ -217,7 +289,7 @@ describe('SubscriptionStatus', () => {
       mockUseCustomer.mockReturnValue(customer({ subscriptionStatus, planName: 'Free' }));
       renderWithCanva(<SubscriptionStatus />);
       expect(screen.getByText(title)).toBeTruthy();
-      expect(screen.getByText("You're on Acme Free.")).toBeTruthy();
+      expect(screen.getByText("You're on Free.")).toBeTruthy();
       expect(screen.getByTestId('manage').textContent).toBe('Acme');
       expect(screen.queryByTestId('subscribe')).toBeNull();
     },
@@ -228,7 +300,7 @@ describe('SubscriptionStatus', () => {
       customer({ subscriptionStatus: 'none', planName: 'Starter', billingAvailable: true }),
     );
     renderWithCanva(<SubscriptionStatus />);
-    expect(screen.getByText("You're on Acme Starter.")).toBeTruthy();
+    expect(screen.getByText("You're on Starter.")).toBeTruthy();
     expect(screen.getByTestId('subscribe').textContent).toBe('Acme');
   });
 
@@ -259,5 +331,38 @@ describe('SubscriptionStatus', () => {
     mockUseCustomer.mockReturnValue(customer({ loading: true, subscriptionStatus: null }));
     renderWithCanva(<SubscriptionStatus />);
     expect(screen.queryByText(/subscribed/)).toBeNull();
+  });
+
+  test('a failed load shows the failure line and Try again instead of the placeholder', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({
+        appName: null,
+        subscriptionStatus: null,
+        error: new CanupError('INTERNAL_ERROR', 'boom', 500),
+      }),
+    );
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getByText("Couldn't load billing details.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  test('an app CanUp no longer knows says so', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({
+        appName: null,
+        subscriptionStatus: null,
+        error: new CanupError('APP_NOT_FOUND', 'App not found', 404),
+      }),
+    );
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getByText('This app is no longer available.')).toBeTruthy();
+  });
+
+  test('a failed background refresh keeps the last status', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({ error: new CanupError('TRANSPORT_ERROR', 'Failed to fetch') }),
+    );
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getByText("You're subscribed to Acme.")).toBeTruthy();
   });
 });

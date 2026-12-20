@@ -6,14 +6,14 @@ import { error, hint, info } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { createSpinner } from '../../ui/spinner.js';
 
-/** Secret (`sk_`) and restricted (`rk_`) keys name their kind before the mode. */
+/** Full-access (`sk_`) and limited-access (`rk_`) secret keys name their kind before the mode. */
 const STRIPE_KEY_PREFIX = /^([sr])k_(test|live)_/;
 
 const CREATE_KEY_STEPS = 'Review the key in Stripe, click Create key, then paste it here.';
 
 /**
- * The Stripe link that creates a restricted key with every permission CanUp
- * needs, in the mode of the key already connected (test when none is).
+ * The Stripe link that creates a secret key with limited access, holding every
+ * permission CanUp needs, in the mode of the key already connected (test when none is).
  */
 function createKeyUrl(status: StripeStatusResult): string {
   return status.createKeyUrls[status.mode ?? 'test'];
@@ -56,15 +56,24 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
         return;
       }
 
-      if (options.value === undefined && process.stdin.isTTY) {
-        info('Create a restricted key in Stripe with exactly the permissions CanUp needs:');
+      const showCreateKeyLink = (): void => {
+        info(
+          'Create a secret key with limited access in Stripe, with exactly the permissions CanUp needs:',
+        );
         console.log(`  ${createKeyUrl(status)}`);
+      };
+
+      const prompting = options.value === undefined && process.stdin.isTTY;
+      if (prompting) {
+        showCreateKeyLink();
         hint(CREATE_KEY_STEPS);
       }
 
       const key = await readSecretInput(options.value, { prompt: 'Enter Stripe API key: ' });
 
       if (!key) {
+        // Without a terminal the link was not shown yet; it is where the key comes from.
+        if (!prompting) showCreateKeyLink();
         error('Stripe API key cannot be empty.');
         process.exit(1);
         return;
@@ -81,7 +90,7 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
         }
         if (kind === 's' && mode === 'test') {
           hint(
-            `This key can do anything in your Stripe account. A restricted key holds only what CanUp needs, and live mode takes only a restricted key: ${status.createKeyUrls.test}`,
+            `This key can do anything in your Stripe account. A secret key with limited access holds only what CanUp needs, and live mode takes only a key with limited access: ${status.createKeyUrls.test}`,
           );
         }
       } catch (err) {

@@ -1,6 +1,32 @@
 import { describe, expect, vi, type Mock } from 'vitest';
 import { CanupError } from '@canup/contracts';
-import { test, output, client, project, projectConfig, actionsDiscovery } from '#test/fixtures.js';
+import {
+  test,
+  output,
+  client,
+  project,
+  projectConfig,
+  actionsDiscovery,
+  syncRecord,
+} from '#test/fixtures.js';
+import { contentHash } from '../config/sync-record.js';
+
+/** Every local action file reads as this, unless a test says otherwise. */
+const LOCAL_CODE = 'local code';
+
+const { mockReadFileSync } = vi.hoisted(() => ({
+  mockReadFileSync: vi.fn((): string => 'local code'),
+}));
+
+vi.mock('node:fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs')>()),
+  readFileSync: mockReadFileSync,
+}));
+
+vi.mock('../config/sync-record.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../config/sync-record.js')>()),
+  ...syncRecord,
+}));
 
 vi.mock('../config/require-project.js', () => ({
   requireProject: vi.fn(() => project),
@@ -255,8 +281,8 @@ describe('status command', () => {
     await program.parseAsync(['status'], { from: 'user' });
 
     const consoleOutput = allConsoleOutput(processMocks.log);
-    expect(consoleOutput).toContain('python (2 packages)');
-    expect(consoleOutput).toContain('nodejs (1 package)');
+    expect(consoleOutput).toContain('Python (2 packages)');
+    expect(consoleOutput).toContain('JavaScript/TypeScript (1 package)');
   });
 
   test.for([
@@ -396,8 +422,8 @@ describe('status command', () => {
     await program.parseAsync(['status'], { from: 'user' });
 
     const consoleOutput = allConsoleOutput(processMocks.log);
-    expect(consoleOutput).toContain('python (1 package)');
-    expect(consoleOutput).toContain('nodejs (2 packages)');
+    expect(consoleOutput).toContain('Python (1 package)');
+    expect(consoleOutput).toContain('JavaScript/TypeScript (2 packages)');
   });
 
   test('exercises all timeAgo branches with recent timestamps', async ({
@@ -511,5 +537,148 @@ describe('status command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Status failed: Network timeout');
     expect(processMocks.exit).toHaveBeenCalledWith(1);
+  });
+
+  describe('against the sync record', () => {
+    async function runStatus(args: string[] = []) {
+      const { Command } = await import('commander');
+      const { registerStatusCommand } = await import('../commands/status.js');
+      const program = new Command();
+      registerStatusCommand(program);
+      await program.parseAsync(['status', ...args], { from: 'user' });
+    }
+
+    const deployed = (slug: string, code: string) => ({
+      id: slug,
+      slug,
+      language: 'nodejs' as const,
+      deployed: true,
+      contentHash: contentHash(code),
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    test('an action edited in the dashboard since the last pull or deploy shows as changed in dashboard', async ({
+      client,
+      processMocks,
+      syncRecord,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.discoverActions.mockReturnValue([
+        {
+          name: 'add-border',
+          filePath: '/project/canup/actions/add-border.js',
+          language: 'nodejs',
+        },
+      ]);
+      client.listActions.mockResolvedValue([deployed('add-border', 'dashboard edit')]);
+      syncRecord.readSyncRecord.mockReturnValue({
+        actions: { 'add-border': { hash: contentHash(LOCAL_CODE) } },
+      });
+
+      await runStatus();
+
+      expect(allConsoleOutput(processMocks.log)).toMatch(
+        /add-border +JavaScript\/TypeScript +⚠ changed in dashboard/,
+      );
+    });
+
+    test('an action made track only in the dashboard since the last pull or deploy says so', async ({
+      client,
+      processMocks,
+      syncRecord,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.discoverActions.mockReturnValue([
+        {
+          name: 'add-border',
+          filePath: '/project/canup/actions/add-border.js',
+          language: 'nodejs',
+        },
+      ]);
+      client.listActions.mockResolvedValue([
+        { ...deployed('add-border', ''), language: null, deployed: false, contentHash: null },
+      ]);
+      syncRecord.readSyncRecord.mockReturnValue({
+        actions: { 'add-border': { hash: contentHash(LOCAL_CODE) } },
+      });
+
+      await runStatus();
+
+      expect(allConsoleOutput(processMocks.log)).toMatch(
+        /add-border +JavaScript\/TypeScript +⚠ made track only in dashboard/,
+      );
+    });
+
+    test('an action deleted in the dashboard since the last pull or deploy shows as deleted in dashboard', async ({
+      client,
+      processMocks,
+      syncRecord,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.discoverActions.mockReturnValue([
+        {
+          name: 'add-border',
+          filePath: '/project/canup/actions/add-border.js',
+          language: 'nodejs',
+        },
+      ]);
+      client.listActions.mockResolvedValue([]);
+      syncRecord.readSyncRecord.mockReturnValue({
+        actions: { 'add-border': { hash: contentHash(LOCAL_CODE) } },
+      });
+
+      await runStatus(['--json']);
+
+      expect(JSON.parse(processMocks.log.mock.calls[0][0] as string)).toMatchObject({
+        actions: [{ name: 'add-border', language: 'nodejs', state: 'deleted_remotely' }],
+      });
+    });
+
+    test('an action changed only locally stays deployed', async ({
+      client,
+      processMocks,
+      syncRecord,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.discoverActions.mockReturnValue([
+        {
+          name: 'add-border',
+          filePath: '/project/canup/actions/add-border.js',
+          language: 'nodejs',
+        },
+      ]);
+      client.listActions.mockResolvedValue([deployed('add-border', 'last deploy')]);
+      syncRecord.readSyncRecord.mockReturnValue({
+        actions: { 'add-border': { hash: contentHash('last deploy') } },
+      });
+
+      await runStatus();
+
+      const output = allConsoleOutput(processMocks.log);
+      expect(output).toMatch(/add-border +JavaScript\/TypeScript +✓ deployed/);
+      expect(output).not.toContain('dashboard');
+    });
+
+    test('without a record, a local file that differs from CanUp is not called changed', async ({
+      client,
+      processMocks,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.discoverActions.mockReturnValue([
+        {
+          name: 'add-border',
+          filePath: '/project/canup/actions/add-border.js',
+          language: 'nodejs',
+        },
+      ]);
+      client.listActions.mockResolvedValue([deployed('add-border', 'dashboard edit')]);
+
+      await runStatus();
+
+      expect(allConsoleOutput(processMocks.log)).toMatch(
+        /add-border +JavaScript\/TypeScript +✓ deployed/,
+      );
+    });
   });
 });

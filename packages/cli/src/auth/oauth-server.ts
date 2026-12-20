@@ -85,12 +85,24 @@ export function startCallbackServer(expectedState: string): Promise<CallbackServ
         const error = url.searchParams.get('error');
 
         if (url.searchParams.get('state') !== expectedState) {
-          sendPage(res, 400, 'Bad Request', 'This reply is not for the login in progress.');
+          sendPage(
+            res,
+            400,
+            'error',
+            'Something went wrong',
+            'This reply is not for the login in progress. Run the command again.',
+          );
           return;
         }
 
         if (error === ACCESS_DENIED_ERROR) {
-          sendPage(res, 200, 'Login Cancelled', 'You can close this tab.');
+          sendPage(
+            res,
+            200,
+            'neutral',
+            'Login cancelled',
+            'Nothing changed. You can close this tab.',
+          );
           resolveOutcome!({ ok: false, error: new LoginCancelledError() });
           return;
         }
@@ -99,7 +111,8 @@ export function startCallbackServer(expectedState: string): Promise<CallbackServ
           sendPage(
             res,
             200,
-            'Login Failed',
+            'error',
+            'Login failed',
             escapeHtml(error),
             'You can close this tab and try again.',
           );
@@ -111,14 +124,21 @@ export function startCallbackServer(expectedState: string): Promise<CallbackServ
           sendPage(
             res,
             200,
-            'Return to your terminal',
-            'The CLI is finishing your login. You can close this tab.',
+            'success',
+            'You’re signed in',
+            'Return to your terminal to continue. You can close this tab.',
           );
           resolveOutcome!({ ok: true, result: { code } });
           return;
         }
 
-        sendPage(res, 400, 'Bad Request', 'Missing code in the callback URL.');
+        sendPage(
+          res,
+          400,
+          'error',
+          'Something went wrong',
+          'The reply has no login code. Run the command again.',
+        );
         return;
       }
 
@@ -160,20 +180,66 @@ export function startCallbackServer(expectedState: string): Promise<CallbackServ
   });
 }
 
-/** Serve a minimal page; `paragraphs` are HTML, so escape any untrusted text first. */
+/**
+ * The look of every page the callback server serves: system fonts, the
+ * browser's light or dark theme, nothing loaded from elsewhere.
+ */
+const PAGE_STYLE = `
+:root { color-scheme: light dark; --bg: #f6f7f9; --card: #ffffff; --text: #16181d; --muted: #5c6370; --border: #e3e6eb; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121417; --card: #1c1f24; --text: #eceef2; --muted: #a1a8b3; --border: #2c3038; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { width: 100%; max-width: 420px; padding: 32px; text-align: center;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+.brand { margin: 0 0 16px; font-size: 14px; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); }
+h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.3; }
+p { margin: 8px 0 0; color: var(--muted); }
+.brand { display: inline-flex; align-items: center; gap: 8px; }
+.mark { width: 20px; height: 20px; border-radius: 6px; background: #7c3aed; color: #fff;
+  font-size: 12px; font-weight: 700; line-height: 20px; }
+.icon { width: 48px; height: 48px; margin: 0 auto 16px; display: block; }
+.success { color: #16a34a; } .error { color: #dc2626; } .neutral { color: var(--muted); }
+`;
+
+/** How the page's outcome reads at a glance. */
+type PageTone = 'success' | 'error' | 'neutral';
+
+/** One circled glyph per tone, drawn in the tone's color. */
+const TONE_ICON_PATH: Record<PageTone, string> = {
+  success: 'M8 12.5l2.5 2.5L16 9.5',
+  error: 'M9 9l6 6M15 9l-6 6',
+  neutral: 'M8 12h8',
+};
+
+function toneIcon(tone: PageTone): string {
+  return `<svg class="icon ${tone}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="${TONE_ICON_PATH[tone]}"/></svg>`;
+}
+
+/** Serve a page; `paragraphs` are HTML, so escape any untrusted text first. */
 function sendPage(
   res: ServerResponse,
   status: number,
+  tone: PageTone,
   title: string,
   ...paragraphs: string[]
 ): void {
-  res.writeHead(status, { 'Content-Type': 'text/html' });
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(`<!DOCTYPE html>
-<html><head><title>${title}</title></head>
-<body style="font-family: sans-serif; text-align: center; padding: 60px;">
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · CanUp</title>
+<style>${PAGE_STYLE}</style>
+</head><body><main>
+<p class="brand"><span class="mark" aria-hidden="true">C</span>CanUp CLI</p>
+${toneIcon(tone)}
 <h1>${title}</h1>
 ${paragraphs.map((paragraph) => `<p>${paragraph}</p>`).join('\n')}
-</body></html>`);
+</main></body></html>`);
 }
 
 /** Escape HTML special characters to prevent XSS in error messages */

@@ -1,3 +1,5 @@
+import type { Language } from '@canup/contracts';
+
 /**
  * Format milliseconds into a human-readable duration string.
  * Sub-second values render as `<n>ms`; longer ones as `<n.n>s`.
@@ -23,4 +25,20 @@ export function formatDate(iso: string): string {
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   return `${formatDate(iso)} ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+}
+
+/** A count with its noun: "1 action", "3 actions". */
+export function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+/** How each action language is named to people; options and the API use the key. */
+const LANGUAGE_LABELS: Record<Language, string> = {
+  nodejs: 'JavaScript/TypeScript',
+  python: 'Python',
+};
+
+/** An action language as people read it; `—` for a track-only action, which has no code. */
+export function languageLabel(language: Language | null): string {
+  return language === null ? '—' : LANGUAGE_LABELS[language];
 }

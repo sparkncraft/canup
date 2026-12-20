@@ -1,5 +1,16 @@
-import { describe, expect, vi } from 'vitest';
-import { test, output, project, projectConfig } from '#test/fixtures.js';
+import { describe, expect, vi, type Mock } from 'vitest';
+import { CanupError } from '@canup/contracts';
+import {
+  test,
+  output,
+  client,
+  spinner,
+  project,
+  projectConfig,
+  actionsDiscovery,
+  syncRecord,
+  type MockSpinner,
+} from '#test/fixtures.js';
 
 const { mockExistsSync, mockWriteFileSync, mockMkdirSync } = vi.hoisted(() => ({
   mockExistsSync: vi.fn(),
@@ -9,9 +20,19 @@ const { mockExistsSync, mockWriteFileSync, mockMkdirSync } = vi.hoisted(() => ({
 
 vi.mock('../../config/require-project.js', () => ({
   requireProject: vi.fn(() => project),
+  requireClient: vi.fn(() => ({ ...project, client })),
 }));
 
 vi.mock('../../config/project-config.js', () => projectConfig);
+
+vi.mock('../../config/actions-discovery.js', () => actionsDiscovery);
+
+vi.mock('../../config/sync-record.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../config/sync-record.js')>()),
+  ...syncRecord,
+}));
+
+vi.mock('../../ui/spinner.js', () => spinner);
 
 vi.mock('../../ui/output.js', () => output);
 
@@ -215,4 +236,138 @@ describe('actions new command', () => {
       expect.stringContaining('Hello from greeting!'),
     );
   });
+
+  test('a new file forgets an earlier action of that name in the sync record', async ({
+    syncRecord,
+  }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    mockExistsSync.mockReturnValue(false);
+
+    await runNew('add-border');
+
+    expect(syncRecord.forgetSynced).toHaveBeenCalledExactlyOnceWith('/project/canup', 'add-border');
+  });
+
+  describe('--track-only', () => {
+    test('creates the action on CanUp without code, writes no file, and says what to add', async ({
+      client,
+      spinner,
+      output,
+      processMocks,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      client.listActions.mockResolvedValue([]);
+      client.createTrackOnlyAction.mockResolvedValue({
+        action: { slug: 'add-caption', language: null, deployed: false, contentHash: null },
+        lambdaReady: true,
+        addedToPlans: [{ planName: 'Free', quota: 3, interval: 'lifetime' }],
+      });
+
+      await runNew('add-caption', '--track-only');
+
+      expect(client.createTrackOnlyAction).toHaveBeenCalledExactlyOnceWith(
+        'test-app-id',
+        'add-caption',
+      );
+      expect(spinner.createSpinner).toHaveBeenCalledExactlyOnceWith('Creating add-caption...');
+      expect(startedSpinner(spinner).succeed).toHaveBeenCalledExactlyOnceWith(
+        'Created add-caption on CanUp (track only)',
+      );
+      expect(mockWriteFileSync).not.toHaveBeenCalled();
+      expect(output.info).toHaveBeenCalledWith(
+        'Added to your plans: Free 3 in total. Change it in the dashboard under Actions → add-caption → Quotas.',
+      );
+      expect(output.hint).toHaveBeenCalledWith(
+        'Add <ActionButton action="add-caption"> to your app; each click uses one credit.',
+      );
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test('refuses a name CanUp already has, changing nothing, the spinner ending in fail', async ({
+      client,
+      output,
+      processMocks,
+      spinner,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      client.listActions.mockResolvedValue([{ slug: 'add-border', contentHash: 'abc' }]);
+      processMocks.exit.mockImplementation(() => {
+        throw new Error('process.exit');
+      });
+
+      await expect(runNew('add-border', '--track-only')).rejects.toThrow('process.exit');
+
+      expect(output.error).toHaveBeenCalledWith('CanUp already has an action named add-border.');
+      expect(client.createTrackOnlyAction).not.toHaveBeenCalled();
+      expect(spinner.createSpinner).toHaveBeenCalledExactlyOnceWith('Creating add-border...');
+      expect(startedSpinner(spinner).fail).toHaveBeenCalledWith('Creating add-border...');
+      expect(startedSpinner(spinner).succeed).not.toHaveBeenCalled();
+    });
+
+    test('refuses a name this project has a file for', async ({ client, output, processMocks }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.resolveActionByName.mockReturnValue({
+        name: 'add-border',
+        filePath: '/project/canup/actions/add-border.js',
+        language: 'nodejs',
+      });
+      processMocks.exit.mockImplementation(() => {
+        throw new Error('process.exit');
+      });
+
+      await expect(runNew('add-border', '--track-only')).rejects.toThrow('process.exit');
+
+      expect(output.error).toHaveBeenCalledWith('canup/actions/add-border.js already exists.');
+      expect(output.hint).toHaveBeenCalledWith(
+        'Deploy it with `canup deploy add-border`, or delete it to make add-border track only.',
+      );
+      expect(client.createTrackOnlyAction).not.toHaveBeenCalled();
+    });
+
+    test('an API error is reported and exits 1', async ({
+      client,
+      output,
+      processMocks,
+      spinner,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      client.listActions.mockResolvedValue([]);
+      client.createTrackOnlyAction.mockRejectedValue(
+        new CanupError('INTERNAL_ERROR', 'Server error', 500),
+      );
+
+      await runNew('add-caption', '--track-only');
+
+      expect(output.error).toHaveBeenCalledWith('Server error');
+      expect(startedSpinner(spinner).fail).toHaveBeenCalledExactlyOnceWith(
+        'Creating add-caption...',
+      );
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+    });
+
+    test('still checks the name', async ({ client, output, processMocks }) => {
+      processMocks.exit.mockImplementation(() => {
+        throw new Error('process.exit');
+      });
+
+      await expect(runNew('Add Caption', '--track-only')).rejects.toThrow('process.exit');
+
+      expect(output.error).toHaveBeenCalledWith('Invalid action name: Add Caption');
+      expect(processMocks.exit).toHaveBeenCalledWith(2);
+      expect(client.createTrackOnlyAction).not.toHaveBeenCalled();
+    });
+  });
 });
+
+async function runNew(...args: string[]): Promise<void> {
+  const { Command } = await import('commander');
+  const { registerActionsNewAction } = await import('../../commands/actions/new.js');
+  const program = new Command();
+  registerActionsNewAction(program.command('actions'));
+  await program.parseAsync(['actions', 'new', ...args], { from: 'user' });
+}
+
+/** The spinner double the command started. */
+function startedSpinner(spinner: MockSpinner): { succeed: Mock; fail: Mock } {
+  return spinner.createSpinner.mock.results[0]?.value as { succeed: Mock; fail: Mock };
+}

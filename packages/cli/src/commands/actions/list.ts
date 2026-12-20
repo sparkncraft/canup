@@ -1,9 +1,12 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
-import { formatDate } from '../../lib/format.js';
+import { formatDate, languageLabel } from '../../lib/format.js';
 import { error, info, hint, formatTable } from '../../ui/output.js';
 import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
+
+/** A track-only action has no code to deploy: it counts credits as soon as it exists. */
+const TRACK_ONLY_LABEL = 'track only';
 
 export function registerActionsListAction(actionsCommand: Command): void {
   actionsCommand
@@ -23,7 +26,7 @@ export function registerActionsListAction(actionsCommand: Command): void {
 
         if (actions.length === 0) {
           info('No actions found.');
-          hint('Deploy one with `canup actions deploy <name>`.');
+          hint('Deploy one with `canup deploy <name>`.');
           return;
         }
 
@@ -31,8 +34,8 @@ export function registerActionsListAction(actionsCommand: Command): void {
           ['Name', 'Language', 'Deployed', 'Updated'],
           actions.map((a) => [
             a.slug,
-            a.language ?? '—',
-            a.deployed ? 'yes' : 'no',
+            languageLabel(a.language),
+            a.language === null ? TRACK_ONLY_LABEL : a.deployed ? 'yes' : 'no',
             formatDate(a.updatedAt),
           ]),
         );

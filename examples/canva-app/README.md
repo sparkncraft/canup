@@ -42,7 +42,7 @@ Run every command from the root of this repository.
 5. Deploy the example action:
 
    ```bash
-   canup --cwd examples/canva-app actions deploy generate-text
+   canup --cwd examples/canva-app deploy generate-text
    ```
 
 6. Start the dev server:
@@ -52,6 +52,8 @@ Run every command from the root of this repository.
    ```
 
    The dev server runs on `http://localhost:8080`. If you preview in Safari, start with `pnpm -C examples/canva-app start --use-https` instead and bypass the self-signed cert warning each time.
+
+   To point the app at another CanUp API, such as one you run locally, set `CANUP_API_URL` in `.env`. The dev server reads `.env`; `pnpm build` reads only the shell's environment, so a local URL in `.env` never reaches a production bundle.
 
 7. Open the [Canva Developer Portal](https://www.canva.dev/) and preview your app.
 

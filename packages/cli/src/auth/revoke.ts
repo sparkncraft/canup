@@ -1,6 +1,6 @@
 import { isCanupError } from '@canup/contracts';
 import { CanupClient } from '../api-client.js';
-import type { UserCredentials } from './token-store.js';
+import type { StoredProjectKey, UserCredentials } from './token-store.js';
 
 /**
  * How long a key revoke may take before it is given up. Long enough for a slow
@@ -10,6 +10,12 @@ export const REVOKE_TIMEOUT_MS = 5_000;
 
 /** The dashboard page where a user revokes a user key by hand. */
 export const USER_KEYS_PAGE = 'Account, API keys';
+
+/** The dashboard page where a user revokes a project key by hand. */
+export const PROJECT_KEYS_PAGE = 'Config, API keys';
+
+/** Why a project key saved without its id cannot be revoked from here. */
+const NO_KEY_ID_REASON = 'it was saved without its id by an older CLI';
 
 export type RevokeOutcome = { revoked: true } | { revoked: false; reason: string };
 
@@ -27,6 +33,28 @@ export function revokeStoredUserKey({ userKey, keyId }: UserCredentials): Promis
       await client.revokeUserKey(keyId, { signal });
     } catch (err) {
       if (isCanupError(err) && err.httpStatus === 401) return;
+      throw err;
+    }
+  });
+}
+
+/**
+ * Revoke a stored project key on the server, with that key itself: an app key
+ * may revoke its own row. A 401 (the key no longer authenticates) or a 404
+ * (the key or its app is gone) leaves nothing to revoke.
+ */
+export function revokeStoredProjectKey({
+  appId,
+  apiKey,
+  keyId,
+}: StoredProjectKey): Promise<RevokeOutcome> {
+  if (!keyId) return Promise.resolve({ revoked: false, reason: NO_KEY_ID_REASON });
+  const client = new CanupClient({ token: apiKey });
+  return revokeWithTimeout(async (signal) => {
+    try {
+      await client.revokeAppKey(appId, keyId, { signal });
+    } catch (err) {
+      if (isCanupError(err) && (err.httpStatus === 401 || err.httpStatus === 404)) return;
       throw err;
     }
   });

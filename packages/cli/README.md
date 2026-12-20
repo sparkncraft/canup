@@ -11,14 +11,20 @@ It links your app to CanUp, connects Stripe, and creates, tests and deploys acti
 
 You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-1. Link the app, in its folder. `init` opens your browser to sign in, and `--name` is the name Canva users see.
+1. Link the app, in its folder. `init` opens your browser to sign in, and `--name` is your Canva app's name, which users see in credit and subscription messages.
 
    ```sh
    npx @canup/cli init --name "Caption Studio"
    npm install
    ```
 
-2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits in total.
+2. Create an action. A track-only action has no code on CanUp: your app runs the feature and CanUp counts each use. It starts with 3 free credits in total.
+
+   ```sh
+   npx @canup/cli actions new add-caption --track-only
+   ```
+
+   You can also create it in the [CanUp dashboard](https://canup.link/apps): your app's **Actions**, **New action**, type **Track only**.
 
 3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
 
@@ -37,15 +43,17 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    }
    ```
 
-4. Connect Stripe in test mode. The command prints a Stripe link that creates a restricted key with exactly the permissions CanUp needs; create the key there and paste it:
+4. Connect Stripe in test mode. The command prints a Stripe link that creates a secret key with limited access, holding exactly the permissions CanUp needs (older Stripe accounts call it a restricted key); create the key there and paste it:
 
    ```sh
    npx @canup/cli stripe connect
    ```
 
-5. In the dashboard's **Plans**, create a `Pro` plan, add a monthly price, and give `add-caption` a quota of 100 a month.
+5. In Canva's Developer Portal, open **Your apps**, then your app, then **Webhooks**, and set **App uninstall endpoint** to `https://canup.link/canva/uninstall`. When a user uninstalls your app, CanUp then deletes their data and, if they pay, ends their subscription at the end of the period they paid for. If they install the app again, they don't get its free credits again.
 
-6. Preview the app in Canva, click `Subscribe to <your app>` and pay with Stripe's test card `4242 4242 4242 4242`.
+6. In the dashboard's **Plans**, create a `Pro` plan, add a monthly price, and give `add-caption` a quota of 100 a month.
+
+7. Preview the app in Canva, click `Subscribe to <your app>` and pay with Stripe's test card `4242 4242 4242 4242`.
 
 The [full quickstart](https://canup.link/docs/quickstart) has every screen and a check after each step.
 
@@ -56,7 +64,7 @@ An action can also run Python or Node.js code on CanUp. Create it here instead o
 ```sh
 npx @canup/cli actions new generate-text      # Creates canup/actions/generate-text.js
 npx @canup/cli actions test generate-text     # Runs it on your machine
-npx @canup/cli actions deploy generate-text   # Deploys it
+npx @canup/cli deploy generate-text           # Deploys it
 ```
 
 ## Commands
@@ -65,26 +73,27 @@ Run each one as `npx @canup/cli <command>`. The tables use the short name, `canu
 
 ### Project
 
-| Command             | Description                                                                                                                                                       |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `canup init`        | Initialize a project (auto-login, app linking, dependency setup). Re-run it in a linked project to get a new API key on another machine or after a key is revoked |
-| `canup login`       | Log in to CanUp in your browser                                                                                                                                   |
-| `canup logout`      | Log out: revoke this machine's key and remove the project keys stored on it                                                                                       |
-| `canup whoami`      | Show the current user                                                                                                                                             |
-| `canup status`      | Show the project and each action: deployed, not deployed, local only or track only                                                                                |
-| `canup pull [slug]` | Download deployed action scripts, all of them or one                                                                                                              |
+| Command               | Description                                                                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `canup init`          | Initialize a project (auto-login, app linking, dependency setup). Re-run it in a linked project to get a new API key on another machine or after a key is revoked |
+| `canup login`         | Log in to CanUp in your browser                                                                                                                                   |
+| `canup logout`        | Log out: revoke the keys stored on this machine and remove them                                                                                                   |
+| `canup whoami`        | Show the current user                                                                                                                                             |
+| `canup status`        | Show the project and each action: deployed, not deployed, local only, track only, or changed in the dashboard                                                     |
+| `canup pull [slug]`   | Download deployed action scripts, all of them or one; `--force` replaces local files that differ                                                                  |
+| `canup deploy [name]` | Deploy changed actions; the same command as `canup actions deploy`                                                                                                |
 
 ### Actions
 
-| Command                            | Description                                                                      |
-| ---------------------------------- | -------------------------------------------------------------------------------- |
-| `canup actions new <name>`         | Scaffold a new action, in JavaScript or with `--language python`                 |
-| `canup actions test <name>`        | Run an action on your machine, or on AWS Lambda with `--remote`                  |
-| `canup actions deploy [name]`      | Deploy an action to AWS Lambda; without a name, every changed one                |
-| `canup actions run <name>`         | Invoke a deployed action                                                         |
-| `canup actions list`               | List the app's actions                                                           |
-| `canup actions invocations <name>` | View invocation history (`--search <term>` to filter, `--id <uuid>` for one run) |
-| `canup actions remove <name>`      | Remove a deployed action                                                         |
+| Command                            | Description                                                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `canup actions new <name>`         | Create an action file, in JavaScript or with `--language python`; with `--track-only`, an action on CanUp that your app runs itself |
+| `canup actions test <name>`        | Run an action on your machine, or on CanUp with `--remote`                                                                          |
+| `canup actions deploy [name]`      | Deploy an action to CanUp; without a name, every changed one                                                                        |
+| `canup actions run <name>`         | Run a deployed action on CanUp; it uses no credits and is listed as a test run                                                      |
+| `canup actions list`               | List the app's actions                                                                                                              |
+| `canup actions invocations <name>` | View invocation history (`--search <term>` to filter, `--id <uuid>` for one run)                                                    |
+| `canup actions remove <name>`      | Remove an action from CanUp and delete its local file                                                                               |
 
 ### Secrets and dependencies
 
@@ -98,21 +107,31 @@ Run each one as `npx @canup/cli <command>`. The tables use the short name, `canu
 | `canup deps remove <pkg>`    | Remove a package                                                 |
 | `canup deps clear`           | Remove every package of one language                             |
 
-The `deps` commands need the language the packages are for: `--language python` or `--language nodejs`.
+The `deps` commands act on the language your actions use. When the project has actions in both languages, or none yet, pass it: `--language python` or `--language nodejs`.
 
 ### Stripe
 
-| Command                   | Description                                       |
-| ------------------------- | ------------------------------------------------- |
-| `canup stripe connect`    | Connect your Stripe account with a restricted key |
-| `canup stripe status`     | Show the Stripe connection                        |
-| `canup stripe disconnect` | Disconnect Stripe                                 |
+| Command                   | Description                                                        |
+| ------------------------- | ------------------------------------------------------------------ |
+| `canup stripe connect`    | Connect your Stripe account using a secret key with limited access |
+| `canup stripe status`     | Show the Stripe connection and its mode, test or live              |
+| `canup stripe disconnect` | Disconnect Stripe                                                  |
 
 `connect` and `disconnect` act as you, with the login from `canup login`. A project's key can't change the Stripe connection.
 
-Before it asks for the key, `connect` prints the Stripe link that creates it. A live key must be restricted (`rk_live_…`); in test mode a secret key (`sk_test_…`) also works.
+Before it asks for the key, `connect` prints the Stripe link that creates it. A live key must be a secret key with limited access (`rk_live_…`); in test mode a key with full access (`sk_test_…`) also works.
 
 After a disconnect, subscribers keep their plan until their current billing period ends, plus a few days' grace, then get the free plan; Stripe keeps billing them. Pass `--cancel-subscriptions` to `disconnect` to also set every renewing subscription to end at the end of its current period.
+
+### The CLI and the dashboard
+
+You can edit and delete actions in the dashboard too. `pull` and `deploy` record in `canup/sync.json` the code CanUp held when they last ran; commit it with the rest of `canup/`. When an action was changed, deleted or made track only in the dashboard since then, `deploy` leaves it alone, says so and exits 1, instead of overwriting the dashboard's version:
+
+- Changed in the dashboard: `canup pull <name> --force` takes the dashboard's version into your file; `canup deploy <name> --force` replaces it with yours.
+- Deleted in the dashboard: `canup actions remove <name>` deletes your local file too; `canup deploy <name> --force` creates the action again.
+- Made track only in the dashboard: delete the local file to keep it that way; `canup deploy <name> --force` gives it your code again.
+
+`canup status` shows both cases. `canup actions remove` deletes the local file too, so the next deploy doesn't bring the action back.
 
 ### In scripts and CI
 

@@ -19,3 +19,6 @@ declare module '*.jpeg' {
   const content: string;
   export default content;
 }
+
+// The CanUp API origin @canup/ui reads at run time (see src/index.tsx)
+declare var __canup_url: string | undefined;

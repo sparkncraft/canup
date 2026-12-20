@@ -107,6 +107,28 @@ const NODE_ARGS = [
 const TYPESCRIPT_SYNTAX_HINT =
   'TypeScript actions run with their type annotations removed, so write enums, namespaces and constructor parameter properties as plain JavaScript, and import types with `import type`';
 
+/** Node's message for an import of a package that is not installed; the package name is captured. */
+const NODE_MISSING_PACKAGE = /^Cannot find package '([^']+)' imported from /;
+
+/** Python's message for an import of a module that is not installed; the top-level name is captured. */
+const PYTHON_MISSING_MODULE = /^No module named '([^'.]+)/;
+
+/**
+ * When a local run failed because the action imports a package that is not
+ * installed, the line that says how to add it, as a run on CanUp says it;
+ * otherwise null.
+ */
+export function missingPackageMessage(
+  message: string,
+  language: 'python' | 'nodejs-js' | 'nodejs-ts',
+): string | null {
+  const pattern = language === 'python' ? PYTHON_MISSING_MODULE : NODE_MISSING_PACKAGE;
+  const packageName = pattern.exec(message)?.[1];
+  if (!packageName) return null;
+  const flag = language === 'python' ? 'python' : 'nodejs';
+  return `Package '${packageName}' isn't installed. Add it with \`canup deps add ${packageName} -l ${flag}\`.`;
+}
+
 /** Local test result shape (extracted from subprocess __CANUP_RESULT__ marker) */
 interface LocalTestResult {
   ok: boolean;
@@ -355,7 +377,7 @@ async function runLocalTest(
 
     const result = readLocalTestResult(output.stdout + output.stderr);
     if (result) {
-      displayLocalTestResult(result);
+      displayLocalTestResult(result, language, pathParse(scriptPath).name);
     } else {
       error(`No test result received: the action exited${describeExit(output)} before returning.`);
       process.exit(1);
@@ -393,7 +415,7 @@ async function runRemoteTest(
   const apiLanguage = language === 'python' ? 'python' : 'nodejs';
 
   const result = await runRemote(
-    { running: `Testing ${slug} on Lambda...`, succeeded: 'Test passed', failed: 'Test failed' },
+    { running: `Testing ${slug} on CanUp...`, succeeded: 'Test passed', failed: 'Test failed' },
     () => client.testCode(appId, code, apiLanguage, params, slug),
   );
 
@@ -429,14 +451,26 @@ function describeExit({ exitCode, signal }: LocalTestOutput): string {
  * Display local test result in the layout of a remote test: the outcome, then
  * what the handler returned or why it failed.
  */
-function displayLocalTestResult(result: LocalTestResult): void {
+function displayLocalTestResult(
+  result: LocalTestResult,
+  language: 'python' | 'nodejs-js' | 'nodejs-ts',
+  slug: string,
+): void {
   if (result.ok) {
     success('Test passed');
     printReturned(result.data, result.duration_ms);
   } else if (result.error) {
     const { type, message, stack_trace } = result.error;
     error('Test failed');
-    printFailure({ type, message, stackTrace: stack_trace ?? null });
+    const missingPackage = missingPackageMessage(message, language);
+    if (missingPackage) {
+      error(missingPackage);
+      hint(
+        `Then test it on CanUp with \`canup actions test ${slug} --remote\`, or install it in this project too to test it here.`,
+      );
+    } else {
+      printFailure({ type, message, stackTrace: stack_trace ?? null });
+    }
     process.exit(1);
   }
 }
@@ -453,10 +487,10 @@ function displayLocalTestResult(result: LocalTestResult): void {
 export function registerActionsTestAction(actionsCommand: Command): void {
   actionsCommand
     .command('test <action>')
-    .description('Test an action locally (subprocess) or remotely (Lambda)')
+    .description('Run an action on your computer, or on CanUp with --remote')
     .option('--params <json>', 'Parameters as JSON string or path to JSON file')
     .option('--context <json>', 'Override mock context values (JSON string)')
-    .option('--remote', 'Test via Lambda instead of local subprocess')
+    .option('--remote', 'Run it on CanUp instead of your computer (deployed code is not changed)')
     .action(
       async (action: string, opts: { params?: string; context?: string; remote?: boolean }) => {
         try {

@@ -1,12 +1,13 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
-import { assertLanguage } from '../../lib/options.js';
 import { success, error, label } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import {
   pollLayerBuild,
   parsePackageSpecs,
   formatBytes,
+  resolveDepsLanguage,
+  DEPS_LANGUAGE_OPTION_DESCRIPTION,
   MAX_LAYER_SIZE_DISPLAY,
 } from './_shared.js';
 
@@ -14,12 +15,11 @@ export function registerDepsAddAction(depsCommand: Command): void {
   depsCommand
     .command('add <packages...>')
     .description('Add packages')
-    .requiredOption('-l, --language <language>', 'Language (python or nodejs)')
-    .action(async (packages: string[], options: { language: string }) => {
-      const { language } = options;
-      assertLanguage(language);
-
-      const { config, client } = requireClient();
+    .option('-l, --language <language>', DEPS_LANGUAGE_OPTION_DESCRIPTION)
+    .action(async (packages: string[], options: { language?: string }) => {
+      const project = requireClient();
+      const { config, client } = project;
+      const language = resolveDepsLanguage(options.language, project);
 
       const parsedPackages = parsePackageSpecs(packages, language);
 

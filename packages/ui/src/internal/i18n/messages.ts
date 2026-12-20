@@ -6,16 +6,17 @@ import { defineMessages } from 'react-intl';
  * credits from Canva's own. Components only render these once the customer
  * resource (which carries `appName`) has resolved, so `{appName}` is always set.
  *
- * `remaining` folds the refresh cadence into the noun phrase as an adjective
- * ("monthly credits"). A missing cadence is meaningful: the `other` arm — which
- * covers `lifetime` and any unset interval — drops the word entirely, since
- * credits with no refresh schedule simply read as "credits left".
+ * `used` counts the credits spent so far against the quota ("Used 2 of 10"), and
+ * folds the refresh cadence into the noun phrase as an adjective ("monthly
+ * credits"). A missing cadence is meaningful: the `other` arm — which covers
+ * `lifetime` and any unset interval — drops the word entirely, since credits
+ * with no refresh schedule simply read as "credits".
  */
 export const creditsMessages = defineMessages({
-  remaining: {
-    id: 'canup.credits.remaining',
+  used: {
+    id: 'canup.credits.used',
     defaultMessage:
-      '{interval, select, daily {{remaining} of {quota} {appName} daily credits left} weekly {{remaining} of {quota} {appName} weekly credits left} monthly {{remaining} of {quota} {appName} monthly credits left} other {{remaining} of {quota} {appName} credits left}}',
+      '{interval, select, daily {Used {used} of {quota} {appName} daily credits} weekly {Used {used} of {quota} {appName} weekly credits} monthly {Used {used} of {quota} {appName} monthly credits} other {Used {used} of {quota} {appName} credits}}',
   },
   exhaustedTitle: {
     id: 'canup.credits.exhaustedTitle',
@@ -27,7 +28,7 @@ export const creditsMessages = defineMessages({
   },
   buy: {
     id: 'canup.credits.buy',
-    defaultMessage: 'Buy {appName} credits',
+    defaultMessage: 'Get more {appName} credits',
   },
 });
 
@@ -60,11 +61,40 @@ export const actionMessages = defineMessages({
 });
 
 /**
+ * Shown in place of a component, and by `<ActionButton>` for a failed run,
+ * when CanUp no longer knows the app: retrying can't help, so there's no CTA.
+ */
+export const appMessages = defineMessages({
+  unavailable: {
+    id: 'canup.app.unavailable',
+    defaultMessage: 'This app is no longer available.',
+  },
+});
+
+/**
+ * The line `<ActionCredits>` and `<SubscriptionStatus>` show when the billing
+ * status they need failed to load, with a control to load it again.
+ */
+export const loadMessages = defineMessages({
+  failed: {
+    id: 'canup.load.failed',
+    defaultMessage: "Couldn't load billing details.",
+  },
+  retry: {
+    id: 'canup.load.retry',
+    defaultMessage: 'Try again',
+  },
+});
+
+/**
  * Customer-level subscription status strings (`<SubscriptionStatus>`). Same
  * app-name attribution; `{appName}` is always set (the component renders only
- * once the customer has resolved). `subscribedToPlan`, `onPlan` and
- * `graceEndsForPlan` name the plan after the app ("Acme Pro"); `subscribed`,
- * `freePlan` and `graceEnds` are their fallbacks when the plan name is unknown.
+ * once the customer has resolved). `subscribedToPlan` and `onPlan` give the
+ * plan's name exactly as the developer wrote it, without the app's: the
+ * panel is already inside the app, and a plan named after it would otherwise
+ * read twice. `subscribed` and `freePlan` are their fallbacks when the plan
+ * name is unknown. `graceEnds` names neither: it follows a title that already
+ * names the app.
  */
 export const subscriptionMessages = defineMessages({
   subscribed: {
@@ -73,7 +103,7 @@ export const subscriptionMessages = defineMessages({
   },
   subscribedToPlan: {
     id: 'canup.subscription.subscribedToPlan',
-    defaultMessage: "You're subscribed to {appName} {planName}.",
+    defaultMessage: "You're subscribed to {planName}.",
   },
   manage: {
     id: 'canup.subscription.manage',
@@ -97,11 +127,7 @@ export const subscriptionMessages = defineMessages({
   },
   graceEnds: {
     id: 'canup.subscription.graceEnds',
-    defaultMessage: 'Update your card by {graceEndDate} to keep your {appName} subscription.',
-  },
-  graceEndsForPlan: {
-    id: 'canup.subscription.graceEndsForPlan',
-    defaultMessage: 'Update your card by {graceEndDate} to keep {appName} {planName}.',
+    defaultMessage: 'Update your card by {graceEndDate} to keep your subscription.',
   },
   freePlan: {
     id: 'canup.subscription.freePlan',
@@ -109,7 +135,7 @@ export const subscriptionMessages = defineMessages({
   },
   onPlan: {
     id: 'canup.subscription.onPlan',
-    defaultMessage: "You're on {appName} {planName}.",
+    defaultMessage: "You're on {planName}.",
   },
   pausedTitle: {
     id: 'canup.subscription.pausedTitle',
