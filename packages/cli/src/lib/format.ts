@@ -2,9 +2,11 @@ import type { Language } from '@canup/contracts';
 
 /**
  * Format milliseconds into a human-readable duration string.
- * Sub-second values render as `<n>ms`; longer ones as `<n.n>s`.
+ * Sub-second values render as `<n>ms`; longer ones as `<n.n>s`. A run timed
+ * to whole milliseconds that took less than one reads `<1ms`, not `0ms`.
  */
 export function formatDuration(ms: number): string {
+  if (ms < 1) return '<1ms';
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
 }

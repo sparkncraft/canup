@@ -8,8 +8,12 @@ function localIso(year: number, monthIndex: number, day: number, hours = 0, minu
 
 describe('formatDuration', () => {
   test('renders sub-second durations in milliseconds', () => {
-    expect(formatDuration(0)).toBe('0ms');
+    expect(formatDuration(1)).toBe('1ms');
     expect(formatDuration(999)).toBe('999ms');
+  });
+
+  test('renders a run shorter than a millisecond as under one, not as zero', () => {
+    expect(formatDuration(0)).toBe('<1ms');
   });
 
   test('renders one second and above with one decimal place', () => {

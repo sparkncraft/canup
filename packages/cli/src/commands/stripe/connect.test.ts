@@ -13,6 +13,13 @@ const LIVE_KEY_ON_TEST_APP =
 const TEST_KEY_ON_LIVE_APP =
   'This is a test-mode key, but this app is connected with a live-mode key. To switch modes, disconnect Stripe, then connect the new key.';
 
+const CHOOSE_KEY =
+  "Create a key in Stripe. A test key tries your plans with Stripe's test cards, and nobody is charged. A live key charges real cards. Not sure yet? Start with a test key: you can turn on real payments later in the dashboard.";
+const CREATE_KEY_STEPS =
+  "Stripe opens in that key's mode, with the key's name and permissions filled in: only the ones CanUp needs. Using several Stripe accounts? Switch to the one for this app in Stripe first. Click Create key, then paste it here.";
+const TEST_KEY_MEANING = "Test key: payments aren't real. Try your plans with Stripe's test cards.";
+const LIVE_KEY_MEANING = 'Live key: brands pay with real cards as soon as they subscribe.';
+
 /** The spinner double the command started with `text`. */
 function spinnerStartedWith(spinner: MockSpinner, text: string): { succeed: Mock; fail: Mock } {
   const index = spinner.createSpinner.mock.calls.findIndex(([started]) => started === text);
@@ -52,7 +59,7 @@ describe('stripe connect command', () => {
     expect(
       spinnerStartedWith(spinner, 'Connecting Stripe...').succeed,
     ).toHaveBeenCalledExactlyOnceWith('Stripe connected in test mode');
-    expect(output.hint).toHaveBeenCalledWith('Test mode: no real payments.');
+    expect(output.hint).toHaveBeenCalledWith(TEST_KEY_MEANING);
     expect(output.success).not.toHaveBeenCalled();
   });
 
@@ -93,10 +100,33 @@ describe('stripe connect command', () => {
 
     await program.parseAsync(['stripe', 'connect', '--value', 'rk_test_scoped'], { from: 'user' });
 
-    expect(output.hint).toHaveBeenCalledExactlyOnceWith('Test mode: no real payments.');
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith(TEST_KEY_MEANING);
   });
 
-  test('in a terminal, prints the link that creates the key with limited access before asking for it', async ({
+  test('a live key connects saying that brands pay with real cards', async ({
+    client,
+    output,
+    spinner,
+  }) => {
+    client.stripeStatus.mockResolvedValue({ ...NOT_CONNECTED_STRIPE_STATUS, mode: null });
+    mockReadSecretInput.mockResolvedValue('rk_live_scoped');
+    client.connectStripe.mockResolvedValue({ connected: true });
+
+    const { Command } = await import('commander');
+    const { registerStripeConnectAction } = await import('../../commands/stripe/connect.js');
+
+    const program = new Command();
+    registerStripeConnectAction(program.command('stripe'));
+
+    await program.parseAsync(['stripe', 'connect', '--value', 'rk_live_scoped'], { from: 'user' });
+
+    expect(
+      spinnerStartedWith(spinner, 'Connecting Stripe...').succeed,
+    ).toHaveBeenCalledExactlyOnceWith('Stripe connected in live mode');
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith(LIVE_KEY_MEANING);
+  });
+
+  test('in a terminal, on an app with no key, says what each kind of key does and prints a link for each before asking for one', async ({
     client,
     output,
     processMocks,
@@ -115,13 +145,12 @@ describe('stripe connect command', () => {
     await program.parseAsync(['stripe', 'connect'], { from: 'user' });
 
     expect(client.stripeStatus).toHaveBeenCalledWith('test-app-id');
-    expect(output.info).toHaveBeenCalledWith(
-      'Create a secret key with limited access in Stripe, with exactly the permissions CanUp needs:',
-    );
-    expect(processMocks.log).toHaveBeenCalledWith(`  ${CREATE_KEY_URLS.test}`);
-    expect(output.hint).toHaveBeenCalledWith(
-      'Review the key in Stripe, click Create key, then paste it here.',
-    );
+    expect(output.info).toHaveBeenCalledWith(CHOOSE_KEY);
+    expect(processMocks.log.mock.calls).toEqual([
+      [`  Test key: ${CREATE_KEY_URLS.test}`],
+      [`  Live key: ${CREATE_KEY_URLS.live}`],
+    ]);
+    expect(output.hint).toHaveBeenCalledWith(CREATE_KEY_STEPS);
     expect(processMocks.log.mock.invocationCallOrder[0]).toBeLessThan(
       mockReadSecretInput.mock.invocationCallOrder[0]!,
     );
@@ -154,8 +183,9 @@ describe('stripe connect command', () => {
     },
   );
 
-  test('on an app connected in live mode, the link creates a live key', async ({
+  test('on an app connected in live mode, the one link creates a live key, the only kind it takes', async ({
     client,
+    output,
     processMocks,
   }) => {
     using _tty = mockIsTTY(true);
@@ -178,7 +208,10 @@ describe('stripe connect command', () => {
 
     await program.parseAsync(['stripe', 'connect'], { from: 'user' });
 
-    expect(processMocks.log).toHaveBeenCalledWith(`  ${CREATE_KEY_URLS.live}`);
+    expect(output.info).toHaveBeenCalledWith(
+      'This app is connected in live mode. Create a new live key in Stripe:',
+    );
+    expect(processMocks.log.mock.calls).toEqual([[`  Live key: ${CREATE_KEY_URLS.live}`]]);
   });
 
   test('with the key passed in, prints no link and asks for nothing', async ({
@@ -405,7 +438,7 @@ describe('stripe connect command', () => {
     expect(client.connectStripe).not.toHaveBeenCalled();
   });
 
-  test('without a terminal and without a key, prints the link that creates one before the error', async ({
+  test('without a terminal and without a key, prints the links that create one before the error', async ({
     client,
     output,
     processMocks,
@@ -419,10 +452,8 @@ describe('stripe connect command', () => {
     registerStripeConnectAction(program.command('stripe'));
     await program.parseAsync(['stripe', 'connect'], { from: 'user' });
 
-    expect(output.info).toHaveBeenCalledWith(
-      'Create a secret key with limited access in Stripe, with exactly the permissions CanUp needs:',
-    );
-    expect(processMocks.log).toHaveBeenCalledWith(`  ${CREATE_KEY_URLS.test}`);
+    expect(output.info).toHaveBeenCalledWith(CHOOSE_KEY);
+    expect(processMocks.log).toHaveBeenCalledWith(`  Test key: ${CREATE_KEY_URLS.test}`);
     expect(processMocks.log.mock.invocationCallOrder[0]).toBeLessThan(
       output.error.mock.invocationCallOrder[0],
     );
@@ -431,7 +462,7 @@ describe('stripe connect command', () => {
     expect(client.connectStripe).not.toHaveBeenCalled();
   });
 
-  test('in a terminal, the link is printed once', async ({ client: _client, processMocks }) => {
+  test('in a terminal, the links are printed once', async ({ client: _client, processMocks }) => {
     using _tty = mockIsTTY(true);
     mockReadSecretInput.mockResolvedValue('');
 
@@ -442,7 +473,7 @@ describe('stripe connect command', () => {
     await program.parseAsync(['stripe', 'connect'], { from: 'user' });
 
     const linkLines = processMocks.log.mock.calls.filter(
-      ([line]) => line === `  ${CREATE_KEY_URLS.test}`,
+      ([line]) => line === `  Test key: ${CREATE_KEY_URLS.test}`,
     );
     expect(linkLines).toHaveLength(1);
   });

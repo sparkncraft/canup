@@ -114,7 +114,10 @@ describe('secrets set command', () => {
     expect(client.setSecret).toHaveBeenCalledWith('test-app-id', 'MY_KEY', 'acquired-secret');
   });
 
-  test('exits with error when value is empty', async ({ output, processMocks }) => {
+  test('exits with an error that says how to give the value when it is empty', async ({
+    output,
+    processMocks,
+  }) => {
     mockReadSecretInput.mockResolvedValue('');
 
     const { Command } = await import('commander');
@@ -126,7 +129,9 @@ describe('secrets set command', () => {
 
     await program.parseAsync(['secrets', 'set', 'MY_KEY'], { from: 'user' });
 
-    expect(output.error).toHaveBeenCalledWith('Secret value cannot be empty');
+    expect(output.error).toHaveBeenCalledWith(
+      'Secret value cannot be empty. Pipe it in (printf %s "$VALUE" | canup secrets set MY_KEY) or pass --value.',
+    );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 

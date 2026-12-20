@@ -137,6 +137,39 @@ describe('actions invocations command', () => {
     expect(output.label).not.toHaveBeenCalledWith('Error', expect.anything());
   });
 
+  test.for([
+    [0, '<1ms'],
+    [null, '—'],
+    [1500, '1.5s'],
+  ] as const)(
+    'the detail view shows a duration of %s ms as %s',
+    async ([durationMs, shown], { client, output }) => {
+      client.getInvocationDetail.mockResolvedValue({
+        id: 'exec-uuid-timed',
+        actionSlug: 'my-action',
+        status: durationMs === null ? 'pending' : 'success',
+        durationMs,
+        errorType: null,
+        createdAt: '2026-01-15T12:00:00Z',
+        source: 'test',
+        detail: null,
+      });
+
+      const { Command } = await import('commander');
+      const { registerActionsInvocationsAction } =
+        await import('../../commands/actions/invocations.js');
+
+      const program = new Command();
+      registerActionsInvocationsAction(program.command('actions'));
+
+      await program.parseAsync(['actions', 'invocations', '--id', 'exec-uuid-timed'], {
+        from: 'user',
+      });
+
+      expect(output.label).toHaveBeenCalledWith('Duration', shown);
+    },
+  );
+
   test('shows detail view with --id flag', async ({ client, output, processMocks }) => {
     client.getInvocationDetail.mockResolvedValue({
       id: 'exec-uuid-1234-5678',
