@@ -1,5 +1,11 @@
 # @canup/cli
 
+## 0.2.2
+
+- `canup stripe connect` explains test and live keys and prints a link that creates each, as the dashboard does. On an app that already has a key it prints only the link for that key's mode. After connecting it says what the mode means: test cards only, or real cards charged.
+- Durations under a millisecond read `<1ms` instead of `0ms`. `canup actions invocations` shows `—` for a run that has no duration yet, and longer runs in seconds.
+- `canup secrets set` with no value says how to give one: pipe it in or pass `--value`.
+
 ## 0.2.1
 
 Published from GitHub Actions with npm provenance, so each version can be traced to the commit it was built from. No code changes.
