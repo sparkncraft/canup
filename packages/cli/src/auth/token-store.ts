@@ -109,19 +109,39 @@ function getKeysDir(): string {
   return join(getCanupDir(), KEYS_DIR);
 }
 
+/** A project key stored on this machine. */
+export interface StoredProjectKey {
+  appId: string;
+  apiKey: string;
+  /** The key's server-side id, used to revoke it; absent in keys saved before it was stored. */
+  keyId?: string;
+}
+
 /**
- * Save an API key for a specific app.
+ * Save an API key for a specific app, with its server-side id so `canup
+ * logout` can revoke it.
  *
  * Stores at ~/.canup/keys/{appId} with restrictive permissions.
  * The API key is never stored in canup.json -- only here.
  */
-export function saveApiKey(appId: string, apiKey: string): void {
+export function saveApiKey(appId: string, apiKey: string, keyId: string): void {
   const dir = getKeysDir();
   mkdirSync(dir, { recursive: true, mode: DIR_PERMISSION });
 
   const filePath = join(dir, appId);
-  const data = JSON.stringify({ apiKey, savedAt: new Date().toISOString() }, null, 2);
+  const data = JSON.stringify({ apiKey, keyId, savedAt: new Date().toISOString() }, null, 2);
   writeFileSync(filePath, data, { mode: FILE_PERMISSION });
+}
+
+function readProjectKey(appId: string): StoredProjectKey | null {
+  try {
+    const raw = readFileSync(join(getKeysDir(), appId), 'utf-8');
+    const parsed = JSON.parse(raw) as { apiKey?: string; keyId?: string };
+    if (!parsed.apiKey) return null;
+    return { appId, apiKey: parsed.apiKey, ...(parsed.keyId && { keyId: parsed.keyId }) };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -130,15 +150,26 @@ export function saveApiKey(appId: string, apiKey: string): void {
  * Returns the API key string, or null if not found.
  */
 export function loadApiKey(appId: string): string | null {
-  const filePath = join(getKeysDir(), appId);
+  return readProjectKey(appId)?.apiKey ?? null;
+}
 
-  try {
-    const raw = readFileSync(filePath, 'utf-8');
-    const parsed = JSON.parse(raw) as { apiKey?: string };
-    return parsed.apiKey ?? null;
-  } catch {
-    return null;
+/** The project key files on this machine: the keys read, and the apps whose file can't be read. */
+export interface StoredProjectKeys {
+  keys: StoredProjectKey[];
+  unreadableAppIds: string[];
+}
+
+/** Every project key stored on this machine, and the app ids of key files that can't be read. */
+export function loadProjectKeys(): StoredProjectKeys {
+  const stored: StoredProjectKeys = { keys: [], unreadableAppIds: [] };
+  const dir = getKeysDir();
+  if (!existsSync(dir)) return stored;
+  for (const appId of readdirSync(dir)) {
+    const key = readProjectKey(appId);
+    if (key) stored.keys.push(key);
+    else stored.unreadableAppIds.push(appId);
   }
+  return stored;
 }
 
 /**

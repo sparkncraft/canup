@@ -8,7 +8,7 @@ import { parseParams, displayTestResult, runRemote } from './_shared.js';
 export function registerActionsRunAction(actionsCommand: Command): void {
   actionsCommand
     .command('run <name>')
-    .description('Run a deployed action')
+    .description('Run a deployed action on CanUp; uses no credits and is listed as a test run')
     .option('--params <json>', 'Parameters as JSON string or path to JSON file')
     .action(async (name: string, opts: { params?: string }) => {
       try {

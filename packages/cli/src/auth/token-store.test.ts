@@ -143,7 +143,7 @@ describe('API Key Store', () => {
   test('saves and loads an API key by appId', async ({ tempDir: _ }) => {
     const { saveApiKey, loadApiKey } = await import('../auth/token-store.js');
 
-    saveApiKey('app-123', 'cnup_key_abc');
+    saveApiKey('app-123', 'cnup_key_abc', 'apikey_app-123');
     expect(loadApiKey('app-123')).toBe('cnup_key_abc');
   });
 
@@ -155,7 +155,7 @@ describe('API Key Store', () => {
   test('creates keys directory with mode 0o700', async ({ tempDir }) => {
     const { saveApiKey } = await import('../auth/token-store.js');
 
-    saveApiKey('app-1', 'key');
+    saveApiKey('app-1', 'key', 'apikey_app-1');
 
     const keysDir = join(tempDir, '.canup', 'keys');
     expect(existsSync(keysDir)).toBe(true);
@@ -165,28 +165,29 @@ describe('API Key Store', () => {
   test('creates key file with mode 0o600', async ({ tempDir }) => {
     const { saveApiKey } = await import('../auth/token-store.js');
 
-    saveApiKey('app-1', 'key');
+    saveApiKey('app-1', 'key', 'apikey_app-1');
 
     const keyPath = join(tempDir, '.canup', 'keys', 'app-1');
     expect(statSync(keyPath).mode & 0o777).toBe(0o600);
   });
 
-  test('stores valid JSON with apiKey and savedAt', async ({ tempDir }) => {
+  test('stores valid JSON with apiKey, keyId and savedAt', async ({ tempDir }) => {
     const { saveApiKey } = await import('../auth/token-store.js');
 
-    saveApiKey('app-1', 'cnup_secret');
+    saveApiKey('app-1', 'cnup_secret', 'apikey_app-1');
 
     const keyPath = join(tempDir, '.canup', 'keys', 'app-1');
     const parsed = JSON.parse(readFileSync(keyPath, 'utf-8')) as Record<string, unknown>;
     expect(parsed.apiKey).toBe('cnup_secret');
+    expect(parsed.keyId).toBe('apikey_app-1');
     expect(typeof parsed.savedAt).toBe('string');
   });
 
   test('isolates keys by appId', async ({ tempDir: _ }) => {
     const { saveApiKey, loadApiKey } = await import('../auth/token-store.js');
 
-    saveApiKey('app-a', 'key-a');
-    saveApiKey('app-b', 'key-b');
+    saveApiKey('app-a', 'key-a', 'apikey_app-a');
+    saveApiKey('app-b', 'key-b', 'apikey_app-b');
 
     expect(loadApiKey('app-a')).toBe('key-a');
     expect(loadApiKey('app-b')).toBe('key-b');
@@ -219,8 +220,8 @@ describe('API Key Store', () => {
 
     expect(clearApiKeys()).toEqual([]);
 
-    saveApiKey('app-a', 'key-a');
-    saveApiKey('app-b', 'key-b');
+    saveApiKey('app-a', 'key-a', 'apikey_app-a');
+    saveApiKey('app-b', 'key-b', 'apikey_app-b');
     const removed = clearApiKeys();
 
     expect(removed).toHaveLength(2);
@@ -232,11 +233,34 @@ describe('API Key Store', () => {
   test('clearApiKeys deletes an unreadable key file without counting it', async ({ tempDir }) => {
     const { saveApiKey, clearApiKeys } = await import('../auth/token-store.js');
 
-    saveApiKey('app-a', 'key-a');
+    saveApiKey('app-a', 'key-a', 'apikey_app-a');
     const keysDir = join(tempDir, '.canup', 'keys');
     writeFileSync(join(keysDir, 'app-corrupt'), 'not json');
 
     expect(clearApiKeys()).toEqual(['app-a']);
     expect(readdirSync(keysDir)).toEqual([]);
+  });
+
+  test('loadProjectKeys lists every stored key with its id, the id left out for older files, and names unreadable files', async ({
+    tempDir,
+  }) => {
+    const { saveApiKey, loadProjectKeys } = await import('../auth/token-store.js');
+
+    expect(loadProjectKeys()).toEqual({ keys: [], unreadableAppIds: [] });
+
+    saveApiKey('app-a', 'key-a', 'apikey_a');
+    const keysDir = join(tempDir, '.canup', 'keys');
+    writeFileSync(join(keysDir, 'app-old'), JSON.stringify({ apiKey: 'key-old' }));
+    writeFileSync(join(keysDir, 'app-corrupt'), 'not json');
+
+    const { keys, unreadableAppIds } = loadProjectKeys();
+    expect(keys).toHaveLength(2);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        { appId: 'app-a', apiKey: 'key-a', keyId: 'apikey_a' },
+        { appId: 'app-old', apiKey: 'key-old' },
+      ]),
+    );
+    expect(unreadableAppIds).toEqual(['app-corrupt']);
   });
 });

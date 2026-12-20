@@ -226,6 +226,31 @@ export class CanupClient {
   }
 
   /**
+   * Create a track-only action: CanUp counts its runs and the Canva app runs
+   * the feature itself, so it carries no code.
+   */
+  async createTrackOnlyAction(appId: string, slug: string): Promise<DeployActionResult> {
+    return this.request<DeployActionResult>(
+      `/${API_VERSION}/apps/${encodeURIComponent(appId)}/actions/${encodeURIComponent(slug)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ code: null, language: null }),
+      },
+    );
+  }
+
+  /**
+   * Revoke one of an app's API keys. An app key may revoke only itself, so
+   * `canup logout` sends each stored project key to revoke its own row.
+   */
+  async revokeAppKey(appId: string, keyId: string, init?: { signal?: AbortSignal }): Promise<void> {
+    await this.request<RevokeApiKeyResult>(
+      `/${API_VERSION}/apps/${encodeURIComponent(appId)}/api-keys/${encodeURIComponent(keyId)}`,
+      { method: 'DELETE', signal: init?.signal },
+    );
+  }
+
+  /**
    * List all actions for the app.
    */
   async listActions(appId: string): Promise<Action[]> {

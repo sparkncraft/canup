@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import type { Command as CommandType } from 'commander';
 import { registerActionsNewAction } from './new.js';
-import { registerActionsDeployAction } from './deploy.js';
+import { addDeployCommand } from './deploy.js';
 import { registerActionsListAction } from './list.js';
 import { registerActionsTestAction } from './test.js';
 import { registerActionsRunAction } from './run.js';
@@ -13,7 +13,7 @@ export function registerActionsCommand(program: CommandType): void {
 
   registerActionsNewAction(actions);
   registerActionsTestAction(actions);
-  registerActionsDeployAction(actions);
+  addDeployCommand(actions);
   registerActionsRunAction(actions);
   registerActionsListAction(actions);
   registerActionsInvocationsAction(actions);

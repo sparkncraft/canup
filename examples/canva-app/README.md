@@ -42,7 +42,7 @@ Run every command from the root of this repository.
 5. Deploy the example action:
 
    ```bash
-   canup --cwd examples/canva-app actions deploy generate-text
+   canup --cwd examples/canva-app deploy generate-text
    ```
 
 6. Start the dev server:

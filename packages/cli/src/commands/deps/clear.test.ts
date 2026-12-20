@@ -35,7 +35,7 @@ describe('deps clear command', () => {
     });
 
     expect(client.clearDeps).toHaveBeenCalledWith('test-app-id', 'nodejs');
-    expect(output.success).toHaveBeenCalledWith('All nodejs packages cleared');
+    expect(output.success).toHaveBeenCalledWith('All JavaScript/TypeScript packages cleared');
   });
 
   test('rejects invalid language', async ({ output, processMocks }) => {
@@ -133,6 +133,6 @@ describe('deps clear command', () => {
     });
 
     expect(client.clearDeps).toHaveBeenCalledExactlyOnceWith('test-app-id', 'python');
-    expect(output.success).toHaveBeenCalledWith('All python packages cleared');
+    expect(output.success).toHaveBeenCalledWith('All Python packages cleared');
   });
 });

@@ -32,6 +32,7 @@ import {
   type MockProject,
   type MockSpinner,
 } from './mocks/cli.js';
+import type { SyncRecord } from '../src/config/sync-record.js';
 
 // -- Module-level singletons --------------------------------------------------
 const _client = createMockCanupClient();
@@ -52,6 +53,19 @@ const _actionsDiscovery = {
   resolveActionByName: vi.fn(),
 };
 
+/**
+ * canup/sync.json without the disk: an empty record unless a test returns
+ * one from `readSyncRecord`; writes are only recorded as calls. Spread it
+ * over the real module so the pure comparison helpers stay real:
+ *   vi.mock('../config/sync-record.js', async (importOriginal) => ({
+ *     ...(await importOriginal()), ...syncRecord }))
+ */
+const _syncRecord = {
+  readSyncRecord: vi.fn((): SyncRecord => ({ actions: {} })),
+  recordSynced: vi.fn(),
+  forgetSynced: vi.fn(),
+};
+
 const _tokenStore = {
   loadCredentials: vi.fn(),
   saveCredentials: vi.fn(),
@@ -59,6 +73,7 @@ const _tokenStore = {
   saveApiKey: vi.fn(),
   loadApiKey: vi.fn(),
   clearApiKeys: vi.fn((): string[] => []),
+  loadProjectKeys: vi.fn((): unknown => ({ keys: [], unreadableAppIds: [] })),
 };
 
 /** Defaults for resetting _project between tests. */
@@ -125,7 +140,8 @@ export const test = baseTest
   })
   .extend('projectConfig', () => _projectConfig)
   .extend('actionsDiscovery', () => _actionsDiscovery)
-  .extend('tokenStore', () => _tokenStore);
+  .extend('tokenStore', () => _tokenStore)
+  .extend('syncRecord', () => _syncRecord);
 
 // -- Re-export singletons for vi.mock() usage ---------------------------------
 export {
@@ -136,6 +152,7 @@ export {
   _projectConfig as projectConfig,
   _actionsDiscovery as actionsDiscovery,
   _tokenStore as tokenStore,
+  _syncRecord as syncRecord,
 };
 
 // Re-export types for consumer convenience

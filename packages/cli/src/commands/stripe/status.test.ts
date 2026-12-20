@@ -136,4 +136,27 @@ describe('stripe status command', () => {
     expect(output.error).toHaveBeenCalledWith('Network timeout');
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
+
+  test.for([
+    { mode: 'test', label: 'Test (no real payments)' },
+    { mode: 'live', label: 'Live (real payments)' },
+  ] as const)(
+    'shows the $mode mode of the connected key',
+    async ({ mode, label }, { client, output }) => {
+      client.stripeStatus.mockResolvedValue({
+        state: 'healthy',
+        maskedKey: `rk_${mode}_...xxxx`,
+        lastCheckedAt: null,
+        mode,
+      });
+
+      const { Command } = await import('commander');
+      const { registerStripeStatusAction } = await import('../../commands/stripe/status.js');
+      const program = new Command();
+      registerStripeStatusAction(program.command('stripe'));
+      await program.parseAsync(['stripe', 'status'], { from: 'user' });
+
+      expect(output.label).toHaveBeenCalledWith('Mode', label);
+    },
+  );
 });

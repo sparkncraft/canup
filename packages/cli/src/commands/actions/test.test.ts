@@ -290,7 +290,7 @@ describe('actions test command', () => {
 
       await runTest('my-script.py', '--remote');
 
-      expect(spinner.createSpinner).toHaveBeenCalledWith('Testing my-script on Lambda...');
+      expect(spinner.createSpinner).toHaveBeenCalledWith('Testing my-script on CanUp...');
       expect(startedSpinner(spinner).fail).toHaveBeenCalledWith('Test failed');
       expect(startedSpinner(spinner).succeed).not.toHaveBeenCalled();
       expect(processMocks.exit).toHaveBeenCalledWith(1);
@@ -694,7 +694,7 @@ describe('actions test command', () => {
     );
 
     testWithRealRunner(
-      'an action that imports a missing package says which one',
+      'an action that imports a missing package says which one and how to add it, with no stack',
       async ({ actionDir, output, processMocks }) => {
         const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
         const actionPath = join(actionDir, 'missing.js');
@@ -705,10 +705,16 @@ describe('actions test command', () => {
 
         await runTest(actionPath);
 
-        expect(output.error).toHaveBeenCalledWith('Test failed');
-        expect(output.error).toHaveBeenCalledWith(
-          expect.stringContaining("Cannot find package 'not-installed'"),
+        expect(output.error.mock.calls).toEqual([
+          ['Test failed'],
+          [
+            "Package 'not-installed' isn't installed. Add it with `canup deps add not-installed -l nodejs`.",
+          ],
+        ]);
+        expect(output.hint).toHaveBeenCalledExactlyOnceWith(
+          'Then test it on CanUp with `canup actions test missing --remote`, or install it in this project too to test it here.',
         );
+        expect(processMocks.error).not.toHaveBeenCalled();
         expect(processMocks.exit).toHaveBeenCalledWith(1);
       },
     );
@@ -991,6 +997,39 @@ describe('actions test command', () => {
       await runTest('my-script.py', '--remote');
 
       expect(processMocks.log).toHaveBeenCalledWith(expect.stringContaining('1.5s'));
+    });
+  });
+
+  describe('missingPackageMessage', () => {
+    test.for([
+      {
+        language: 'nodejs-js',
+        message: "Cannot find package 'slugify' imported from /app/canup/actions/add-border.js",
+        expected:
+          "Package 'slugify' isn't installed. Add it with `canup deps add slugify -l nodejs`.",
+      },
+      {
+        language: 'nodejs-ts',
+        message: "Cannot find package '@scope/pkg' imported from /app/canup/actions/a.ts",
+        expected:
+          "Package '@scope/pkg' isn't installed. Add it with `canup deps add @scope/pkg -l nodejs`.",
+      },
+      {
+        language: 'python',
+        message: "No module named 'requests.adapters'",
+        expected:
+          "Package 'requests' isn't installed. Add it with `canup deps add requests -l python`.",
+      },
+      {
+        language: 'nodejs-js',
+        message: "Cannot find module '/app/canup/actions/helper.js' imported from /app/a.js",
+        expected: null,
+      },
+      { language: 'python', message: "name 'x' is not defined", expected: null },
+    ] as const)('$message', async ({ language, message, expected }) => {
+      const { missingPackageMessage } = await import('../../commands/actions/test.js');
+
+      expect(missingPackageMessage(message, language)).toBe(expected);
     });
   });
 });

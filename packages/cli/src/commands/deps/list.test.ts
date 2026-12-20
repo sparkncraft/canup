@@ -41,14 +41,14 @@ describe('deps list command', () => {
       ['Package', 'Version'],
       [
         ['express', '4.18.2'],
-        ['lodash', 'unpinned'],
+        ['lodash', 'latest'],
       ],
     );
     expect(processMocks.log).toHaveBeenCalledWith('');
     expect(output.label).toHaveBeenCalledWith('Size', expect.stringContaining('4.9KB'));
   });
 
-  test('a package without a version shows unpinned', async ({ client, output }) => {
+  test('a package without a version shows latest', async ({ client, output }) => {
     client.listDeps.mockResolvedValue({
       packages: [{ name: 'requests' }],
       layerSize: null,
@@ -66,7 +66,7 @@ describe('deps list command', () => {
 
     expect(output.formatTable).toHaveBeenCalledWith(
       ['Package', 'Version'],
-      [['requests', 'unpinned']],
+      [['requests', 'latest']],
     );
   });
 
@@ -85,7 +85,7 @@ describe('deps list command', () => {
 
     await program.parseAsync(['deps', 'list', '--language', 'python'], { from: 'user' });
 
-    expect(output.info).toHaveBeenCalledWith('No packages installed for python');
+    expect(output.info).toHaveBeenCalledWith('No packages installed for Python');
   });
 
   test('exits with error for invalid language', async ({ client, output, processMocks }) => {

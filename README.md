@@ -17,7 +17,13 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    npm install
    ```
 
-2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits in total.
+2. Create an action. A track-only action has no code on CanUp: your app runs the feature and CanUp counts each use. It starts with 3 free credits in total.
+
+   ```sh
+   npx @canup/cli actions new add-caption --track-only
+   ```
+
+   You can also create it in the [CanUp dashboard](https://canup.link/apps): your app's **Actions**, **New action**, type **Track only**.
 
 3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
 
@@ -57,7 +63,7 @@ An action can also run Python or Node.js code on CanUp, so the app needs no serv
 ```sh
 npx @canup/cli actions new generate-text      # Creates canup/actions/generate-text.js
 npx @canup/cli actions test generate-text     # Runs it on your machine
-npx @canup/cli actions deploy generate-text   # Deploys it
+npx @canup/cli deploy generate-text           # Deploys it
 ```
 
 `<ActionButton action="generate-text" params={{ prompt }} onResult={…}>` then runs it and hands you what it returned. [Run code on CanUp](https://canup.link/docs/guides/run-code-on-canup) covers secrets and packages.

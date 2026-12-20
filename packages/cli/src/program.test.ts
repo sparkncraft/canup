@@ -75,7 +75,12 @@ describe('exit codes', () => {
   test.for([
     { name: 'an unknown command', args: ['bogus'], code: 2 },
     { name: 'an unknown option on a subcommand', args: ['actions', 'list', '--bogus'], code: 2 },
-    { name: 'a missing required option', args: ['deps', 'list'], code: 2 },
+    { name: 'a missing required argument', args: ['actions', 'new'], code: 2 },
+    {
+      name: 'options that conflict',
+      args: ['actions', 'new', 'add-caption', '--track-only', '-l', 'python'],
+      code: 2,
+    },
     { name: '--help', args: ['--help'], code: 0 },
     { name: '--help on a subcommand', args: ['actions', 'new', '--help'], code: 0 },
   ])('$name exits $code', async ({ args, code }, { processMocks }) => {
@@ -107,5 +112,20 @@ describe('runProgram', () => {
     expect(output.error).toHaveBeenCalledExactlyOnceWith('EACCES: permission denied');
     expect(processMocks.error).not.toHaveBeenCalled();
     expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+});
+
+describe('canup deploy', () => {
+  test('is the same command as canup actions deploy, with --force', () => {
+    const program = createProgram();
+    const deploy = program.commands.find((c) => c.name() === 'deploy')!;
+    const actionsDeploy = program.commands
+      .find((c) => c.name() === 'actions')!
+      .commands.find((c) => c.name() === 'deploy')!;
+
+    expect(deploy.description()).toBe(actionsDeploy.description());
+    expect(deploy.registeredArguments.map((a) => a.name())).toEqual(['name']);
+    expect(deploy.options.map((o) => o.long)).toEqual(['--force']);
+    expect(actionsDeploy.options.map((o) => o.long)).toEqual(['--force']);
   });
 });

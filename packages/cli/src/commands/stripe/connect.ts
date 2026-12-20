@@ -56,17 +56,24 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
         return;
       }
 
-      if (options.value === undefined && process.stdin.isTTY) {
+      const showCreateKeyLink = (): void => {
         info(
           'Create a secret key with limited access in Stripe, with exactly the permissions CanUp needs:',
         );
         console.log(`  ${createKeyUrl(status)}`);
+      };
+
+      const prompting = options.value === undefined && process.stdin.isTTY;
+      if (prompting) {
+        showCreateKeyLink();
         hint(CREATE_KEY_STEPS);
       }
 
       const key = await readSecretInput(options.value, { prompt: 'Enter Stripe API key: ' });
 
       if (!key) {
+        // Without a terminal the link was not shown yet; it is where the key comes from.
+        if (!prompting) showCreateKeyLink();
         error('Stripe API key cannot be empty.');
         process.exit(1);
         return;

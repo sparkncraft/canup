@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 import type { Command } from 'commander';
 import { requireClient } from '../config/require-project.js';
 import { getActionsDir } from '../config/project-config.js';
 import { resolveActionByName } from '../config/actions-discovery.js';
+import { contentHash, recordSynced } from '../config/sync-record.js';
+import { languageLabel } from '../lib/format.js';
 import { error, info, success, warn } from '../ui/output.js';
 import { reportApiError } from '../ui/api-errors.js';
 import { withSpinner } from '../ui/spinner.js';
@@ -22,7 +23,9 @@ function extensionForLanguage(language: string | null): string {
  * Downloads deployed action scripts from the server to the local
  * canup/actions/ directory, into the action's existing file whatever its
  * extension. Detects conflicts and supports --force to overwrite differing
- * local files.
+ * local files. Every action whose local file ends up matching CanUp is
+ * recorded in canup/sync.json, so a later deploy can tell a dashboard edit
+ * from a local one.
  */
 export function registerPullCommand(program: Command): void {
   program
@@ -68,11 +71,13 @@ export function registerPullCommand(program: Command): void {
 
         for (const action of deployedActions) {
           const existing = resolveActionByName(actionsDir, action.slug);
+          const remoteHash = contentHash(action.script!);
 
           if (!existing) {
             // No local file -- write directly
             const fileName = `${action.slug}${extensionForLanguage(action.language)}`;
             writeFileSync(join(actionsDir, fileName), action.script!);
+            recordSynced(canupDir, action.slug, remoteHash);
             info(`Pulled ${fileName}`);
             pulled++;
           } else {
@@ -80,20 +85,21 @@ export function registerPullCommand(program: Command): void {
             const remoteLanguage = action.language === 'python' ? 'python' : 'nodejs';
             if (existing.language !== remoteLanguage) {
               warn(
-                `${fileName} is ${existing.language} but the deployed action is ${remoteLanguage}; not pulled.`,
+                `${fileName} is ${languageLabel(existing.language)} but the deployed action is ${languageLabel(remoteLanguage)}; not pulled.`,
               );
               skipped++;
               continue;
             }
 
             const localContent = readFileSync(existing.filePath, 'utf-8');
-            const localHash = createHash('sha256').update(localContent).digest('hex');
-            const remoteHash = createHash('sha256').update(action.script!).digest('hex');
+            const localHash = contentHash(localContent);
 
             if (localHash === remoteHash) {
+              recordSynced(canupDir, action.slug, remoteHash);
               upToDate++;
             } else if (opts?.force) {
               writeFileSync(existing.filePath, action.script!);
+              recordSynced(canupDir, action.slug, remoteHash);
               info(`Pulled ${fileName} (overwritten)`);
               pulled++;
             } else {

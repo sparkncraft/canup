@@ -404,4 +404,46 @@ describe('stripe connect command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
     expect(client.connectStripe).not.toHaveBeenCalled();
   });
+
+  test('without a terminal and without a key, prints the link that creates one before the error', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    using _tty = mockIsTTY(undefined);
+    mockReadSecretInput.mockResolvedValue('');
+
+    const { Command } = await import('commander');
+    const { registerStripeConnectAction } = await import('../../commands/stripe/connect.js');
+    const program = new Command();
+    registerStripeConnectAction(program.command('stripe'));
+    await program.parseAsync(['stripe', 'connect'], { from: 'user' });
+
+    expect(output.info).toHaveBeenCalledWith(
+      'Create a secret key with limited access in Stripe, with exactly the permissions CanUp needs:',
+    );
+    expect(processMocks.log).toHaveBeenCalledWith(`  ${CREATE_KEY_URLS.test}`);
+    expect(processMocks.log.mock.invocationCallOrder[0]).toBeLessThan(
+      output.error.mock.invocationCallOrder[0],
+    );
+    expect(output.error).toHaveBeenCalledWith('Stripe API key cannot be empty.');
+    expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(client.connectStripe).not.toHaveBeenCalled();
+  });
+
+  test('in a terminal, the link is printed once', async ({ client: _client, processMocks }) => {
+    using _tty = mockIsTTY(true);
+    mockReadSecretInput.mockResolvedValue('');
+
+    const { Command } = await import('commander');
+    const { registerStripeConnectAction } = await import('../../commands/stripe/connect.js');
+    const program = new Command();
+    registerStripeConnectAction(program.command('stripe'));
+    await program.parseAsync(['stripe', 'connect'], { from: 'user' });
+
+    const linkLines = processMocks.log.mock.calls.filter(
+      ([line]) => line === `  ${CREATE_KEY_URLS.test}`,
+    );
+    expect(linkLines).toHaveLength(1);
+  });
 });

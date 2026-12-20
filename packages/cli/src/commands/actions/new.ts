@@ -1,11 +1,16 @@
 import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import type { Command } from 'commander';
+import { join, relative } from 'node:path';
+import { Option, type Command } from 'commander';
 import { assertLanguage } from '../../lib/options.js';
-import { requireProject } from '../../config/require-project.js';
+import { requireClient, requireProject } from '../../config/require-project.js';
 import { getActionsDir } from '../../config/project-config.js';
+import { resolveActionByName } from '../../config/actions-discovery.js';
+import { forgetSynced } from '../../config/sync-record.js';
 import { USAGE_ERROR_EXIT_CODE } from '../../lib/exit-codes.js';
 import { success, error, hint, label } from '../../ui/output.js';
+import { reportApiError } from '../../ui/api-errors.js';
+import { createSpinner } from '../../ui/spinner.js';
+import { reportAddedToPlans } from './deploy.js';
 
 const ACTION_SLUG_MIN_LENGTH = 2;
 const ACTION_SLUG_MAX_LENGTH = 64;
@@ -51,46 +56,102 @@ const NODEJS_TEMPLATE = (name: string) => `export async function handler(params,
 }
 `;
 
+/**
+ * Create a track-only action on CanUp: it has no file here, the Canva app runs
+ * the feature itself and CanUp counts each run. Refused when CanUp already has
+ * an action of that name, or this project has a file for it.
+ */
+async function createTrackOnly(name: string): Promise<void> {
+  const { config, client, canupDir, projectRoot } = requireClient();
+
+  const localFile = resolveActionByName(getActionsDir(canupDir, config), name);
+  if (localFile) {
+    error(`${relative(projectRoot, localFile.filePath)} already exists.`);
+    hint(`Deploy it with \`canup deploy ${name}\`, or delete it to make ${name} track only.`);
+    process.exit(1);
+    return;
+  }
+
+  const creating = `Creating ${name}...`;
+  const spin = createSpinner(creating);
+  try {
+    const remote = await client.listActions(config.appId);
+    if (remote.some((a) => a.slug === name)) {
+      spin.fail(creating);
+      error(`CanUp already has an action named ${name}.`);
+      hint('Run `canup actions list` to see your actions.');
+      process.exit(1);
+      return;
+    }
+
+    const result = await client.createTrackOnlyAction(config.appId, name);
+    spin.succeed(`Created ${name} on CanUp (track only)`);
+    reportAddedToPlans(name, result);
+    hint(`Add <ActionButton action="${name}"> to your app; each click uses one credit.`);
+  } catch (err) {
+    spin.fail(creating);
+    if (!reportApiError(err, 'app')) {
+      error(err instanceof Error ? err.message : String(err));
+    }
+    process.exit(1);
+  }
+}
+
 export function registerActionsNewAction(actionsCommand: Command): void {
   actionsCommand
     .command('new <name>')
-    .description('Scaffold a new action template')
+    .description('Create an action: a code file to deploy, or a track-only action on CanUp')
     .option('-l, --language <language>', 'Language (python or nodejs)', 'nodejs')
-    .action((name: string, { language }: { language: string }) => {
-      if (!isValidActionSlug(name)) {
-        error(`Invalid action name: ${name}`);
-        hint(
-          'Name must be 2-64 chars, lowercase letters, numbers, and hyphens. Must start and end with a letter or number.',
-        );
-        process.exit(USAGE_ERROR_EXIT_CODE);
-      }
+    .addOption(
+      new Option(
+        '--track-only',
+        'Create it on CanUp without code: your app runs the feature, CanUp counts each run',
+      ).conflicts('language'),
+    )
+    .action(
+      async (name: string, { language, trackOnly }: { language: string; trackOnly?: boolean }) => {
+        if (!isValidActionSlug(name)) {
+          error(`Invalid action name: ${name}`);
+          hint(
+            'Name must be 2-64 chars, lowercase letters, numbers, and hyphens. Must start and end with a letter or number.',
+          );
+          process.exit(USAGE_ERROR_EXIT_CODE);
+        }
 
-      if (RESERVED_ACTION_SLUGS.includes(name)) {
-        error(`Action name "${name}" is reserved. Choose another name.`);
-        process.exit(USAGE_ERROR_EXIT_CODE);
-      }
+        if (RESERVED_ACTION_SLUGS.includes(name)) {
+          error(`Action name "${name}" is reserved. Choose another name.`);
+          process.exit(USAGE_ERROR_EXIT_CODE);
+        }
 
-      assertLanguage(language);
+        if (trackOnly) {
+          await createTrackOnly(name);
+          return;
+        }
 
-      const { canupDir, config } = requireProject();
-      const actionsDir = getActionsDir(canupDir, config);
+        assertLanguage(language);
 
-      mkdirSync(actionsDir, { recursive: true });
+        const { canupDir, config } = requireProject();
+        const actionsDir = getActionsDir(canupDir, config);
 
-      const extension = language === 'python' ? '.py' : '.js';
-      const filePath = join(actionsDir, name + extension);
+        mkdirSync(actionsDir, { recursive: true });
 
-      if (existsSync(filePath)) {
-        error(`Action file already exists: ${filePath}`);
-        hint('Edit it directly or choose a different name.');
-        process.exit(1);
-      }
+        const extension = language === 'python' ? '.py' : '.js';
+        const filePath = join(actionsDir, name + extension);
 
-      const template = language === 'python' ? PYTHON_TEMPLATE(name) : NODEJS_TEMPLATE(name);
-      writeFileSync(filePath, template);
+        if (existsSync(filePath)) {
+          error(`Action file already exists: ${filePath}`);
+          hint('Edit it directly or choose a different name.');
+          process.exit(1);
+        }
 
-      success(`Created ${name}`);
-      label('File', filePath);
-      hint(`Edit the handler, then run: canup actions test ${name}`);
-    });
+        const template = language === 'python' ? PYTHON_TEMPLATE(name) : NODEJS_TEMPLATE(name);
+        writeFileSync(filePath, template);
+        // A new file starts a new action, whatever an earlier one of that name was.
+        forgetSynced(canupDir, name);
+
+        success(`Created ${name}`);
+        label('File', filePath);
+        hint(`Edit the handler, then run: canup actions test ${name}`);
+      },
+    );
 }

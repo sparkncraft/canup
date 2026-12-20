@@ -1,9 +1,16 @@
 import type { Command } from 'commander';
+import type { StripeKeyMode } from '@canup/contracts';
 import { requireClient } from '../../config/require-project.js';
 import { formatDateTime } from '../../lib/format.js';
 import { error, hint, warn, label } from '../../ui/output.js';
 import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
+
+/** How each Stripe mode reads, with what it means for payments. */
+const MODE_LABELS: Record<StripeKeyMode, string> = {
+  test: 'Test (no real payments)',
+  live: 'Live (real payments)',
+};
 
 export function registerStripeStatusAction(stripeCommand: Command): void {
   stripeCommand
@@ -28,6 +35,9 @@ export function registerStripeStatusAction(stripeCommand: Command): void {
         }
 
         console.log('Stripe: Connected');
+        if (status.mode) {
+          label('Mode', MODE_LABELS[status.mode]);
+        }
         if (status.maskedKey) {
           label('API Key', status.maskedKey);
         }

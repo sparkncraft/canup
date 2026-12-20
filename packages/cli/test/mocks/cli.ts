@@ -38,6 +38,8 @@ export interface MockCanupClient {
   listApps: Mock;
   createApiKey: Mock;
   deployAction: Mock;
+  createTrackOnlyAction: Mock;
+  revokeAppKey: Mock;
   listActions: Mock;
   listActionsWithScript: Mock;
   deleteAction: Mock;
@@ -81,7 +83,11 @@ export function resetMockCanupClient(client: MockCanupClient): void {
     createdAt: '2026-01-01T00:00:00Z',
   });
   client.listApps.mockResolvedValue([]);
-  client.createApiKey.mockResolvedValue({ key: 'cnup_testkey_secret', prefix: 'cnup_testkey' });
+  client.createApiKey.mockResolvedValue({
+    id: 'apikey_project',
+    key: 'cnup_testkey_secret',
+    prefix: 'cnup_testkey',
+  });
   client.deployAction.mockResolvedValue({
     action: {
       id: 'act-1',
@@ -94,6 +100,19 @@ export function resetMockCanupClient(client: MockCanupClient): void {
     },
     lambdaReady: true,
   });
+  client.createTrackOnlyAction.mockResolvedValue({
+    action: {
+      id: 'act-2',
+      slug: 'test-action',
+      language: null,
+      deployed: false,
+      contentHash: null,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    },
+    lambdaReady: true,
+  });
+  client.revokeAppKey.mockResolvedValue(undefined);
   client.listActions.mockResolvedValue([]);
   client.listActionsWithScript.mockResolvedValue([]);
   client.deleteAction.mockResolvedValue({ deleted: 'test-action' });
@@ -170,7 +189,11 @@ export function createMockCanupClient(overrides?: Partial<MockCanupClient>): Moc
       createdAt: '2026-01-01T00:00:00Z',
     }),
     listApps: vi.fn().mockResolvedValue([]),
-    createApiKey: vi.fn().mockResolvedValue({ key: 'cnup_testkey_secret', prefix: 'cnup_testkey' }),
+    createApiKey: vi.fn().mockResolvedValue({
+      id: 'apikey_project',
+      key: 'cnup_testkey_secret',
+      prefix: 'cnup_testkey',
+    }),
 
     // Actions
     deployAction: vi.fn().mockResolvedValue({
@@ -185,6 +208,19 @@ export function createMockCanupClient(overrides?: Partial<MockCanupClient>): Moc
       },
       lambdaReady: true,
     }),
+    createTrackOnlyAction: vi.fn().mockResolvedValue({
+      action: {
+        id: 'act-2',
+        slug: 'test-action',
+        language: null,
+        deployed: false,
+        contentHash: null,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+      lambdaReady: true,
+    }),
+    revokeAppKey: vi.fn().mockResolvedValue(undefined),
     listActions: vi.fn().mockResolvedValue([]),
     listActionsWithScript: vi.fn().mockResolvedValue([]),
     deleteAction: vi.fn().mockResolvedValue({ deleted: 'test-action' }),

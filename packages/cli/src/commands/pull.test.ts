@@ -1,6 +1,15 @@
 import { describe, expect, vi } from 'vitest';
 import { CanupError } from '@canup/contracts';
-import { test, output, client, spinner, project, projectConfig } from '#test/fixtures.js';
+import {
+  test,
+  output,
+  client,
+  spinner,
+  project,
+  projectConfig,
+  syncRecord,
+} from '#test/fixtures.js';
+import { contentHash } from '../config/sync-record.js';
 
 const { mockExistsSync, mockReadFileSync, mockWriteFileSync, mockMkdirSync } = vi.hoisted(() => ({
   mockExistsSync: vi.fn(),
@@ -15,6 +24,11 @@ vi.mock('../config/require-project.js', () => ({
 }));
 
 vi.mock('../config/project-config.js', () => projectConfig);
+
+vi.mock('../config/sync-record.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../config/sync-record.js')>()),
+  ...syncRecord,
+}));
 
 vi.mock('../api-client.js', () => ({
   CanupClient: vi.fn(function () {
@@ -190,7 +204,7 @@ describe('pull command', () => {
 
     expect(mockWriteFileSync).not.toHaveBeenCalled();
     expect(output.warn).toHaveBeenCalledExactlyOnceWith(
-      'greet.js is nodejs but the deployed action is python; not pulled.',
+      'greet.js is JavaScript/TypeScript but the deployed action is Python; not pulled.',
     );
     expect(output.success).toHaveBeenCalledWith('Pulled 0 actions, 1 skipped');
   });
@@ -417,5 +431,61 @@ describe('pull command', () => {
     expect(mockWriteFileSync).toHaveBeenCalledTimes(1);
     expect(mockWriteFileSync).toHaveBeenCalledWith('/project/canup/actions/new-action.py', 'new()');
     expect(output.success).toHaveBeenCalledWith(expect.stringContaining('1 up to date'));
+  });
+
+  describe('the sync record', () => {
+    const remote = (slug: string, script: string) => ({
+      id: slug,
+      slug,
+      language: 'nodejs' as const,
+      deployed: true,
+      contentHash: contentHash(script),
+      script,
+      createdAt: '',
+      updatedAt: '',
+    });
+
+    test('records the hash of each pulled, overwritten or matching action', async ({
+      client,
+      syncRecord,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      mockExistsSync.mockImplementation(
+        (path: string) =>
+          path === '/project/canup/actions' ||
+          path === '/project/canup/actions/same.js' ||
+          path === '/project/canup/actions/edited.js',
+      );
+      mockReadFileSync.mockImplementation((path: string) =>
+        path.endsWith('same.js') ? 'same code' : 'my local edit',
+      );
+      client.listActionsWithScript.mockResolvedValue([
+        remote('fresh', 'fresh code'),
+        remote('same', 'same code'),
+        remote('edited', 'dashboard code'),
+      ]);
+
+      await runPull('--force');
+
+      expect(syncRecord.recordSynced.mock.calls).toEqual([
+        ['/project/canup', 'fresh', contentHash('fresh code')],
+        ['/project/canup', 'same', contentHash('same code')],
+        ['/project/canup', 'edited', contentHash('dashboard code')],
+      ]);
+    });
+
+    test('a local file kept because it differs is not recorded', async ({ client, syncRecord }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      mockExistsSync.mockImplementation(
+        (path: string) =>
+          path === '/project/canup/actions' || path === '/project/canup/actions/edited.js',
+      );
+      mockReadFileSync.mockReturnValue('my local edit');
+      client.listActionsWithScript.mockResolvedValue([remote('edited', 'dashboard code')]);
+
+      await runPull();
+
+      expect(syncRecord.recordSynced).not.toHaveBeenCalled();
+    });
   });
 });

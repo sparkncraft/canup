@@ -57,9 +57,38 @@ describe('OAuth Callback Server', () => {
     });
 
     expect(status).toBe(200);
-    expect(html).toContain('Return to your terminal');
+    expect(html).toContain('You’re signed in');
     await expect(server.current.callbackPromise).resolves.toEqual({ code: 'login_code' });
   });
+
+  test('the page is styled for light and dark, readable on a phone, and loads nothing else', async ({
+    server,
+  }) => {
+    server.current = await startCallbackServer(STATE);
+
+    const { html } = await sendCallback(server.current.port, { code: 'login_code', state: STATE });
+
+    expect(html).toContain('<meta name="viewport"');
+    expect(html).toContain('color-scheme: light dark');
+    expect(html).toContain('@media (prefers-color-scheme: dark)');
+    expect(html).toContain('<title>You’re signed in · CanUp</title>');
+    expect(html).not.toMatch(/<link|<script|src=|url\(/);
+  });
+
+  test.for([
+    ['a login', { code: 'login_code', state: STATE }, 'success'],
+    ['a cancelled login', { error: 'access_denied', state: STATE }, 'neutral'],
+    ['a failed login', { error: 'server_error', state: STATE }, 'error'],
+  ] as const)(
+    'the page for %s shows its outcome as an icon',
+    async ([, params, tone], { server }) => {
+      server.current = await startCallbackServer(STATE);
+
+      const { html } = await sendCallback(server.current.port, params);
+
+      expect(html).toContain(`<svg class="icon ${tone}"`);
+    },
+  );
 
   test('a callback without state is a bad request', async ({ server }) => {
     server.current = await startCallbackServer(STATE);
@@ -131,7 +160,7 @@ describe('OAuth Callback Server', () => {
     });
 
     expect(status).toBe(200);
-    expect(html).toContain('Login Cancelled');
+    expect(html).toContain('Login cancelled');
 
     const err = await server.current.callbackPromise.catch((e: unknown) => e);
     expect(err).toBeInstanceOf(LoginCancelledError);
@@ -147,7 +176,7 @@ describe('OAuth Callback Server', () => {
     });
 
     expect(status).toBe(200);
-    expect(html).toContain('Login Failed');
+    expect(html).toContain('Login failed');
     expect(html).toContain('&lt;b&gt;server_error&lt;/b&gt;');
 
     await expect(server.current.callbackPromise).rejects.toThrow(

@@ -8,6 +8,7 @@ import { registerInitCommand } from './commands/init.js';
 import { registerPullCommand } from './commands/pull.js';
 import { registerStatusCommand } from './commands/status.js';
 import { registerActionsCommand } from './commands/actions/index.js';
+import { addDeployCommand } from './commands/actions/deploy.js';
 import { registerSecretsCommand } from './commands/secrets/index.js';
 import { registerDepsCommand } from './commands/deps/index.js';
 import { registerStripeCommand } from './commands/stripe/index.js';
@@ -31,7 +32,7 @@ Examples:
   $ canup init                        Link this folder to your Canva app
   $ canup actions new add-caption     Create an action
   $ canup actions test add-caption    Run it on your machine
-  $ canup actions deploy              Deploy every changed action
+  $ canup deploy                      Deploy every changed action
 
 Exit codes: 0 success, 1 the command failed, 2 the command was called the wrong way.`,
     )
@@ -52,6 +53,7 @@ Exit codes: 0 success, 1 the command failed, 2 the command was called the wrong 
   registerInitCommand(program);
   registerPullCommand(program);
   registerStatusCommand(program);
+  addDeployCommand(program);
   registerActionsCommand(program);
   registerSecretsCommand(program);
   registerDepsCommand(program);

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { formatDate, formatDateTime, formatDuration } from './format.js';
+import { formatDate, formatDateTime, formatDuration, languageLabel, plural } from './format.js';
 
 /** An ISO timestamp for a local wall-clock time, so the tests hold in any time zone. */
 function localIso(year: number, monthIndex: number, day: number, hours = 0, minutes = 0): string {
@@ -34,5 +34,25 @@ describe('formatDateTime', () => {
     { iso: localIso(2026, 11, 31, 23, 59), expected: '2026-12-31 23:59' },
   ])('the local time as YYYY-MM-DD HH:mm: $expected', ({ iso, expected }) => {
     expect(formatDateTime(iso)).toBe(expected);
+  });
+});
+
+describe('plural', () => {
+  test.for([
+    { count: 0, expected: '0 actions' },
+    { count: 1, expected: '1 action' },
+    { count: 2, expected: '2 actions' },
+  ])('$count: $expected', ({ count, expected }) => {
+    expect(plural(count, 'action')).toBe(expected);
+  });
+});
+
+describe('languageLabel', () => {
+  test.for([
+    { language: 'nodejs', expected: 'JavaScript/TypeScript' },
+    { language: 'python', expected: 'Python' },
+    { language: null, expected: '—' },
+  ] as const)('$language: $expected', ({ language, expected }) => {
+    expect(languageLabel(language)).toBe(expected);
   });
 });

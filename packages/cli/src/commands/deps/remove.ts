@@ -2,10 +2,13 @@ import type { Command } from 'commander';
 import { isCanupError, type Language } from '@canup/contracts';
 import type { CanupClient } from '../../api-client.js';
 import { requireClient } from '../../config/require-project.js';
-import { assertLanguage } from '../../lib/options.js';
 import { success, error, hint } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
-import { pollLayerBuild } from './_shared.js';
+import {
+  pollLayerBuild,
+  resolveDepsLanguage,
+  DEPS_LANGUAGE_OPTION_DESCRIPTION,
+} from './_shared.js';
 
 /** Remove one package and wait for its layer rebuild. False, after printing why, on failure. */
 async function removePackage(
@@ -40,12 +43,11 @@ export function registerDepsRemoveAction(depsCommand: Command): void {
   depsCommand
     .command('remove <packages...>')
     .description('Remove packages')
-    .requiredOption('-l, --language <language>', 'Language (python or nodejs)')
-    .action(async (packages: string[], options: { language: string }) => {
-      const { language } = options;
-      assertLanguage(language);
-
-      const { config, client } = requireClient();
+    .option('-l, --language <language>', DEPS_LANGUAGE_OPTION_DESCRIPTION)
+    .action(async (packages: string[], options: { language?: string }) => {
+      const project = requireClient();
+      const { config, client } = project;
+      const language = resolveDepsLanguage(options.language, project);
 
       for (const [index, packageName] of packages.entries()) {
         if (!(await removePackage(client, config.appId, language, packageName))) {

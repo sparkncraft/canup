@@ -26,7 +26,13 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    npm install
    ```
 
-2. Create an action. In the [CanUp dashboard](https://canup.link/apps), open your app's **Actions**, click **New action**, enter the slug `add-caption` and keep the type **Track only**. It starts with 3 free credits in total.
+2. Create an action. A track-only action has no code on CanUp: your app runs the feature and CanUp counts each use. It starts with 3 free credits in total.
+
+   ```sh
+   npx @canup/cli actions new add-caption --track-only
+   ```
+
+   You can also create it in the [CanUp dashboard](https://canup.link/apps): your app's **Actions**, **New action**, type **Track only**.
 
 3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
 

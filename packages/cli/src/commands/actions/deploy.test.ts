@@ -8,6 +8,7 @@ import {
   project,
   projectConfig,
   actionsDiscovery,
+  syncRecord,
 } from '#test/fixtures.js';
 import { CanupError } from '@canup/contracts';
 import { RateLimitedError } from '../../rate-limit.js';
@@ -24,6 +25,11 @@ vi.mock('../../config/require-project.js', () => ({
 vi.mock('../../config/project-config.js', () => projectConfig);
 
 vi.mock('../../config/actions-discovery.js', () => actionsDiscovery);
+
+vi.mock('../../config/sync-record.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../config/sync-record.js')>()),
+  ...syncRecord,
+}));
 
 vi.mock('../../api-client.js', () => ({
   CanupClient: vi.fn(function () {
@@ -73,11 +79,11 @@ describe('actions deploy command', () => {
     mockReadFileSync.mockReturnValue('def handler(params, context): pass');
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy', 'my-script'], { from: 'user' });
 
@@ -91,7 +97,7 @@ describe('actions deploy command', () => {
       'def handler(params, context): pass',
       'python',
     );
-    expect(output.label).toHaveBeenCalledWith('Language', 'python');
+    expect(output.label).toHaveBeenCalledWith('Language', 'Python');
   });
 
   test('deploys all actions when no name argument is given', async ({
@@ -123,11 +129,11 @@ describe('actions deploy command', () => {
     mockReadFileSync.mockReturnValue('code');
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy'], { from: 'user' });
 
@@ -151,11 +157,11 @@ describe('actions deploy command', () => {
     mockReadFileSync.mockReturnValue('code');
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy'], { from: 'user' });
 
@@ -181,11 +187,11 @@ describe('actions deploy command', () => {
     mockReadFileSync.mockReturnValue('code');
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy'], { from: 'user' });
 
@@ -227,11 +233,11 @@ describe('actions deploy command', () => {
     mockReadFileSync.mockReturnValue(code);
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy', 'my-script'], { from: 'user' });
 
@@ -269,11 +275,11 @@ describe('actions deploy command', () => {
     mockReadFileSync.mockReturnValue('code');
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy', '/tmp/my-script.py'], { from: 'user' });
 
@@ -291,11 +297,11 @@ describe('actions deploy command', () => {
     client.listActions.mockResolvedValue([]);
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy', 'nonexistent'], { from: 'user' });
 
@@ -310,11 +316,11 @@ describe('actions deploy command', () => {
     client.listActions.mockResolvedValue([]);
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy'], { from: 'user' });
 
@@ -366,11 +372,11 @@ describe('actions deploy command', () => {
     mockReadFileSync.mockReturnValueOnce(unchangedCode).mockReturnValueOnce(changedCode);
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy'], { from: 'user' });
 
@@ -386,11 +392,11 @@ describe('actions deploy command', () => {
     client.listActions.mockRejectedValue(apiError);
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy', 'my-script'], { from: 'user' });
 
@@ -405,11 +411,11 @@ describe('actions deploy command', () => {
     client.listActions.mockRejectedValue(apiError);
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy', 'my-script'], { from: 'user' });
 
@@ -435,11 +441,11 @@ describe('actions deploy command', () => {
     client.deployAction.mockResolvedValueOnce({}).mockRejectedValueOnce(apiError);
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy'], { from: 'user' });
 
@@ -449,7 +455,7 @@ describe('actions deploy command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
-  test('shows lambda provisioning hint when lambdaReady is false', async ({
+  test('says the runtime is still being prepared when lambdaReady is false', async ({
     client,
     output,
     processMocks,
@@ -479,16 +485,16 @@ describe('actions deploy command', () => {
     mockReadFileSync.mockReturnValue('code');
 
     const { Command } = await import('commander');
-    const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
 
     const program = new Command();
     const actions = program.command('actions');
-    registerActionsDeployAction(actions);
+    addDeployCommand(actions);
 
     await program.parseAsync(['actions', 'deploy', 'my-script'], { from: 'user' });
 
     expect(output.hint).toHaveBeenCalledWith(
-      'Lambda is being provisioned. First execution may take longer.',
+      "CanUp is still preparing this action's runtime, so its first run may take longer.",
     );
   });
 
@@ -509,9 +515,9 @@ describe('actions deploy command', () => {
 
     async function deploy(args: string[]) {
       const { Command } = await import('commander');
-      const { registerActionsDeployAction } = await import('../../commands/actions/deploy.js');
+      const { addDeployCommand } = await import('../../commands/actions/deploy.js');
       const program = new Command();
-      registerActionsDeployAction(program.command('actions'));
+      addDeployCommand(program.command('actions'));
       await program.parseAsync(['actions', 'deploy', ...args], { from: 'user' });
     }
 
@@ -589,6 +595,245 @@ describe('actions deploy command', () => {
           'Added to your plans: Free 3 in total. Change it in the dashboard under Actions → new-one → Quotas.',
         ],
       ]);
+    });
+  });
+
+  describe('changes made in the dashboard', () => {
+    const LOCAL_CODE = 'export const handler = () => "local";';
+    const DASHBOARD_CODE = 'export const handler = () => "dashboard";';
+    const LAST_SYNCED_CODE = 'export const handler = () => "last pull";';
+    const hash = (code: string) => createHash('sha256').update(code).digest('hex');
+
+    const ADD_BORDER = {
+      name: 'add-border',
+      filePath: '/project/canup/actions/add-border.js',
+      language: 'nodejs',
+    };
+
+    const CHANGED_MESSAGE =
+      'add-border was changed in the dashboard since your last pull or deploy. ' +
+      'Run `canup pull add-border --force` to take it (replaces your local file), ' +
+      'or `canup deploy add-border --force` to replace it.';
+    const DELETED_MESSAGE =
+      'add-border was deleted in the dashboard. Run `canup actions remove add-border` ' +
+      'to delete your local file too, or `canup deploy add-border --force` to create it again.';
+    const TRACK_ONLY_MESSAGE =
+      'add-border is track only in the dashboard now. Run `canup deploy add-border --force` ' +
+      'to give it this code again, or delete canup/actions/add-border.js to keep it track only.';
+
+    /** Run a deploy of add-border against what CanUp holds and what the record says. */
+    async function deployAgainst(
+      { remote, recorded }: { remote?: string | null; recorded?: string },
+      args: string[] = ['add-border'],
+      register: 'actions' | 'top-level' = 'actions',
+    ) {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.resolveActionByName.mockReturnValue(ADD_BORDER);
+      actionsDiscovery.discoverActions.mockReturnValue([ADD_BORDER]);
+      mockReadFileSync.mockReturnValue(LOCAL_CODE);
+      client.listActions.mockResolvedValue(
+        remote === undefined
+          ? []
+          : [{ slug: 'add-border', contentHash: remote === null ? null : hash(remote) }],
+      );
+      syncRecord.readSyncRecord.mockReturnValue({
+        actions: recorded === undefined ? {} : { 'add-border': { hash: hash(recorded) } },
+      });
+
+      const { Command } = await import('commander');
+      const { addDeployCommand } = await import('../../commands/actions/deploy.js');
+      const program = new Command();
+      if (register === 'actions') {
+        addDeployCommand(program.command('actions'));
+        await program.parseAsync(['actions', 'deploy', ...args], { from: 'user' });
+      } else {
+        addDeployCommand(program);
+        await program.parseAsync(['deploy', ...args], { from: 'user' });
+      }
+    }
+
+    test('CanUp already holds the local code: skipped and recorded, whatever the record said', async ({
+      client,
+      output,
+      processMocks,
+      syncRecord,
+    }) => {
+      await deployAgainst({ remote: LOCAL_CODE, recorded: LAST_SYNCED_CODE });
+
+      expect(client.deployAction).not.toHaveBeenCalled();
+      expect(output.info).toHaveBeenCalledWith('add-border — unchanged, skipping');
+      expect(syncRecord.recordSynced).toHaveBeenCalledWith(
+        '/project/canup',
+        'add-border',
+        hash(LOCAL_CODE),
+      );
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test.for([
+      { name: 'no record', recorded: undefined },
+      { name: 'a record matching CanUp', recorded: DASHBOARD_CODE },
+    ])(
+      'CanUp holds other code and $name: deployed and recorded',
+      async ({ recorded }, { client, processMocks, syncRecord }) => {
+        await deployAgainst({ remote: DASHBOARD_CODE, recorded });
+
+        expect(client.deployAction).toHaveBeenCalledExactlyOnceWith(
+          'test-app-id',
+          'add-border',
+          LOCAL_CODE,
+          'nodejs',
+        );
+        expect(syncRecord.recordSynced).toHaveBeenCalledWith(
+          '/project/canup',
+          'add-border',
+          hash(LOCAL_CODE),
+        );
+        expect(processMocks.exit).not.toHaveBeenCalled();
+      },
+    );
+
+    test('CanUp changed since the record and differs from the file: held back with both ways out, exit 1', async ({
+      client,
+      output,
+      processMocks,
+      syncRecord,
+    }) => {
+      await deployAgainst({ remote: DASHBOARD_CODE, recorded: LAST_SYNCED_CODE });
+
+      expect(client.deployAction).not.toHaveBeenCalled();
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(CHANGED_MESSAGE);
+      expect(syncRecord.recordSynced).not.toHaveBeenCalled();
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    test('CanUp no longer has an action the record has: held back with both ways out, exit 1', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      await deployAgainst({ remote: undefined, recorded: LAST_SYNCED_CODE });
+
+      expect(client.deployAction).not.toHaveBeenCalled();
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(DELETED_MESSAGE);
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    test('made track only in the dashboard since the record: held back with both ways out, exit 1', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      await deployAgainst({ remote: null, recorded: LAST_SYNCED_CODE });
+
+      expect(client.deployAction).not.toHaveBeenCalled();
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(TRACK_ONLY_MESSAGE);
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    test('a track-only action CanUp has, with no record: deployed, giving it code', async ({
+      client,
+      processMocks,
+    }) => {
+      await deployAgainst({ remote: null, recorded: undefined });
+
+      expect(client.deployAction).toHaveBeenCalledOnce();
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test('neither CanUp nor the record has it: a new action, deployed', async ({
+      client,
+      processMocks,
+    }) => {
+      await deployAgainst({ remote: undefined, recorded: undefined });
+
+      expect(client.deployAction).toHaveBeenCalledOnce();
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test.for([
+      { name: 'changed', remote: DASHBOARD_CODE },
+      { name: 'deleted', remote: undefined },
+      { name: 'made track only', remote: null },
+    ])(
+      '--force deploys an action $name in the dashboard',
+      async ({ remote }, { client, output, processMocks, syncRecord }) => {
+        await deployAgainst({ remote, recorded: LAST_SYNCED_CODE }, ['add-border', '--force']);
+
+        expect(client.deployAction).toHaveBeenCalledOnce();
+        expect(output.error).not.toHaveBeenCalled();
+        expect(syncRecord.recordSynced).toHaveBeenCalledWith(
+          '/project/canup',
+          'add-border',
+          hash(LOCAL_CODE),
+        );
+        expect(processMocks.exit).not.toHaveBeenCalled();
+      },
+    );
+
+    test('deploying every action deploys the others, then exits 1 for the one held back', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.discoverActions.mockReturnValue([
+        ADD_BORDER,
+        { name: 'zoom', filePath: '/project/canup/actions/zoom.js', language: 'nodejs' },
+      ]);
+      mockReadFileSync.mockReturnValue(LOCAL_CODE);
+      client.listActions.mockResolvedValue([
+        { slug: 'add-border', contentHash: hash(DASHBOARD_CODE) },
+      ]);
+      syncRecord.readSyncRecord.mockReturnValue({
+        actions: { 'add-border': { hash: hash(LAST_SYNCED_CODE) } },
+      });
+
+      const { Command } = await import('commander');
+      const { addDeployCommand } = await import('../../commands/actions/deploy.js');
+      const program = new Command();
+      addDeployCommand(program);
+      await program.parseAsync(['deploy'], { from: 'user' });
+
+      expect(client.deployAction).toHaveBeenCalledExactlyOnceWith(
+        'test-app-id',
+        'zoom',
+        LOCAL_CODE,
+        'nodejs',
+      );
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(CHANGED_MESSAGE);
+      expect(output.success).toHaveBeenCalledWith('Deployed 1 action, 1 not deployed');
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    test('`canup deploy` holds back a dashboard edit like `canup actions deploy`', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      await deployAgainst(
+        { remote: DASHBOARD_CODE, recorded: LAST_SYNCED_CODE },
+        ['add-border'],
+        'top-level',
+      );
+
+      expect(client.deployAction).not.toHaveBeenCalled();
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(CHANGED_MESSAGE);
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    test('`canup deploy --force` deploys like `canup actions deploy --force`', async ({
+      client,
+      processMocks,
+    }) => {
+      await deployAgainst(
+        { remote: DASHBOARD_CODE, recorded: LAST_SYNCED_CODE },
+        ['add-border', '--force'],
+        'top-level',
+      );
+
+      expect(client.deployAction).toHaveBeenCalledOnce();
+      expect(processMocks.exit).not.toHaveBeenCalled();
     });
   });
 });
