@@ -7,6 +7,7 @@ import { error, hint, info, label, dim, formatTable } from '../../ui/output.js';
 import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { parsePositiveInteger } from '../../lib/options.js';
+import { formatDuration } from '../../lib/format.js';
 
 /**
  * Simple relative time formatting.
@@ -83,6 +84,11 @@ export function registerActionsInvocationsAction(actionsCommand: Command): void 
     );
 }
 
+/** A run's duration, or a dash while it has none (still running). */
+function durationCell(durationMs: number | null): string {
+  return durationMs === null ? '—' : formatDuration(durationMs);
+}
+
 /**
  * Show full detail for a single log entry (--id mode).
  */
@@ -92,7 +98,7 @@ async function showInvocationDetail(client: CanupClient, appId: string, id: stri
   label('Execution', entry.id);
   label('Action', entry.actionSlug ?? '—');
   label('Status', colorStatus(entry.status));
-  label('Duration', `${entry.durationMs}ms`);
+  label('Duration', durationCell(entry.durationMs));
   label('Source', entry.source);
   label('Timestamp', entry.createdAt);
 
@@ -138,7 +144,7 @@ async function showInvocationsList(
       e.id,
       e.actionSlug ?? '—',
       colorStatus(e.status),
-      `${e.durationMs}ms`,
+      durationCell(e.durationMs),
       e.source,
       timeAgo(e.createdAt),
     ]),
