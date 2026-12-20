@@ -1,5 +1,9 @@
 # @canup/cli
 
+## 0.2.1
+
+Published from GitHub Actions with npm provenance, so each version can be traced to the commit it was built from. No code changes.
+
 ## 0.2.0
 
 Initial public release.
