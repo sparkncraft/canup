@@ -1,5 +1,12 @@
 # @canup/cli
 
+## 0.2.3
+
+- `canup init` reads your app's name from Canva and only asks you to confirm it, when [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) is on your machine and logged in. `--name` still wins. Without a terminal, `--name` can now be left out in that case.
+- With no app ID in the project, `canup init` also offers the apps in your Canva account that are not in CanUp yet. Without a terminal it lists them.
+- `canup icon <file>` sets your app's icon. Your users see it, and the color taken from it, when they choose a plan and pay.
+- An app ID that Canva doesn't know is refused when you register the app, with what to do.
+
 ## 0.2.2
 
 - `canup stripe connect` explains test and live keys and prints a link that creates each, as the dashboard does. On an app that already has a key it prints only the link for that key's mode. After connecting it says what the mode means: test cards only, or real cards charged.

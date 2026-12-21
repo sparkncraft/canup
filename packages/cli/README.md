@@ -11,10 +11,10 @@ It links your app to CanUp, connects Stripe, and creates, tests and deploys acti
 
 You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-1. Link the app, in its folder. `init` opens your browser to sign in, and `--name` is your Canva app's name, which users see in credit and subscription messages.
+1. Link the app, in its folder. `init` opens your browser to sign in and asks you to confirm your app's name, which users see in credit and subscription messages. With [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) logged in, it reads the name from Canva.
 
    ```sh
-   npx @canup/cli init --name "Caption Studio"
+   npx @canup/cli init
    npm install
    ```
 
@@ -76,6 +76,7 @@ Run each one as `npx @canup/cli <command>`. The tables use the short name, `canu
 | Command               | Description                                                                                                                                                       |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `canup init`          | Initialize a project (auto-login, app linking, dependency setup). Re-run it in a linked project to get a new API key on another machine or after a key is revoked |
+| `canup icon <file>`   | Set your app's icon from a square PNG or JPG. Your users see it, and its color, when they choose a plan and pay                                                   |
 | `canup login`         | Log in to CanUp in your browser                                                                                                                                   |
 | `canup logout`        | Log out: revoke the keys stored on this machine and remove them                                                                                                   |
 | `canup whoami`        | Show the current user                                                                                                                                             |
@@ -137,7 +138,7 @@ You can edit and delete actions in the dashboard too. `pull` and `deploy` record
 
 - `canup status`, `canup actions list`, `canup actions invocations`, `canup secrets list`, `canup deps list` and `canup stripe status` print JSON with `--json`.
 - `canup actions remove`, `canup secrets delete`, `canup deps clear` and `canup stripe disconnect` ask for confirmation first; pass `--yes` to skip the prompt, as you must where there is no terminal.
-- `canup init` needs `--name` where there is no terminal, plus `--app-id` unless `.env` has `CANVA_APP_ID`.
+- Where there is no terminal, `canup init` needs `--app-id` unless `.env` has `CANVA_APP_ID`, and `--name` unless Canva's CLI is logged in and knows the app.
 - Exit codes: `0` success, `1` the command failed, `2` the command was called the wrong way.
 
 The [CLI reference](https://canup.link/docs/reference/cli) has every option.
