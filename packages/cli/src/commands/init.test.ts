@@ -1170,6 +1170,30 @@ describe('init command', () => {
     expect(output.hint).not.toHaveBeenCalledWith(expect.stringContaining('canup actions new'));
   });
 
+  test('an existing app with Stripe connected is not told to connect it', async ({
+    output,
+    processMocks: _processMocks,
+  }) => {
+    using _tty = mockIsTTY(true);
+    tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+    projectConfig.loadProjectConfig.mockReturnValue(null);
+    client.listApps.mockResolvedValue([
+      {
+        id: 'AAFexist1',
+        name: 'My App',
+        createdAt: '2026-01-01T00:00:00Z',
+        stripeConnected: true,
+      },
+    ]);
+    client.createApiKey.mockResolvedValue({ key: 'cnup_pick_key', prefix: 'cnup_pick' });
+    mockSelect.mockResolvedValue('AAFexist1');
+
+    await runInit([]);
+
+    expect(output.hint).not.toHaveBeenCalledWith(expect.stringContaining('canup stripe connect'));
+    expect(output.hint).toHaveBeenCalledWith(expect.stringMatching(/^4\. Set your app's icon/));
+  });
+
   test('does not suggest pull when existing app has no deployed actions', async ({
     output,
     processMocks,
