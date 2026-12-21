@@ -21,6 +21,12 @@ export const NOT_CONNECTED_STRIPE_STATUS: StripeStatusResult = {
   checkoutSettings: null,
 };
 
+/** What setting the icon of the test app answers. */
+const ICON_RESULT = {
+  iconUrl: 'https://canup.link/icons/AAFtest12345/0123456789abcdef.png',
+  color: '#0b7a75',
+};
+
 // =============================================================================
 // MockCanupClient
 // =============================================================================
@@ -35,6 +41,7 @@ export interface MockCanupClient {
   exchangeCliLoginCode: Mock;
   registerApp: Mock;
   getAppInfo: Mock;
+  setAppIcon: Mock;
   listApps: Mock;
   createApiKey: Mock;
   deployAction: Mock;
@@ -82,6 +89,7 @@ export function resetMockCanupClient(client: MockCanupClient): void {
     name: 'Test App',
     createdAt: '2026-01-01T00:00:00Z',
   });
+  client.setAppIcon.mockResolvedValue(ICON_RESULT);
   client.listApps.mockResolvedValue([]);
   client.createApiKey.mockResolvedValue({
     id: 'apikey_project',
@@ -188,6 +196,7 @@ export function createMockCanupClient(overrides?: Partial<MockCanupClient>): Moc
       name: 'Test App',
       createdAt: '2026-01-01T00:00:00Z',
     }),
+    setAppIcon: vi.fn().mockResolvedValue(ICON_RESULT),
     listApps: vi.fn().mockResolvedValue([]),
     createApiKey: vi.fn().mockResolvedValue({
       id: 'apikey_project',
@@ -375,6 +384,7 @@ export function resetMockSpinner(spinner: MockSpinner): void {
     update: vi.fn(),
     succeed: vi.fn(),
     fail: vi.fn(),
+    stop: vi.fn(),
   }));
 }
 
@@ -395,6 +405,7 @@ export function createMockSpinner(): MockSpinner {
       update: vi.fn(),
       succeed: vi.fn(),
       fail: vi.fn(),
+      stop: vi.fn(),
     })),
   };
 }

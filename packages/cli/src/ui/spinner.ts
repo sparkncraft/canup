@@ -17,6 +17,8 @@ export interface Spinner {
   succeed(text: string): void;
   /** Stop with a red X + text */
   fail(text: string): void;
+  /** Stop and leave no line behind */
+  stop(): void;
 }
 
 /**
@@ -42,6 +44,9 @@ export function createSpinner(text: string): Spinner {
     },
     fail(failText: string) {
       spinner.fail(failText);
+    },
+    stop() {
+      spinner.stop();
     },
   };
 }

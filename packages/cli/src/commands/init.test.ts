@@ -74,6 +74,7 @@ const {
   mockSelect,
   mockInput,
   mockConfirm,
+  mockListCanvaApps,
 } = vi.hoisted(() => ({
   mockPerformLogin: vi.fn(),
   mockSaveProjectConfig: vi.fn(),
@@ -84,6 +85,9 @@ const {
   mockSelect: vi.fn(),
   mockInput: vi.fn(),
   mockConfirm: vi.fn(),
+  mockListCanvaApps: vi.fn(
+    (): Promise<{ id: string; name: string }[] | null> => Promise.resolve(null),
+  ),
 }));
 
 vi.mock('../auth/token-store.js', () => tokenStore);
@@ -103,6 +107,10 @@ vi.mock('../config/project-config.js', async (importOriginal) => ({
   InvalidProjectConfigError: (await importOriginal<typeof import('../config/project-config.js')>())
     .InvalidProjectConfigError,
   saveProjectConfig: mockSaveProjectConfig,
+}));
+
+vi.mock('../lib/canva-cli.js', () => ({
+  listCanvaApps: mockListCanvaApps,
 }));
 
 vi.mock('../ui/output.js', () => output);
@@ -1106,7 +1114,7 @@ describe('init command', () => {
     expect(client.registerApp).toHaveBeenCalledWith('AAFnewapp', 'Test App');
   });
 
-  test('app picker "Create a new app" falls through to prompt', async ({
+  test('the app picker offers to enter the ID of an app it does not list', async ({
     output,
     processMocks,
   }) => {
@@ -1120,7 +1128,10 @@ describe('init command', () => {
     client.registerApp.mockResolvedValue({ id: 'app-brand-new' });
     client.createApiKey.mockResolvedValue({ key: 'cnup_k', prefix: 'cnup' });
 
-    mockSelect.mockResolvedValue('__new__');
+    mockSelect.mockImplementation(
+      async ({ choices }: { choices: { name?: string; value?: string }[] }) =>
+        choices.find(({ name }) => name === 'Another app: enter its Canva App ID')?.value,
+    );
 
     mockInput.mockResolvedValue('AAFbrandnew');
 
@@ -1275,7 +1286,8 @@ describe('init command', () => {
         'hint: 2. Add <ActionButton> and <SubscriptionStatus> from @canup/ui to your app.',
         'hint: 3. Create an action: `canup actions new <name>` for code CanUp runs, or add `--track-only` when your app runs the feature itself.',
         'hint: 4. Connect Stripe: `canup stripe connect`',
-        "hint: 5. In Canva's Developer Portal, set your app's uninstall endpoint to https://canup.link/canva/uninstall",
+        "hint: 5. Set your app's icon, shown when your users pay: `canup icon <file>`",
+        "hint: 6. In Canva's Developer Portal, set your app's uninstall endpoint to https://canup.link/canva/uninstall",
       ]);
     },
   );
@@ -1486,6 +1498,152 @@ describe('init command', () => {
     });
   });
 
+  describe("with Canva's CLI logged in", () => {
+    const CANVA_APPS = [
+      { id: 'AAFpet', name: 'Pet Portrait Lab' },
+      { id: 'AAFmine', name: 'Caption Studio' },
+    ];
+    const canvaTest = test.extend('canva', { auto: true }, () => {
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      mockListCanvaApps.mockResolvedValue(CANVA_APPS);
+      return CANVA_APPS;
+    });
+
+    canvaTest('the name comes from Canva and is only confirmed', async ({ client, output }) => {
+      using _tty = mockIsTTY(true);
+
+      await runInit(['--app-id', 'AAFpet']);
+
+      expect(output.info).toHaveBeenCalledWith('Its name in Canva is "Pet Portrait Lab".');
+      expect(mockInput).not.toHaveBeenCalled();
+      expect(mockConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: `Register AAFpet as "Pet Portrait Lab" in test@example.com's CanUp account?`,
+        }),
+      );
+      expect(client.registerApp).toHaveBeenCalledExactlyOnceWith('AAFpet', 'Pet Portrait Lab');
+    });
+
+    canvaTest('--name wins over the name in Canva', async ({ client }) => {
+      using _tty = mockIsTTY(true);
+
+      await runInit(['--app-id', 'AAFpet', '--name', 'Pets']);
+
+      expect(client.registerApp).toHaveBeenCalledExactlyOnceWith('AAFpet', 'Pets');
+      expect(mockListCanvaApps).not.toHaveBeenCalled();
+    });
+
+    canvaTest('without a terminal, --name can be left out', async ({ client }) => {
+      using _tty = mockIsTTY(false);
+
+      await runInit(['--app-id', 'AAFpet']);
+
+      expect(client.registerApp).toHaveBeenCalledExactlyOnceWith('AAFpet', 'Pet Portrait Lab');
+      expect(mockListCanvaApps).toHaveBeenCalledTimes(1);
+    });
+
+    canvaTest(
+      'without a terminal, an app Canva does not list still needs --name, before logging in',
+      async ({ client, output, processMocks }) => {
+        using _tty = mockIsTTY(false);
+        tokenStore.loadCredentials.mockReturnValue(null);
+
+        await runInit(['--app-id', 'AAFother']);
+
+        expect(output.error).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining('Pass it with --name'),
+        );
+        expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
+        expect(mockPerformLogin).not.toHaveBeenCalled();
+        expect(client.registerApp).not.toHaveBeenCalled();
+      },
+    );
+
+    canvaTest(
+      'without a terminal or an ID, the refusal lists the apps to choose from',
+      async ({ output, processMocks }) => {
+        using _tty = mockIsTTY(false);
+
+        await runInit([]);
+
+        expect(output.error).toHaveBeenCalledExactlyOnceWith(NO_APP_ID_MESSAGE);
+        expect(output.hint.mock.calls.flat()).toEqual([
+          'Your Canva apps:',
+          '  AAFpet  Pet Portrait Lab',
+          '  AAFmine  Caption Studio',
+        ]);
+        expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
+      },
+    );
+
+    canvaTest(
+      'with no ID, the picker offers the Canva apps that are not in CanUp yet',
+      async ({ client }) => {
+        using _tty = mockIsTTY(true);
+        client.listApps.mockResolvedValue([
+          { id: 'AAFmine', name: 'Captions', createdAt: '2026-01-01T00:00:00Z' },
+        ]);
+        mockSelect.mockResolvedValue('AAFpet');
+
+        await runInit([]);
+
+        const [{ choices }] = mockSelect.mock.calls[0] as [{ choices: { name?: string }[] }];
+        expect(choices.flatMap(({ name }) => name ?? [])).toEqual([
+          'Captions (AAFmine)',
+          'Pet Portrait Lab (AAFpet)',
+          'Another app: enter its Canva App ID',
+        ]);
+        expect(client.registerApp).toHaveBeenCalledExactlyOnceWith('AAFpet', 'Pet Portrait Lab');
+        expect(mockListCanvaApps).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    canvaTest('declining an app from the picker changes nothing', async ({ client, output }) => {
+      using _tty = mockIsTTY(true);
+      mockSelect.mockResolvedValue('AAFpet');
+      mockConfirm.mockResolvedValue(false);
+
+      await runInit([]);
+
+      expect(output.info).toHaveBeenCalledWith('Nothing changed.');
+      expect(client.registerApp).not.toHaveBeenCalled();
+      expect(mockInput).not.toHaveBeenCalled();
+      expect(mockSaveProjectConfig).not.toHaveBeenCalled();
+    });
+
+    canvaTest.for([
+      { problem: 'cannot tell', apps: null },
+      { problem: 'does not list the app', apps: [] },
+    ])('when it $problem, the name is asked for', async ({ apps }, { client }) => {
+      using _tty = mockIsTTY(true);
+      mockListCanvaApps.mockResolvedValue(apps);
+      mockInput.mockResolvedValue('Typed name');
+
+      await runInit(['--app-id', 'AAFpet']);
+
+      expect(client.registerApp).toHaveBeenCalledExactlyOnceWith('AAFpet', 'Typed name');
+    });
+  });
+
+  test('an ID Canva does not know is refused in the words of the API', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    const message =
+      "Canva has no app with the ID 'AAFtypo'. Copy it again from the Developer Portal.";
+    tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+    projectConfig.loadProjectConfig.mockReturnValue(null);
+    client.registerApp.mockRejectedValue(new CanupError('CANVA_APP_NOT_FOUND', message, 422));
+
+    await runInit(['--app-id', 'AAFtypo', '--name', 'Typo']);
+
+    expect(output.error).toHaveBeenCalledWith(message);
+    expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(client.createApiKey).not.toHaveBeenCalled();
+  });
+
   test('the uninstall endpoint in the next steps follows CANUP_URL', async ({ output }) => {
     vi.stubEnv('CANUP_URL', 'http://localhost:3000');
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
@@ -1494,7 +1652,7 @@ describe('init command', () => {
     await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
 
     expect(output.hint).toHaveBeenLastCalledWith(
-      "5. In Canva's Developer Portal, set your app's uninstall endpoint to http://localhost:3000/canva/uninstall",
+      "6. In Canva's Developer Portal, set your app's uninstall endpoint to http://localhost:3000/canva/uninstall",
     );
   });
 });

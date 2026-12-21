@@ -527,6 +527,24 @@ describe('CanupClient', () => {
     });
   });
 
+  // ──── setAppIcon ────
+
+  describe('setAppIcon', () => {
+    test('sends the file itself with PUT to the app', async () => {
+      const icon = { iconUrl: 'https://test.api/icons/AAFapp/abc.png', color: '#0b7a75' };
+      const file = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255]);
+      mockFetch.mockResolvedValueOnce(okResponse(icon));
+
+      const result = await createClient().setAppIcon('AAF/app', file);
+
+      expect(fetchUrl()).toBe('https://test.api/v1/apps/AAF%2Fapp/icon');
+      expect(fetchOpts().method).toBe('PUT');
+      expect(fetchOpts().headers).toMatchObject({ 'Content-Type': 'application/octet-stream' });
+      expect(fetchOpts().body).toEqual(file);
+      expect(result).toEqual(icon);
+    });
+  });
+
   // ──── listApps ────
 
   describe('listApps', () => {

@@ -4,6 +4,7 @@ import { Command } from 'commander';
 import { registerLoginCommand } from './commands/login.js';
 import { registerLogoutCommand } from './commands/logout.js';
 import { registerWhoamiCommand } from './commands/whoami.js';
+import { registerIconCommand } from './commands/icon.js';
 import { registerInitCommand } from './commands/init.js';
 import { registerPullCommand } from './commands/pull.js';
 import { registerStatusCommand } from './commands/status.js';
@@ -51,6 +52,7 @@ Exit codes: 0 success, 1 the command failed, 2 the command was called the wrong 
   registerLogoutCommand(program);
   registerWhoamiCommand(program);
   registerInitCommand(program);
+  registerIconCommand(program);
   registerPullCommand(program);
   registerStatusCommand(program);
   addDeployCommand(program);

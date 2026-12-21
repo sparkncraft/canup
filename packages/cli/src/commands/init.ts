@@ -20,6 +20,7 @@ import {
   DEFAULT_ACTIONS_DIR,
   type LoadedProject,
 } from '../config/project-config.js';
+import { listCanvaApps, type CanvaApp } from '../lib/canva-cli.js';
 import { addCanupBlock, agentsFileToUpdate } from '../config/agents-file.js';
 import { DEFAULT_CANUP_URL, isCanupError, type App, type AppListItem } from '@canup/contracts';
 import { USAGE_ERROR_EXIT_CODE } from '../lib/exit-codes.js';
@@ -34,6 +35,18 @@ import {
 import { CLI_VERSION } from '../version.js';
 
 const API_KEY_SOURCE = 'canup-cli';
+
+/** The app picker's choice for an app it does not list. */
+const OTHER_APP = '__other__';
+
+/**
+ * Why CanUp refuses to register an app, each answered with a message for the
+ * developer: another account has it, or Canva knows no app with its ID.
+ */
+const REFUSED_APP_CODES: ReadonlySet<string> = new Set([
+  'APP_OWNERSHIP_CONFLICT',
+  'CANVA_APP_NOT_FOUND',
+]);
 
 /** Where Canva tells CanUp that a user uninstalled the app, under the CanUp URL. */
 const CANVA_UNINSTALL_PATH = '/canva/uninstall';
@@ -80,13 +93,36 @@ function detectCanvaAppId(): string | null {
   }
 }
 
+const READING_CANVA_MESSAGE = 'Reading your apps from Canva...';
+
 /**
- * The display name for an app being registered: --name when given, otherwise a
- * prompt that suggests the directory name. End users read this name in every
- * credit and subscription message, so a folder name is never taken unasked.
+ * The apps in the developer's Canva account, or none when Canva's CLI is not
+ * here or cannot tell; the developer is then asked instead.
  */
-async function resolveAppName(nameOption: string | undefined): Promise<string> {
+async function readCanvaApps(): Promise<CanvaApp[]> {
+  const spin = createSpinner(READING_CANVA_MESSAGE);
+  const apps = await listCanvaApps();
+  spin.stop();
+  return apps ?? [];
+}
+
+/**
+ * The display name for an app being registered: --name when given, else the
+ * name it has in Canva, else a prompt that suggests the directory name. End
+ * users read this name in every credit and subscription message, so a folder
+ * name is never taken unasked.
+ */
+async function resolveAppName(
+  appId: string,
+  nameOption: string | undefined,
+  knownCanvaApps?: CanvaApp[],
+): Promise<string> {
   if (nameOption) return nameOption.trim();
+  const canvaApp = (knownCanvaApps ?? (await readCanvaApps())).find((app) => app.id === appId);
+  if (canvaApp) {
+    info(`Its name in Canva is "${canvaApp.name}".`);
+    return canvaApp.name;
+  }
   if (!process.stdin.isTTY) throw new Error(NO_APP_NAME_MESSAGE);
   return input({
     message: "Your Canva app's name (users see it in credit and subscription messages):",
@@ -132,19 +168,19 @@ async function confirmRegistration(
 /**
  * The app to link for a Canva App ID. One already in the user's account is
  * linked as it is: its name stays, and a different --name is reported, not
- * applied. Otherwise it is registered under the name from --name or the
+ * applied. Otherwise it is registered under the name from --name, Canva or the
  * prompt, after the user confirms; null when they decline.
  */
 async function registerOrFindApp(
   client: CanupClient,
   appId: string,
   nameOption: string | undefined,
-  knownApps?: AppListItem[],
+  known: { apps?: AppListItem[]; canvaApps?: CanvaApp[] } = {},
 ): Promise<LinkedApp | null> {
-  const existing = (knownApps ?? (await client.listApps())).find((app) => app.id === appId);
+  const existing = (known.apps ?? (await client.listApps())).find((app) => app.id === appId);
   if (existing) return { id: existing.id, name: existing.name, alreadyRegistered: true };
 
-  const name = await resolveAppName(nameOption);
+  const name = await resolveAppName(appId, nameOption, known.canvaApps);
   if (!(await confirmRegistration(client, appId, name))) return null;
   const app = await client.registerApp(appId, name);
   return { id: app.id, name: app.name, alreadyRegistered: false };
@@ -177,7 +213,7 @@ function installCommand(): string | null {
 
 /**
  * What is left to do after linking, in order: install `@canup/ui`, add the
- * components, get the first action, connect Stripe, and set the uninstall
+ * components, get the first action, connect Stripe, set the icon, and set the uninstall
  * endpoint in Canva.
  */
 function nextSteps(deployedCount: number): string[] {
@@ -194,6 +230,7 @@ function nextSteps(deployedCount: number): string[] {
     'Add <ActionButton> and <SubscriptionStatus> from @canup/ui to your app.',
     firstAction,
     'Connect Stripe: `canup stripe connect`',
+    "Set your app's icon, shown when your users pay: `canup icon <file>`",
     `In Canva's Developer Portal, set your app's uninstall endpoint to ${canupUrl}${CANVA_UNINSTALL_PATH}`,
   ];
 }
@@ -258,7 +295,7 @@ async function createLinkedAppKey(
     if (!isCanupError(err) || err.code !== 'APP_NOT_FOUND') throw err;
   }
   info(`App ${appId} is not in your CanUp account.`);
-  const name = await resolveAppName(nameOption);
+  const name = await resolveAppName(appId, nameOption);
   if (!(await confirmRegistration(client, appId, name))) return null;
   await client.registerApp(appId, name);
   return client.createApiKey(appId, API_KEY_SOURCE);
@@ -313,7 +350,7 @@ export function registerInitCommand(program: Command): void {
     .command('init')
     .description('Initialize a CanUp project in this directory')
     .option('--app-id <id>', 'Canva App ID (skip interactive prompt)')
-    .option('--name <name>', "Your Canva app's name (skips the interactive prompt)")
+    .option('--name <name>', "Your app's name in CanUp (default: its name in Canva, else a prompt)")
     .action(async (opts: { appId?: string; name?: string }) => {
       if (opts.name !== undefined && !opts.name.trim()) {
         error('--name cannot be empty.');
@@ -341,14 +378,26 @@ export function registerInitCommand(program: Command): void {
         // come from --app-id or .env; fail before logging in.
         const detected = opts.appId ? null : detectCanvaAppId();
         if (!opts.appId && !detected && !process.stdin.isTTY) {
+          const canvaApps = await readCanvaApps();
           error(NO_APP_ID_MESSAGE);
+          if (canvaApps.length > 0) {
+            hint('Your Canva apps:');
+            canvaApps.forEach((app) => {
+              hint(`  ${app.id}  ${app.name}`);
+            });
+          }
           process.exit(USAGE_ERROR_EXIT_CODE);
           return;
         }
+        // Read once, before logging in, so a missing name is said before too.
+        let canvaApps: CanvaApp[] | undefined;
         if (!opts.name && !process.stdin.isTTY) {
-          error(NO_APP_NAME_MESSAGE);
-          process.exit(USAGE_ERROR_EXIT_CODE);
-          return;
+          canvaApps = await readCanvaApps();
+          if (!canvaApps.some((app) => app.id === (opts.appId ?? detected))) {
+            error(NO_APP_NAME_MESSAGE);
+            process.exit(USAGE_ERROR_EXIT_CODE);
+            return;
+          }
         }
 
         // b. Auto-login: check for stored credentials, trigger login if missing
@@ -359,16 +408,20 @@ export function registerInitCommand(program: Command): void {
         let linked: LinkedApp | null = null;
 
         if (opts.appId) {
-          linked = await registerOrFindApp(client, opts.appId, opts.name);
+          linked = await registerOrFindApp(client, opts.appId, opts.name, { canvaApps });
         } else {
           if (detected) {
             info(`Detected Canva App ID from .env: ${detected}`);
-            linked = await registerOrFindApp(client, detected, opts.name);
+            linked = await registerOrFindApp(client, detected, opts.name, { canvaApps });
           } else {
             // No --app-id, no .env -- try app picker
             const existingApps = await client.listApps();
+            canvaApps = await readCanvaApps();
+            const newCanvaApps = canvaApps.filter(
+              ({ id }) => !existingApps.some((app) => app.id === id),
+            );
 
-            if (existingApps.length > 0) {
+            if (existingApps.length > 0 || newCanvaApps.length > 0) {
               // Show interactive app picker
               const appChoice = await select({
                 message: 'Select an app',
@@ -377,21 +430,39 @@ export function registerInitCommand(program: Command): void {
                     name: `${app.name} (${app.id})`,
                     value: app.id,
                   })),
+                  ...(newCanvaApps.length > 0
+                    ? [
+                        new Separator('In your Canva account, not in CanUp yet:'),
+                        ...newCanvaApps.map((app) => ({
+                          name: `${app.name} (${app.id})`,
+                          value: app.id,
+                        })),
+                      ]
+                    : []),
                   new Separator(),
-                  { name: 'Create a new app', value: '__new__' },
+                  { name: 'Another app: enter its Canva App ID', value: OTHER_APP },
                 ],
               });
 
-              if (appChoice !== '__new__') {
-                // User selected an existing app
-                const chosen = existingApps.find((app) => app.id === appChoice)!;
-                linked = { id: chosen.id, name: chosen.name, alreadyRegistered: true };
+              if (appChoice !== OTHER_APP) {
+                linked = await registerOrFindApp(client, appChoice, opts.name, {
+                  apps: existingApps,
+                  canvaApps,
+                });
+                if (!linked) {
+                  info(NOTHING_CHANGED_MESSAGE);
+                  return;
+                }
               }
             }
 
-            // If no apps exist or user chose "Create a new app", prompt for Canva App ID
+            // With no app to pick, or another one wanted, ask for its Canva App ID
             if (!linked) {
-              const canvaAppId = (await input({ message: 'Canva App ID:' })).trim();
+              const canvaAppId = (
+                await input({
+                  message: "Canva App ID (in Canva's Developer Portal, under Your apps):",
+                })
+              ).trim();
 
               if (!canvaAppId) {
                 error('Canva App ID is required.');
@@ -399,7 +470,10 @@ export function registerInitCommand(program: Command): void {
                 return;
               }
 
-              linked = await registerOrFindApp(client, canvaAppId, opts.name, existingApps);
+              linked = await registerOrFindApp(client, canvaAppId, opts.name, {
+                apps: existingApps,
+                canvaApps,
+              });
             }
           }
         }
@@ -480,7 +554,7 @@ export function registerInitCommand(program: Command): void {
           process.exit(1);
         }
 
-        if (isCanupError(err) && err.code === 'APP_OWNERSHIP_CONFLICT') {
+        if (isCanupError(err) && REFUSED_APP_CODES.has(err.code)) {
           error(err.message);
           process.exit(1);
         }

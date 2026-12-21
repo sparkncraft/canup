@@ -50,6 +50,9 @@ import { isRateLimitError, RateLimitedError } from './rate-limit.js';
 
 const RETRY_AFTER_HEADER = 'Retry-After';
 
+/** An icon is sent as the file itself; the API reads its format from the bytes. */
+const ICON_CONTENT_TYPE = 'application/octet-stream';
+
 /** `Retry-After` in its delta-seconds form; the HTTP-date form is not used by the API. */
 const RETRY_AFTER_SECONDS_PATTERN = /^\d+$/;
 
@@ -109,6 +112,14 @@ function transportFailureReason(err: unknown): string {
 /** The host a request went to, or the whole URL when it has none (a `CANUP_URL` without a scheme). */
 function hostOf(url: string): string {
   return (URL.canParse(url) && new URL(url).host) || url;
+}
+
+/** What setting an app's icon answers. */
+export interface AppIconResult {
+  /** Where the icon is served from. */
+  iconUrl: string;
+  /** The color the app's users see: the developer's own, else the icon's, `#rrggbb`. */
+  color: string | null;
 }
 
 export class CanupClient {
@@ -183,6 +194,18 @@ export class CanupClient {
    */
   async getAppInfo(appId: string): Promise<App> {
     return this.request<App>(`/${API_VERSION}/apps/${encodeURIComponent(appId)}`);
+  }
+
+  /**
+   * Set an app's icon from a PNG or JPG file.
+   * Requires API key auth.
+   */
+  async setAppIcon(appId: string, file: Uint8Array): Promise<AppIconResult> {
+    return this.request<AppIconResult>(`/${API_VERSION}/apps/${encodeURIComponent(appId)}/icon`, {
+      method: 'PUT',
+      headers: { 'Content-Type': ICON_CONTENT_TYPE },
+      body: new Uint8Array(file),
+    });
   }
 
   /**

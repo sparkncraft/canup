@@ -1,5 +1,9 @@
 # @canup/ui
 
+## 0.2.3
+
+Released with `@canup/cli` 0.2.3. No code changes.
+
 ## 0.2.2
 
 Released with `@canup/cli` 0.2.2. No code changes.
