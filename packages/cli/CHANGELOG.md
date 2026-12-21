@@ -1,5 +1,9 @@
 # @canup/cli
 
+## 0.2.4
+
+- `canup init` leaves "Connect Stripe" out of the next steps when the app is already connected.
+
 ## 0.2.3
 
 - `canup init` reads your app's name from Canva and only asks you to confirm it, when [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) is on your machine and logged in. `--name` still wins. Without a terminal, `--name` can now be left out in that case.

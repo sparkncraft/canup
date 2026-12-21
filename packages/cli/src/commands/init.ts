@@ -131,11 +131,12 @@ async function resolveAppName(
   });
 }
 
-/** An app this init links, and whether it was in the user's CanUp account already. */
+/** An app this init links, and what was set up in the user's CanUp account already. */
 interface LinkedApp {
   id: string;
   name: string;
   alreadyRegistered: boolean;
+  stripeConnected: boolean;
 }
 
 const CHECKING_ACCOUNT_MESSAGE = 'Checking your CanUp account...';
@@ -178,12 +179,15 @@ async function registerOrFindApp(
   known: { apps?: AppListItem[]; canvaApps?: CanvaApp[] } = {},
 ): Promise<LinkedApp | null> {
   const existing = (known.apps ?? (await client.listApps())).find((app) => app.id === appId);
-  if (existing) return { id: existing.id, name: existing.name, alreadyRegistered: true };
+  if (existing) {
+    const { id, name, stripeConnected } = existing;
+    return { id, name, alreadyRegistered: true, stripeConnected };
+  }
 
   const name = await resolveAppName(appId, nameOption, known.canvaApps);
   if (!(await confirmRegistration(client, appId, name))) return null;
   const app = await client.registerApp(appId, name);
-  return { id: app.id, name: app.name, alreadyRegistered: false };
+  return { id: app.id, name: app.name, alreadyRegistered: false, stripeConnected: false };
 }
 
 /** A --name that differs from the name an existing app keeps is reported, not applied. */
@@ -213,10 +217,10 @@ function installCommand(): string | null {
 
 /**
  * What is left to do after linking, in order: install `@canup/ui`, add the
- * components, get the first action, connect Stripe, set the icon, and set the uninstall
- * endpoint in Canva.
+ * components, get the first action, connect Stripe unless it is connected, set
+ * the icon, and set the uninstall endpoint in Canva.
  */
-function nextSteps(deployedCount: number): string[] {
+function nextSteps(deployedCount: number, stripeConnected: boolean): string[] {
   const install = installCommand();
   const canupUrl = process.env.CANUP_URL ?? DEFAULT_CANUP_URL;
   const firstAction =
@@ -229,7 +233,7 @@ function nextSteps(deployedCount: number): string[] {
       : "Install @canup/ui with your package manager's install command.",
     'Add <ActionButton> and <SubscriptionStatus> from @canup/ui to your app.',
     firstAction,
-    'Connect Stripe: `canup stripe connect`',
+    ...(stripeConnected ? [] : ['Connect Stripe: `canup stripe connect`']),
     "Set your app's icon, shown when your users pay: `canup icon <file>`",
     `In Canva's Developer Portal, set your app's uninstall endpoint to ${canupUrl}${CANVA_UNINSTALL_PATH}`,
   ];
@@ -534,7 +538,7 @@ export function registerInitCommand(program: Command): void {
           ? (await client.listActions(appId)).filter((a) => a.deployed).length
           : 0;
         info('Next steps:');
-        nextSteps(deployedCount).forEach((step, index) => {
+        nextSteps(deployedCount, linked.stripeConnected).forEach((step, index) => {
           hint(`${index + 1}. ${step}`);
         });
       } catch (err) {
