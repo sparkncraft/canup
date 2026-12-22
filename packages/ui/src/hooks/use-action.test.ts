@@ -1,18 +1,20 @@
 import { describe, expect, test as baseTest, vi } from 'vitest';
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react';
 import { useAction } from './use-action.js';
-import { runAction } from '../internal/api-client.js';
+import { fetchCredits, runAction } from '../internal/api-client.js';
 import { queryClient, creditKey } from '../internal/query.js';
 import { CanupError } from '@canup/contracts';
 import type { CreditBalance } from '@canup/contracts';
 
 vi.mock('../internal/api-client.js', () => ({
   runAction: vi.fn(),
+  fetchCredits: vi.fn(),
 }));
 vi.mock('../internal/jwt-cache.js', () => ({
   getJwt: vi.fn().mockResolvedValue('mock-jwt'),
 }));
 const mockRunAction = vi.mocked(runAction);
+const mockFetchCredits = vi.mocked(fetchCredits);
 
 const setQueryDataSpy = vi.spyOn(queryClient, 'setQueryData');
 
@@ -26,6 +28,7 @@ const BALANCE: CreditBalance = {
 
 const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
   queryClient.clear();
+  mockFetchCredits.mockResolvedValue(BALANCE);
   onCleanup(cleanup);
 });
 
@@ -37,6 +40,28 @@ describe('useAction', () => {
     expect(result.current.loading).toBe(false);
     expect(result.current.error).toBeNull();
     expect(typeof result.current.run).toBe('function');
+  });
+
+  test("loads the action's credits on first render, once for two hooks of the same action", async () => {
+    renderHook(() => {
+      useAction('my-action');
+      useAction('my-action');
+    });
+
+    await waitFor(() => {
+      expect(queryClient.getQueryData(creditKey('my-action'))).toEqual(BALANCE);
+    });
+    expect(mockFetchCredits).toHaveBeenCalledExactlyOnceWith('my-action');
+    expect(mockRunAction).not.toHaveBeenCalled();
+  });
+
+  test('sends no request on first render when the balance in the cache is fresh', async () => {
+    queryClient.setQueryData(creditKey('my-action'), BALANCE);
+
+    renderHook(() => useAction('my-action'));
+    await act(async () => {});
+
+    expect(mockFetchCredits).not.toHaveBeenCalled();
   });
 
   test('loading becomes true during execution, false after', async () => {
@@ -128,6 +153,27 @@ describe('useAction', () => {
     });
 
     expect(setQueryDataSpy).toHaveBeenCalledWith(creditKey('my-action'), BALANCE);
+  });
+
+  test('a balance load still in flight when a run ends does not overwrite the post-run balance', async () => {
+    const AFTER_RUN: CreditBalance = { ...BALANCE, used: 2, remaining: 8 };
+    let resolveLoad!: (balance: CreditBalance) => void;
+    mockFetchCredits.mockReturnValue(
+      new Promise((resolve) => {
+        resolveLoad = resolve;
+      }),
+    );
+    mockRunAction.mockResolvedValue({ credits: AFTER_RUN, result: 'ok' });
+
+    const { result } = renderHook(() => useAction('my-action'));
+    await act(async () => {
+      await result.current.run();
+    });
+    await act(async () => {
+      resolveLoad(BALANCE);
+    });
+
+    expect(queryClient.getQueryData(creditKey('my-action'))).toEqual(AFTER_RUN);
   });
 
   test('on CanupError, error is set to the CanupError instance', async () => {

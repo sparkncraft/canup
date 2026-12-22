@@ -91,6 +91,9 @@ async function createTrackOnly(name: string): Promise<void> {
     spin.succeed(`Created ${name} on CanUp (track only)`);
     reportAddedToPlans(name, result);
     hint(`Add <ActionButton action="${name}"> to your app; each click uses one credit.`);
+    hint(
+      `To run its code on CanUp instead: \`${CLI_COMMAND} actions new ${name} --language nodejs\` (or python), then deploy it.`,
+    );
   } catch (err) {
     spin.fail(creating);
     if (!reportApiError(err, 'app')) {
@@ -103,58 +106,57 @@ async function createTrackOnly(name: string): Promise<void> {
 export function registerActionsNewAction(actionsCommand: Command): void {
   actionsCommand
     .command('new <name>')
-    .description('Create an action: a code file to deploy, or a track-only action on CanUp')
-    .option('-l, --language <language>', 'Language (python or nodejs)', 'nodejs')
-    .addOption(
-      new Option(
-        '--track-only',
-        'Create it on CanUp without code: your app runs the feature, CanUp counts each run',
-      ).conflicts('language'),
+    .description(
+      'Create an action: track only on CanUp (your app runs the feature), or with --language a code file to deploy',
     )
-    .action(
-      async (name: string, { language, trackOnly }: { language: string; trackOnly?: boolean }) => {
-        if (!isValidActionSlug(name)) {
-          error(`Invalid action name: ${name}`);
-          hint(
-            'Name must be 2-64 chars, lowercase letters, numbers, and hyphens. Must start and end with a letter or number.',
-          );
-          process.exit(USAGE_ERROR_EXIT_CODE);
-        }
+    .option(
+      '-l, --language <language>',
+      'Give it code on CanUp: a file to deploy, in nodejs or python',
+    )
+    // Track only is the default; the option stays for scripts written when it wasn't.
+    .addOption(new Option('--track-only').conflicts('language').hideHelp())
+    .action(async (name: string, { language }: { language?: string }) => {
+      if (!isValidActionSlug(name)) {
+        error(`Invalid action name: ${name}`);
+        hint(
+          'Name must be 2-64 chars, lowercase letters, numbers, and hyphens. Must start and end with a letter or number.',
+        );
+        process.exit(USAGE_ERROR_EXIT_CODE);
+      }
 
-        if (RESERVED_ACTION_SLUGS.includes(name)) {
-          error(`Action name "${name}" is reserved. Choose another name.`);
-          process.exit(USAGE_ERROR_EXIT_CODE);
-        }
+      if (RESERVED_ACTION_SLUGS.includes(name)) {
+        error(`Action name "${name}" is reserved. Choose another name.`);
+        process.exit(USAGE_ERROR_EXIT_CODE);
+      }
 
-        if (trackOnly) {
-          await createTrackOnly(name);
-          return;
-        }
+      if (language === undefined) {
+        await createTrackOnly(name);
+        return;
+      }
 
-        assertLanguage(language);
+      assertLanguage(language);
 
-        const { canupDir, config } = requireProject();
-        const actionsDir = getActionsDir(canupDir, config);
+      const { canupDir, config } = requireProject();
+      const actionsDir = getActionsDir(canupDir, config);
 
-        mkdirSync(actionsDir, { recursive: true });
+      mkdirSync(actionsDir, { recursive: true });
 
-        const extension = language === 'python' ? '.py' : '.js';
-        const filePath = join(actionsDir, name + extension);
+      const extension = language === 'python' ? '.py' : '.js';
+      const filePath = join(actionsDir, name + extension);
 
-        if (existsSync(filePath)) {
-          error(`Action file already exists: ${filePath}`);
-          hint('Edit it directly or choose a different name.');
-          process.exit(1);
-        }
+      if (existsSync(filePath)) {
+        error(`Action file already exists: ${filePath}`);
+        hint('Edit it directly or choose a different name.');
+        process.exit(1);
+      }
 
-        const template = language === 'python' ? PYTHON_TEMPLATE(name) : NODEJS_TEMPLATE(name);
-        writeFileSync(filePath, template);
-        // A new file starts a new action, whatever an earlier one of that name was.
-        forgetSynced(canupDir, name);
+      const template = language === 'python' ? PYTHON_TEMPLATE(name) : NODEJS_TEMPLATE(name);
+      writeFileSync(filePath, template);
+      // A new file starts a new action, whatever an earlier one of that name was.
+      forgetSynced(canupDir, name);
 
-        success(`Created ${name}`);
-        label('File', filePath);
-        hint(`Edit the handler, then run: ${CLI_COMMAND} actions test ${name}`);
-      },
-    );
+      success(`Created ${name}`);
+      label('File', filePath);
+      hint(`Edit the handler, then run: ${CLI_COMMAND} actions test ${name}`);
+    });
 }
