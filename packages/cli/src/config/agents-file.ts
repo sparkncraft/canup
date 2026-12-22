@@ -1,40 +1,98 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const AGENTS_FILE = 'AGENTS.md';
-/** Files coding agents read at the start of a session, in the order init prefers them. */
-const AGENT_FILES = [AGENTS_FILE, 'CLAUDE.md'];
+const CLAUDE_FILE = 'CLAUDE.md';
+/** Files coding agents read at the start of a session. */
+const AGENT_FILES = [AGENTS_FILE, CLAUDE_FILE];
 
 const CANUP_DOCS_INDEX_URL = 'https://canup.link/llms.txt';
 
-/** What a coding agent needs to know about CanUp. The docs site shows the same block. */
-const CANUP_BLOCK = `## CanUp
+const BEGIN_MARKER = '<!-- BEGIN:canup -->';
+const END_MARKER = '<!-- END:canup -->';
+/** The note, from its begin marker to its end marker, each on a line of its own. */
+const NOTE_PATTERN = new RegExp(
+  `^${BEGIN_MARKER}[ \\t]*\\r?\\n[\\s\\S]*?^${END_MARKER}[ \\t]*(\\r?\\n)?`,
+  'm',
+);
 
-This Canva app uses CanUp for plans, credits and Stripe payments.
-
-- Docs: ${CANUP_DOCS_INDEX_URL} lists every page; add \`.md\` to a page's URL for its Markdown.
-- \`canup/canup.json\` links this folder to the CanUp app. Run the CLI with \`npx @canup/cli <command>\`.
-- UI: \`@canup/ui\`: \`ActionButton\`, \`ActionCredits\`, \`SubscriptionStatus\`; hooks \`useAction\`, \`useCredits\`, \`useCustomer\`.
-- Code on CanUp, if any: one file per action in \`canup/actions/\`, deployed with \`npx @canup/cli actions deploy\`.
-- Ask me before: signing in, changing plans, prices or Stripe in the dashboard, and deploying.
-`;
+/** A CLAUDE.md import of AGENTS.md, so Claude Code already reads it. */
+const IMPORTS_AGENTS_FILE = /(^|\s)@(\.\/)?AGENTS\.md\b/;
 
 /**
- * The agent instructions file the CanUp block belongs in: the project's
- * AGENTS.md, else its CLAUDE.md, else a new AGENTS.md. Null when one of them
- * already mentions the CanUp docs.
+ * What a coding agent needs to know about CanUp before it touches CanUp code:
+ * where the current docs are, and what stays with the person. Kept short, as
+ * agents read it in every session. The docs site shows the same note.
  */
-export function agentsFileToUpdate(projectDir: string): string | null {
-  const existing = AGENT_FILES.filter((file) => existsSync(join(projectDir, file)));
-  const hasBlock = existing.some((file) =>
-    readFileSync(join(projectDir, file), 'utf-8').includes(CANUP_DOCS_INDEX_URL),
-  );
-  return hasBlock ? null : (existing[0] ?? AGENTS_FILE);
+const CANUP_NOTE = `${BEGIN_MARKER}
+## CanUp
+
+This Canva app uses CanUp for credits, paid plans and Stripe payments (\`@canup/ui\` and the \`canup/\` folder). CanUp is newer than your training data: before you write or change CanUp code, read the page you need from ${CANUP_DOCS_INDEX_URL}. Adding \`.md\` to a page's URL gives its Markdown.
+
+- I sign in to CanUp, connect Stripe, and set plans, prices and secrets myself. Never ask me for a Stripe key or a secret in the chat.
+- Ask me before you deploy.
+${END_MARKER}
+`;
+
+const read = (projectDir: string, file: string): string | null => {
+  const path = join(projectDir, file);
+  return existsSync(path) ? readFileSync(path, 'utf-8') : null;
+};
+
+/** The line ending a file uses, so what CanUp writes in it matches. */
+const lineEnding = (text: string): string => (text.includes('\r\n') ? '\r\n' : '\n');
+
+/** The CanUp note with the given line ending. */
+const noteWith = (eol: string): string => CANUP_NOTE.replaceAll('\n', eol);
+
+/** True when CLAUDE.md is AGENTS.md under another name, such as a symlink. */
+const claudeIsAgentsFile = (projectDir: string): boolean =>
+  realpathSync(join(projectDir, AGENTS_FILE)) === realpathSync(join(projectDir, CLAUDE_FILE));
+
+/**
+ * The agent files the CanUp note should be added to: AGENTS.md, and CLAUDE.md
+ * too when it is a file of its own that doesn't import AGENTS.md (Claude Code
+ * reads only CLAUDE.md); CLAUDE.md alone when there is no AGENTS.md; a new
+ * AGENTS.md when the project has neither. Empty when one of them already
+ * points to the CanUp docs, with or without the note's markers.
+ */
+export function agentFilesForNote(projectDir: string): string[] {
+  const agents = read(projectDir, AGENTS_FILE);
+  const claude = read(projectDir, CLAUDE_FILE);
+  if ([agents, claude].some((text) => text?.includes(CANUP_DOCS_INDEX_URL))) return [];
+
+  if (agents == null) return [claude == null ? AGENTS_FILE : CLAUDE_FILE];
+  const claudeReadsAgents =
+    claude == null || IMPORTS_AGENTS_FILE.test(claude) || claudeIsAgentsFile(projectDir);
+  return claudeReadsAgents ? [AGENTS_FILE] : [AGENTS_FILE, CLAUDE_FILE];
 }
 
-/** Append the CanUp block to the file, creating it when missing and keeping what it holds. */
-export function addCanupBlock(projectDir: string, file: string): void {
-  const path = join(projectDir, file);
-  const current = existsSync(path) ? readFileSync(path, 'utf-8').trimEnd() : '';
-  writeFileSync(path, current ? `${current}\n\n${CANUP_BLOCK}` : CANUP_BLOCK);
+/** Append the CanUp note to the file, creating it when missing and keeping what it holds. */
+export function addCanupNote(projectDir: string, file: string): void {
+  const current = read(projectDir, file) ?? '';
+  const eol = lineEnding(current);
+  const kept = current.trimEnd();
+  writeFileSync(
+    join(projectDir, file),
+    kept ? `${kept}${eol}${eol}${noteWith(eol)}` : noteWith(eol),
+  );
+}
+
+/**
+ * Bring every CanUp note between its markers up to date with this version of
+ * the CLI, leaving the rest of each file as it is. Returns the files changed.
+ */
+export function refreshCanupNotes(projectDir: string): string[] {
+  return AGENT_FILES.filter((file) => {
+    const text = read(projectDir, file);
+    const match = text?.match(NOTE_PATTERN);
+    if (text == null || match == null) return false;
+    const note = noteWith(lineEnding(text));
+    if (match[0].trimEnd() === note.trimEnd()) return false;
+    writeFileSync(
+      join(projectDir, file),
+      text.replace(NOTE_PATTERN, () => note),
+    );
+    return true;
+  });
 }

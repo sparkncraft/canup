@@ -1,9 +1,9 @@
 import { Alert, Rows, Text, TextPlaceholder } from '@canva/app-ui-kit';
-import { useCustomer } from '../hooks/use-customer.js';
+import { useCustomer } from '../internal/customer.js';
 import { useIntl } from '../internal/i18n/use-intl.js';
 import { subscriptionMessages } from '../internal/i18n/messages.js';
 import { formatDate } from '../internal/format.js';
-import { ManageSubscriptionLink, SubscribeLink, manageRoute } from '../internal/billing.js';
+import { ManageSubscriptionLink, SubscribeLink, billingRoute } from '../internal/billing.js';
 import { LoadFailure } from '../internal/load-failure.js';
 import { useIsOnScreen } from '../internal/on-screen.js';
 
@@ -20,14 +20,14 @@ import { useIsOnScreen } from '../internal/on-screen.js';
  *                   + a manage CTA to resume
  *  - `unpaid`    → the same, for a subscription on hold over an overdue payment
  *  - `none`      → the plan the user is on (the free one) + a subscribe CTA,
- *                   only while billing is available
+ *                   only while the app's Stripe connection works
  *
  * Every plan/manage noun is app-name-attributed. Every CTA is gated on the
- * surface accepting payments; status text is not. The subscribe CTA needs
- * `billingAvailable` (a link would dead-end without a working Stripe
- * connection). The manage CTA stays while there's a subscription: it opens the
- * billing portal for the subscription's owner, and the portal's sign-in page
- * for a teammate or while billing is unavailable (see `manageRoute`). Every
+ * surface accepting payments; status text is not. The subscribe CTA needs the
+ * app's Stripe connection to work (a link would dead-end without it). The
+ * manage CTA stays while there's a subscription: it opens the billing portal
+ * for the subscription's owner, and the portal's sign-in page for a teammate
+ * or while the Stripe connection doesn't work. Every
  * state with a subscription names the account it is under, its billing email in
  * full for every member, which that sign-in page asks for. While an
  * out-of-credits alert on screen carries the link to the same page, every state
@@ -37,32 +37,21 @@ import { useIsOnScreen } from '../internal/on-screen.js';
  * with a retry) instead of the placeholder.
  */
 export function SubscriptionStatus() {
-  const {
-    appName,
-    subscriptionStatus,
-    planName,
-    cancelAt,
-    trialEnd,
-    graceEndsAt,
-    billingOwner,
-    billingEmail,
-    billingAvailable,
-    portalLoginUrl,
-    loading,
-    error,
-  } = useCustomer();
+  const { customer, loading, error } = useCustomer();
   const intl = useIntl();
   const creditsAlertHasLink = useIsOnScreen('creditsResolution');
 
   // A failed background refresh keeps the last good state.
-  if (appName == null && error) return <LoadFailure error={error} />;
+  if (customer == null && error) return <LoadFailure error={error} />;
   if (loading) return <TextPlaceholder size="small" />;
 
-  // No app name to attribute to, or no resolved status — show nothing.
-  if (appName == null || subscriptionStatus == null) return null;
+  // Nothing loaded to attribute to — show nothing.
+  if (customer == null) return null;
+  const { appName, subscriptionStatus, planName, cancelAt, trialEnd, graceEndsAt, billingEmail } =
+    customer;
 
   const m = subscriptionMessages;
-  const route = manageRoute({ billingOwner, billingAvailable, portalLoginUrl });
+  const route = billingRoute(customer);
   // One link on screen: an out-of-credits alert that carries it wins.
   const manageLink =
     route && !creditsAlertHasLink ? (
@@ -159,14 +148,14 @@ export function SubscriptionStatus() {
     case 'none':
       // No subscription that counts. Show the plan the user is on + an upgrade
       // pathway, but only while billing is available.
-      if (!billingAvailable) return null;
+      if (!route) return null;
       return (
         // Status line + subscribe CTA sit tight (0u), per Canva's pattern.
         <Rows spacing="0" align="center">
           <Text alignment="center" tone="secondary" size="small">
             {planLine}
           </Text>
-          {creditsAlertHasLink ? null : <SubscribeLink appName={appName} />}
+          {creditsAlertHasLink ? null : <SubscribeLink appName={appName} route={route} />}
         </Rows>
       );
   }

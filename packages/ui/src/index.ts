@@ -6,13 +6,14 @@ export { SubscriptionStatus } from './components/SubscriptionStatus.js';
 // Hooks
 export { useAction } from './hooks/use-action.js';
 export { useCredits } from './hooks/use-credits.js';
-export { useCustomer } from './hooks/use-customer.js';
+export { useSubscription } from './hooks/use-subscription.js';
+
+// Errors
+export { CanupError, isCanupError } from '@canup/contracts';
 
 // Types
 export type { ActionButtonProps } from './components/ActionButton.js';
 export type { ActionCreditsProps } from './components/ActionCredits.js';
 export type { UseActionResult } from './hooks/use-action.js';
-export type { UseCreditsResult } from './hooks/use-credits.js';
-export type { UseCustomerResult } from './hooks/use-customer.js';
-export type { CreditBalance, Customer, CustomerSubscriptionStatus } from '@canup/contracts';
-export { CanupError } from '@canup/contracts';
+export type { Credits, UseCreditsResult } from './hooks/use-credits.js';
+export type { UseSubscriptionResult } from './hooks/use-subscription.js';

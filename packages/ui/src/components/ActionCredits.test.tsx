@@ -3,62 +3,89 @@ import { screen, cleanup } from '@testing-library/react';
 import { renderWithCanva } from '#test/setup/ui.js';
 import { ActionCredits } from './ActionCredits.js';
 import { useCredits } from '../hooks/use-credits.js';
-import { useCustomer } from '../hooks/use-customer.js';
-import type { ManageRoute } from '../internal/billing.js';
+import type { Credits } from '../hooks/use-credits.js';
+import { useCustomer, type CustomerState } from '../internal/customer.js';
+import type { BillingRoute } from '../internal/billing.js';
 import { useIsOnScreen } from '../internal/on-screen.js';
 import { CanupError } from '@canup/contracts';
+import type { Customer } from '@canup/contracts';
 
 vi.mock('../hooks/use-credits.js', () => ({ useCredits: vi.fn() }));
-vi.mock('../hooks/use-customer.js', () => ({ useCustomer: vi.fn() }));
-// The CTAs (gate + mint) and the manage route are unit-tested in billing.test;
+vi.mock('../internal/customer.js', () => ({ useCustomer: vi.fn() }));
+// The CTAs (gate + mint) and the billing route are unit-tested in billing.test;
 // here we only assert which one ActionCredits renders, with the right app name
 // and route.
-vi.mock('../internal/billing.js', async (importOriginal) => ({
-  manageRoute: (await importOriginal<typeof import('../internal/billing.js')>()).manageRoute,
-  BuyCreditsLink: ({ appName }: { appName: string }) => (
-    <div data-testid="buy-credits">{appName}</div>
-  ),
-  ManageSubscriptionLink: ({ appName, route }: { appName: string; route: ManageRoute }) => (
-    <div data-testid="manage" data-route={route.via === 'loginPage' ? route.url : route.via}>
-      {appName}
-    </div>
-  ),
-}));
+vi.mock('../internal/billing.js', async (importOriginal) => {
+  const billing = await importOriginal<typeof import('../internal/billing.js')>();
+  return {
+    billingRoute: billing.billingRoute,
+    holdsSubscription: billing.holdsSubscription,
+    BuyCreditsLink: ({ appName }: { appName: string }) => (
+      <div data-testid="buy-credits">{appName}</div>
+    ),
+    ManageSubscriptionLink: ({ appName, route }: { appName: string; route: BillingRoute }) => (
+      <div data-testid="manage" data-route={route.via === 'loginPage' ? route.url : route.via}>
+        {appName}
+      </div>
+    ),
+  };
+});
 
 const mockUseCredits = vi.mocked(useCredits);
 const mockUseCustomer = vi.mocked(useCustomer);
 
 const LOGIN_URL = 'https://billing.example.com/p/login/abc';
 
-function credits(over: Partial<ReturnType<typeof useCredits>['data'] & object> = {}) {
-  const data = { quota: 100, used: 88, remaining: 12, resetAt: null, interval: 'monthly', ...over };
+function credits(over: Partial<Credits> = {}): ReturnType<typeof useCredits> {
+  const balance: Credits = {
+    quota: 100,
+    used: 88,
+    remaining: 12,
+    resetsAt: null,
+    interval: 'monthly',
+    ...over,
+  };
   return {
-    data,
+    credits: balance,
     loading: false,
     // Mirror the real hook's derivation so the stub stays faithful.
-    exhausted: data.quota !== null && data.remaining <= 0,
+    exhausted: balance.quota !== null && balance.remaining <= 0,
     error: null,
     refresh: vi.fn(),
-  } as ReturnType<typeof useCredits>;
+  };
 }
 
-function customer(over: Partial<ReturnType<typeof useCustomer>> = {}) {
+/** The billing state, loaded unless `loaded: false`; the rest overrides its fields. */
+function customer({
+  loaded = true,
+  loading = false,
+  error = null,
+  ...over
+}: Partial<Customer> & {
+  loaded?: boolean;
+  loading?: boolean;
+  error?: CanupError | null;
+} = {}): CustomerState {
   return {
-    appName: 'Acme',
-    subscriptionStatus: 'active',
-    planName: null,
-    cancelAt: null,
-    trialEnd: null,
-    graceEndsAt: null,
-    billingOwner: 'you',
-    billingEmail: null,
-    billingAvailable: true,
-    portalLoginUrl: null,
-    loading: false,
-    error: null,
+    customer: loaded
+      ? {
+          appName: 'Acme',
+          subscriptionStatus: 'active',
+          planName: null,
+          cancelAt: null,
+          trialEnd: null,
+          graceEndsAt: null,
+          billingOwner: 'you',
+          billingEmail: null,
+          billingAvailable: true,
+          portalLoginUrl: null,
+          ...over,
+        }
+      : null,
+    loading,
+    error,
     refresh: vi.fn(),
-    ...over,
-  } as ReturnType<typeof useCustomer>;
+  };
 }
 
 const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
@@ -100,7 +127,7 @@ describe('ActionCredits', () => {
 
   test('exhausted and unsubscribed still shows Get more credits', () => {
     mockUseCredits.mockReturnValue(
-      credits({ used: 100, remaining: 0, resetAt: '2026-06-15T00:00:00.000Z' }),
+      credits({ used: 100, remaining: 0, resetsAt: '2026-06-15T00:00:00.000Z' }),
     );
     mockUseCustomer.mockReturnValue(customer({ subscriptionStatus: 'none' }));
     renderWithCanva(<ActionCredits action="generate" />);
@@ -155,7 +182,7 @@ describe('ActionCredits', () => {
     'exhausted while holding a subscription (%s) shows Manage subscription, not Get more credits',
     (subscriptionStatus) => {
       mockUseCredits.mockReturnValue(
-        credits({ used: 100, remaining: 0, resetAt: '2026-06-15T00:00:00.000Z' }),
+        credits({ used: 100, remaining: 0, resetsAt: '2026-06-15T00:00:00.000Z' }),
       );
       mockUseCustomer.mockReturnValue(customer({ subscriptionStatus }));
       renderWithCanva(<ActionCredits action="generate" />);
@@ -215,14 +242,14 @@ describe('ActionCredits', () => {
     expect(screen.queryByText(/credits/)).toBeNull();
   });
 
-  test('renders nothing until the app name resolves (no unattributed surface)', () => {
-    mockUseCustomer.mockReturnValue(customer({ appName: null }));
+  test('renders nothing until the billing state resolves (no unattributed surface)', () => {
+    mockUseCustomer.mockReturnValue(customer({ loaded: false }));
     renderWithCanva(<ActionCredits action="generate" />);
     expect(screen.queryByText(/credits/)).toBeNull();
   });
 
   test('shows a placeholder (no credit text) while loading', () => {
-    mockUseCredits.mockReturnValue({ ...credits(), data: null, loading: true });
+    mockUseCredits.mockReturnValue({ ...credits(), credits: null, loading: true });
     renderWithCanva(<ActionCredits action="generate" />);
     expect(screen.queryByText(/credits/)).toBeNull();
   });
@@ -230,7 +257,7 @@ describe('ActionCredits', () => {
   test('a failed balance shows the failure line and Try again instead of the placeholder', () => {
     mockUseCredits.mockReturnValue({
       ...credits(),
-      data: null,
+      credits: null,
       exhausted: false,
       error: new CanupError('INTERNAL_ERROR', 'boom', 500),
     });
@@ -240,9 +267,9 @@ describe('ActionCredits', () => {
   });
 
   test('a failed customer shows the failure line, even while the balance loads', () => {
-    mockUseCredits.mockReturnValue({ ...credits(), data: null, loading: true });
+    mockUseCredits.mockReturnValue({ ...credits(), credits: null, loading: true });
     mockUseCustomer.mockReturnValue(
-      customer({ appName: null, error: new CanupError('TRANSPORT_ERROR', 'Failed to fetch') }),
+      customer({ loaded: false, error: new CanupError('TRANSPORT_ERROR', 'Failed to fetch') }),
     );
     renderWithCanva(<ActionCredits action="generate" />);
     expect(screen.getByText("Couldn't load billing details.")).toBeTruthy();
@@ -251,7 +278,7 @@ describe('ActionCredits', () => {
   test('an app CanUp no longer knows says so', () => {
     mockUseCredits.mockReturnValue({
       ...credits(),
-      data: null,
+      credits: null,
       exhausted: false,
       error: new CanupError('APP_NOT_FOUND', 'App not found', 404),
     });
@@ -263,7 +290,7 @@ describe('ActionCredits', () => {
   test('an action without a credit limit renders nothing, even if the customer failed', () => {
     mockUseCredits.mockReturnValue(credits({ quota: null }));
     mockUseCustomer.mockReturnValue(
-      customer({ appName: null, error: new CanupError('INTERNAL_ERROR', 'boom', 500) }),
+      customer({ loaded: false, error: new CanupError('INTERNAL_ERROR', 'boom', 500) }),
     );
     renderWithCanva(<ActionCredits action="generate" />);
     expect(screen.queryByText("Couldn't load billing details.")).toBeNull();

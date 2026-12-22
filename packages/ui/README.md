@@ -19,7 +19,7 @@ It uses the React, App UI Kit and `react-intl` that apps made from Canva's start
 
 You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-1. Link the app, in its folder. `init` opens your browser to sign in and asks you to confirm your app's name, which users see in credit and subscription messages. With [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) logged in, it reads the name from Canva.
+1. Link the app, in its folder. `init` opens your browser to sign in and asks you to confirm your app's name, which users see in credit and subscription messages. With [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) logged in, it reads the name from Canva. It also offers to add a short CanUp note to `AGENTS.md` (or `CLAUDE.md`), so coding agents read CanUp's current docs.
 
    ```sh
    npx @canup/cli init
@@ -98,22 +98,25 @@ If the credits or the plan can't load, `<ActionCredits>` and `<SubscriptionStatu
 
 ## Hooks
 
-The same data, for your own UI:
+The same live data, for your own UI:
 
-- `useAction(action)` runs an action and tracks its loading and error state.
-- `useCredits(action)` is the live credit balance of one action.
-- `useCustomer()` is the user's live billing state: app name, subscription status, the name of the plan the user is on (`planName`, the free plan's name when they have no paid plan), trial, cancellation and grace-period dates (`graceEndsAt`, while a payment is past due), whether this user or a teammate manages the subscription (`billingOwner`), the billing email (`billingEmail`) and the billing portal's sign-in page (`portalLoginUrl`).
+- `useAction(action)` runs an action: `run(params)` resolves with what the action returned, and `result`, `loading` and `error` follow the last run.
+- `useCredits(action)` is one action's credits: `credits` (`used`, `quota`, `remaining`, `interval` and `resetsAt`) and `exhausted`, true when none are left.
+- `useSubscription()` is the user's subscription: `status`, the plan they are on (`planName`, the free plan's name when they have no paid plan), `endsAt`, `trialEndsAt`, `graceEndsAt` (while a payment is past due), `billingEmail` and your app's name (`appName`). `openBilling()` opens the page to subscribe or manage the subscription, for a button of your own; `canOpenBilling` says whether there is one to open.
 
 ```tsx
-import { useAction, useCredits } from '@canup/ui';
+import { useAction, useCredits, useSubscription } from '@canup/ui';
 
-const { execute, loading } = useAction<{ text: string }>('generate-text');
-const { data, exhausted } = useCredits('generate-text');
+const { run, loading } = useAction<{ text: string }>('generate-text');
+const { credits, exhausted } = useCredits('generate-text');
+const { canOpenBilling, openBilling } = useSubscription();
 
-const { text } = await execute({ prompt: 'Hello' });
+const { text } = await run({ prompt: 'Hello' });
 ```
 
 The type you give `useAction` names what your action returns. It isn't checked when the action runs.
+
+When something fails, you get a `CanupError`, whose `code` says what happened, such as `CREDITS_EXHAUSTED`. `isCanupError(error)` tells it apart from other errors.
 
 ## Canva's monetization review
 

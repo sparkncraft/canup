@@ -1,7 +1,7 @@
 import { describe, expect, vi, type Mock } from 'vitest';
 import type { PackageJson } from 'type-fest';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { copyFile, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { CanupError } from '@canup/contracts';
@@ -32,7 +32,7 @@ const REGISTER_QUESTION = /^Register \S+ as ".+" in .+'s CanUp account\?$/;
 const isRegisterQuestion = ({ message }: { message: string }) => REGISTER_QUESTION.test(message);
 
 /**
- * Answer the question about the CanUp section for coding agents; the
+ * Answer the question about the CanUp note for coding agents; the
  * registration question is answered yes.
  */
 function answerAgentsQuestion(answer: boolean | Error): void {
@@ -589,23 +589,16 @@ describe('init command', () => {
     );
   });
 
-  describe('the CanUp section for coding agents', () => {
-    testInProjectDir.for([
-      { name: 'creates AGENTS.md', files: {}, target: 'AGENTS.md', before: '' },
-      {
-        name: 'keeps what AGENTS.md holds',
-        files: { 'AGENTS.md': '# Mine\n', 'CLAUDE.md': '# Other\n' },
-        target: 'AGENTS.md',
-        before: '# Mine\n\n',
-      },
-      {
-        name: 'uses CLAUDE.md when there is no AGENTS.md',
-        files: { 'CLAUDE.md': '# Mine\n' },
-        target: 'CLAUDE.md',
-        before: '# Mine\n\n',
-      },
-    ])('on yes, $name', async ({ files, target, before }, { projectDir }) => {
-      using _tty = mockIsTTY(true);
+  describe('the CanUp note for coding agents', () => {
+    const NOTE_START = '<!-- BEGIN:canup -->\n## CanUp\n';
+    const OLD_NOTE = '<!-- BEGIN:canup -->\n## CanUp\n\nAn older note.\n<!-- END:canup -->\n';
+
+    /** Link a new app in `projectDir`, whose agent files hold `files`. */
+    async function linkWith(
+      projectDir: string,
+      files: Record<string, string>,
+      args: string[] = [],
+    ) {
       for (const [file, text] of Object.entries(files)) {
         await writeFile(join(projectDir, file), text);
       }
@@ -613,24 +606,108 @@ describe('init command', () => {
       projectConfig.loadProjectConfig.mockReturnValue(null);
       client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
       client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
+      await runInit(['--app-id', 'AAFtest', '--name', 'Test App', ...args]);
+    }
+
+    const readIn = (projectDir: string, file: string) => readFile(join(projectDir, file), 'utf-8');
+
+    testInProjectDir.for([
+      { name: 'creates AGENTS.md', files: {}, added: { 'AGENTS.md': '' }, kept: {} },
+      {
+        name: 'adds it to AGENTS.md, keeping what it holds',
+        files: { 'AGENTS.md': '# Mine\n' },
+        added: { 'AGENTS.md': '# Mine\n\n' },
+        kept: {},
+      },
+      {
+        name: 'uses CLAUDE.md when there is no AGENTS.md',
+        files: { 'CLAUDE.md': '# Mine\n' },
+        added: { 'CLAUDE.md': '# Mine\n\n' },
+        kept: {},
+      },
+      {
+        name: "adds it to both files when CLAUDE.md doesn't import AGENTS.md",
+        files: { 'AGENTS.md': '# Mine\n', 'CLAUDE.md': '# Other\n' },
+        added: { 'AGENTS.md': '# Mine\n\n', 'CLAUDE.md': '# Other\n\n' },
+        kept: {},
+      },
+      {
+        name: 'leaves a CLAUDE.md that imports AGENTS.md alone',
+        files: { 'AGENTS.md': '# Mine\n', 'CLAUDE.md': '@AGENTS.md\n' },
+        added: { 'AGENTS.md': '# Mine\n\n' },
+        kept: { 'CLAUDE.md': '@AGENTS.md\n' },
+      },
+      {
+        name: 'leaves a CLAUDE.md that imports AGENTS.md within a line alone',
+        files: { 'AGENTS.md': '# Mine\n', 'CLAUDE.md': 'Read @AGENTS.md first.\n' },
+        added: { 'AGENTS.md': '# Mine\n\n' },
+        kept: { 'CLAUDE.md': 'Read @AGENTS.md first.\n' },
+      },
+    ])('on yes, $name', async ({ files, added, kept }, { projectDir }) => {
+      using _tty = mockIsTTY(true);
       answerAgentsQuestion(true);
 
-      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+      await linkWith(projectDir, files);
 
-      const text = await readFile(join(projectDir, target), 'utf-8');
-      expect(text.startsWith(`${before}## CanUp\n`)).toBe(true);
-      expect(text).toContain('https://canup.link/llms.txt');
+      for (const [file, before] of Object.entries(added)) {
+        const text = await readIn(projectDir, file);
+        expect(text.startsWith(`${before}${NOTE_START}`)).toBe(true);
+        expect(text).toContain('https://canup.link/llms.txt');
+        expect(text.endsWith('<!-- END:canup -->\n')).toBe(true);
+      }
+      for (const [file, text] of Object.entries(kept)) {
+        expect(await readIn(projectDir, file)).toBe(text);
+      }
+    });
+
+    testInProjectDir(
+      'adds it once when CLAUDE.md is a link to AGENTS.md',
+      async ({ projectDir }) => {
+        using _tty = mockIsTTY(true);
+        answerAgentsQuestion(true);
+        await symlink('AGENTS.md', join(projectDir, 'CLAUDE.md'));
+
+        await linkWith(projectDir, { 'AGENTS.md': '# Mine\n' });
+
+        const text = await readIn(projectDir, 'AGENTS.md');
+        expect(text.split('<!-- BEGIN:canup -->')).toHaveLength(2);
+        expect(agentsQuestions()[0]?.[0]).toMatchObject({
+          message: 'Add a short CanUp note to AGENTS.md, so coding agents read the current docs?',
+        });
+      },
+    );
+
+    testInProjectDir('keeps the line endings of a CRLF file', async ({ projectDir }) => {
+      using _tty = mockIsTTY(true);
+      answerAgentsQuestion(true);
+
+      await linkWith(projectDir, { 'AGENTS.md': '# Mine\r\n' });
+
+      const text = await readIn(projectDir, 'AGENTS.md');
+      expect(text.startsWith(`# Mine\r\n\r\n${NOTE_START.replaceAll('\n', '\r\n')}`)).toBe(true);
+      expect(text.replaceAll('\r\n', '')).not.toContain('\n');
+    });
+
+    testInProjectDir('asks once, naming every file it would change', async ({ projectDir }) => {
+      using _tty = mockIsTTY(true);
+
+      await linkWith(projectDir, { 'AGENTS.md': '# Mine\n', 'CLAUDE.md': '# Other\n' });
+
+      expect(agentsQuestions()).toEqual([
+        [
+          {
+            message:
+              'Add a short CanUp note to AGENTS.md and CLAUDE.md, so coding agents read the current docs?',
+          },
+        ],
+      ]);
     });
 
     testInProjectDir('on no, writes nothing', async ({ projectDir }) => {
       using _tty = mockIsTTY(true);
-      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
-      projectConfig.loadProjectConfig.mockReturnValue(null);
-      client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
-      client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
       answerAgentsQuestion(false);
 
-      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+      await linkWith(projectDir, {});
 
       expect(agentsQuestions()).toHaveLength(1);
       expect(await readdir(projectDir)).not.toContain('AGENTS.md');
@@ -638,30 +715,122 @@ describe('init command', () => {
 
     testInProjectDir('Ctrl-C declines it and init still finishes', async ({ projectDir }) => {
       using _tty = mockIsTTY(true);
-      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
-      projectConfig.loadProjectConfig.mockReturnValue(null);
-      client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
-      client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
       answerAgentsQuestion(Object.assign(new Error('closed'), { name: 'ExitPromptError' }));
 
-      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+      await linkWith(projectDir, {});
 
       expect(await readdir(projectDir)).not.toContain('AGENTS.md');
       expect(output.info).toHaveBeenLastCalledWith('Next steps:');
     });
 
-    testInProjectDir('does not ask when the section is already there', async ({ projectDir }) => {
-      using _tty = mockIsTTY(true);
-      await writeFile(join(projectDir, 'CLAUDE.md'), 'Docs: https://canup.link/llms.txt\n');
-      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
-      projectConfig.loadProjectConfig.mockReturnValue(null);
-      client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
-      client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
+    testInProjectDir(
+      'does not ask, nor change the file, when it already points to the CanUp docs',
+      async ({ projectDir }) => {
+        using _tty = mockIsTTY(true);
+        const mine = 'Docs: https://canup.link/llms.txt\n';
 
-      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+        await linkWith(projectDir, { 'CLAUDE.md': mine });
+
+        expect(agentsQuestions()).toEqual([]);
+        expect(await readIn(projectDir, 'CLAUDE.md')).toBe(mine);
+      },
+    );
+
+    testInProjectDir(
+      'brings an older note up to date without asking, keeping the rest of the file',
+      async ({ projectDir }) => {
+        using _tty = mockIsTTY(true);
+
+        await linkWith(projectDir, { 'AGENTS.md': `# Mine\n\n${OLD_NOTE}\n## After\n` });
+
+        const text = await readIn(projectDir, 'AGENTS.md');
+        expect(agentsQuestions()).toEqual([]);
+        expect(text.startsWith(`# Mine\n\n${NOTE_START}`)).toBe(true);
+        expect(text).not.toContain('An older note.');
+        expect(text.endsWith('<!-- END:canup -->\n\n## After\n')).toBe(true);
+        expect(output.info).toHaveBeenCalledWith('Updated the CanUp note in AGENTS.md');
+      },
+    );
+
+    testInProjectDir(
+      'keeps what comes before a note, even a mention of its marker',
+      async ({ projectDir }) => {
+        using _tty = mockIsTTY(true);
+        const before = 'Keep `<!-- BEGIN:canup -->` as it is.\n\n## Important\n\n';
+
+        await linkWith(projectDir, { 'AGENTS.md': `${before}${OLD_NOTE}` });
+
+        const text = await readIn(projectDir, 'AGENTS.md');
+        expect(text.startsWith(`${before}${NOTE_START}`)).toBe(true);
+        expect(text).not.toContain('An older note.');
+      },
+    );
+
+    testInProjectDir(
+      'brings an older CRLF note up to date once, in CRLF',
+      async ({ projectDir }) => {
+        using _tty = mockIsTTY(true);
+        const crlf = (text: string) => text.replaceAll('\n', '\r\n');
+
+        await linkWith(projectDir, { 'AGENTS.md': crlf(`# Mine\n\n${OLD_NOTE}\n## After\n`) });
+        const text = await readIn(projectDir, 'AGENTS.md');
+        output.info.mockClear();
+        await linkWith(projectDir, {});
+
+        expect(text.startsWith(crlf(`# Mine\n\n${NOTE_START}`))).toBe(true);
+        expect(text).not.toContain('An older note.');
+        expect(text.endsWith(crlf('<!-- END:canup -->\n\n## After\n'))).toBe(true);
+        expect(text.replaceAll('\r\n', '')).not.toContain('\n');
+        expect(output.info).not.toHaveBeenCalledWith('Updated the CanUp note in AGENTS.md');
+      },
+    );
+
+    testInProjectDir('--no-agents-md leaves the agent files alone', async ({ projectDir }) => {
+      using _tty = mockIsTTY(true);
+
+      await linkWith(projectDir, { 'CLAUDE.md': `# Mine\n\n${OLD_NOTE}` }, ['--no-agents-md']);
 
       expect(agentsQuestions()).toEqual([]);
+      expect(await readdir(projectDir)).not.toContain('AGENTS.md');
+      expect(await readIn(projectDir, 'CLAUDE.md')).toBe(`# Mine\n\n${OLD_NOTE}`);
     });
+
+    testInProjectDir(
+      'in an already linked project, only brings an older note up to date',
+      async ({ projectDir }) => {
+        using _tty = mockIsTTY(true);
+        await writeFile(join(projectDir, 'CLAUDE.md'), `# Mine\n\n${OLD_NOTE}`);
+        projectConfig.loadProjectConfig.mockReturnValue({
+          ...LINKED_PROJECT,
+          projectRoot: projectDir,
+          canupDir: join(projectDir, 'canup'),
+        });
+        tokenStore.loadApiKey.mockReturnValue('cnup_project_key');
+
+        await runInit([]);
+
+        expect(agentsQuestions()).toEqual([]);
+        expect(await readdir(projectDir)).not.toContain('AGENTS.md');
+        expect(await readIn(projectDir, 'CLAUDE.md')).not.toContain('An older note.');
+      },
+    );
+
+    testInProjectDir(
+      'in an already linked project, --no-agents-md leaves an older note alone',
+      async ({ projectDir }) => {
+        await writeFile(join(projectDir, 'CLAUDE.md'), OLD_NOTE);
+        projectConfig.loadProjectConfig.mockReturnValue({
+          ...LINKED_PROJECT,
+          projectRoot: projectDir,
+          canupDir: join(projectDir, 'canup'),
+        });
+        tokenStore.loadApiKey.mockReturnValue('cnup_project_key');
+
+        await runInit(['--no-agents-md']);
+
+        expect(await readIn(projectDir, 'CLAUDE.md')).toBe(OLD_NOTE);
+      },
+    );
   });
 
   describe('without a terminal', () => {
@@ -683,18 +852,29 @@ describe('init command', () => {
       expect(client.registerApp).not.toHaveBeenCalled();
     });
 
-    testInProjectDir('leaves the agent instructions alone', async ({ projectDir }) => {
-      using _tty = mockIsTTY(false);
-      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
-      projectConfig.loadProjectConfig.mockReturnValue(null);
-      client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
-      client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
+    testInProjectDir(
+      'adds the CanUp note for coding agents without asking, and says how to skip it',
+      async ({ output, projectDir }) => {
+        using _tty = mockIsTTY(false);
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+        client.registerApp.mockResolvedValue({ id: 'AAFtest', name: 'Test App' });
+        client.createApiKey.mockResolvedValue({ key: 'cnup_key', prefix: 'cnup_k' });
 
-      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+        await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
 
-      expect(agentsQuestions()).toEqual([]);
-      expect(await readdir(projectDir)).not.toContain('AGENTS.md');
-    });
+        expect(agentsQuestions()).toEqual([]);
+        expect(await readFile(join(projectDir, 'AGENTS.md'), 'utf-8')).toContain(
+          'https://canup.link/llms.txt',
+        );
+        expect(output.info).toHaveBeenCalledWith(
+          'Added a CanUp note to AGENTS.md for coding agents',
+        );
+        expect(output.hint).toHaveBeenCalledWith(
+          'To leave agent files alone, run init with --no-agents-md.',
+        );
+      },
+    );
 
     test.for([
       {
@@ -1304,6 +1484,8 @@ describe('init command', () => {
       expect(printed).toEqual([
         'success: Project initialized',
         'info: Added "@canup/ui" to package.json dependencies',
+        'info: Added a CanUp note to AGENTS.md for coding agents',
+        'hint: To leave agent files alone, run init with --no-agents-md.',
         'hint: Add the canup/ folder to your git repository.',
         'info: Next steps:',
         'hint: 1. Install @canup/ui: `pnpm install`',

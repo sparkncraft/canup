@@ -11,7 +11,7 @@ It links your app to CanUp, connects Stripe, and creates, tests and deploys acti
 
 You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-1. Link the app, in its folder. `init` opens your browser to sign in and asks you to confirm your app's name, which users see in credit and subscription messages. With [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) logged in, it reads the name from Canva.
+1. Link the app, in its folder. `init` opens your browser to sign in and asks you to confirm your app's name, which users see in credit and subscription messages. With [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) logged in, it reads the name from Canva. It also offers to add a short CanUp note to `AGENTS.md` (or `CLAUDE.md`), so coding agents read CanUp's current docs.
 
    ```sh
    npx @canup/cli init
@@ -139,6 +139,7 @@ You can edit and delete actions in the dashboard too. `pull` and `deploy` record
 - `canup status`, `canup actions list`, `canup actions invocations`, `canup secrets list`, `canup deps list` and `canup stripe status` print JSON with `--json`.
 - `canup actions remove`, `canup secrets delete`, `canup deps clear` and `canup stripe disconnect` ask for confirmation first; pass `--yes` to skip the prompt, as you must where there is no terminal.
 - Where there is no terminal, `canup init` needs `--app-id` unless `.env` has `CANVA_APP_ID`, and `--name` unless Canva's CLI is logged in and knows the app.
+- Where there is no terminal, `canup init` adds the CanUp note for coding agents without asking. `--no-agents-md` leaves `AGENTS.md` and `CLAUDE.md` alone.
 - Exit codes: `0` success, `1` the command failed, `2` the command was called the wrong way.
 
 The [CLI reference](https://canup.link/docs/reference/cli) has every option.

@@ -29,12 +29,13 @@ const mockUseCredits = vi.mocked(useCredits);
 
 const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
   mockUseAction.mockReturnValue({
-    execute: vi.fn().mockResolvedValue({ result: 'ok', durationMs: 10 }),
+    run: vi.fn().mockResolvedValue({ result: 'ok', durationMs: 10 }),
+    result: undefined,
     loading: false,
     error: null,
   });
   mockUseCredits.mockReturnValue({
-    data: { quota: 100, used: 10, remaining: 90, resetAt: null, interval: 'monthly' },
+    credits: { quota: 100, used: 10, remaining: 90, resetsAt: null, interval: 'monthly' },
     loading: false,
     exhausted: false,
     error: null,
@@ -54,9 +55,9 @@ describe('ActionButton', () => {
     expect(screen.getByRole('button', { name: 'Generate' })).toBeTruthy();
   });
 
-  test('calls execute(params) on click', async () => {
-    const mockExecute = vi.fn().mockResolvedValue({ result: 'done', durationMs: 42 });
-    mockUseAction.mockReturnValue({ execute: mockExecute, loading: false, error: null });
+  test('calls run(params) on click', async () => {
+    const mockRun = vi.fn().mockResolvedValue({ result: 'done', durationMs: 42 });
+    mockUseAction.mockReturnValue({ run: mockRun, result: undefined, loading: false, error: null });
 
     renderWithCanva(
       <ActionButton action="my-action" variant="primary" params={{ prompt: 'hello' }}>
@@ -67,13 +68,14 @@ describe('ActionButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));
 
     await waitFor(() => {
-      expect(mockExecute).toHaveBeenCalledWith({ prompt: 'hello' });
+      expect(mockRun).toHaveBeenCalledWith({ prompt: 'hello' });
     });
   });
 
   test('marks button as aria-disabled during loading', () => {
     mockUseAction.mockReturnValue({
-      execute: vi.fn().mockResolvedValue({ result: 'ok', durationMs: 10 }),
+      run: vi.fn().mockResolvedValue({ result: 'ok', durationMs: 10 }),
+      result: undefined,
       loading: true,
       error: null,
     });
@@ -89,7 +91,7 @@ describe('ActionButton', () => {
 
   test('marks button as aria-disabled when credits exhausted', () => {
     mockUseCredits.mockReturnValue({
-      data: { quota: 10, used: 10, remaining: 0, resetAt: null, interval: 'monthly' },
+      credits: { quota: 10, used: 10, remaining: 0, resetsAt: null, interval: 'monthly' },
       loading: false,
       exhausted: true,
       error: null,
@@ -107,8 +109,8 @@ describe('ActionButton', () => {
 
   test('calls onResult callback with { result, durationMs } on success', async () => {
     const mockResult = { result: { imageUrl: 'https://example.com/img.png' }, durationMs: 150 };
-    const mockExecute = vi.fn().mockResolvedValue(mockResult);
-    mockUseAction.mockReturnValue({ execute: mockExecute, loading: false, error: null });
+    const mockRun = vi.fn().mockResolvedValue(mockResult);
+    mockUseAction.mockReturnValue({ run: mockRun, result: undefined, loading: false, error: null });
     const onResult = vi.fn();
 
     renderWithCanva(
@@ -126,8 +128,8 @@ describe('ActionButton', () => {
 
   test('calls onError callback with CanupError on failure', async () => {
     const error = new CanupError('CREDITS_EXHAUSTED', 'Credits exhausted');
-    const mockExecute = vi.fn().mockRejectedValue(error);
-    mockUseAction.mockReturnValue({ execute: mockExecute, loading: false, error: null });
+    const mockRun = vi.fn().mockRejectedValue(error);
+    mockUseAction.mockReturnValue({ run: mockRun, result: undefined, loading: false, error: null });
     const onError = vi.fn();
 
     renderWithCanva(
@@ -143,12 +145,12 @@ describe('ActionButton', () => {
     });
   });
 
-  test('calls onStart synchronously on click, before execute resolves', async () => {
+  test('calls onStart synchronously on click, before run resolves', async () => {
     let resolveExecute: (value: { result: string; durationMs: number }) => void = () => {};
-    const mockExecute = vi.fn(
+    const mockRun = vi.fn(
       () => new Promise<{ result: string; durationMs: number }>((r) => (resolveExecute = r)),
     );
-    mockUseAction.mockReturnValue({ execute: mockExecute, loading: false, error: null });
+    mockUseAction.mockReturnValue({ run: mockRun, result: undefined, loading: false, error: null });
     const onStart = vi.fn();
     const onResult = vi.fn();
 
@@ -160,7 +162,7 @@ describe('ActionButton', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));
 
-    // onStart fires synchronously with the click, before the execute promise resolves
+    // onStart fires synchronously with the click, before the run promise resolves
     expect(onStart).toHaveBeenCalledTimes(1);
     expect(onResult).not.toHaveBeenCalled();
 
@@ -172,8 +174,8 @@ describe('ActionButton', () => {
 
   test('calls onSettled after onResult on success', async () => {
     const mockResult = { result: 'done', durationMs: 5 };
-    const mockExecute = vi.fn().mockResolvedValue(mockResult);
-    mockUseAction.mockReturnValue({ execute: mockExecute, loading: false, error: null });
+    const mockRun = vi.fn().mockResolvedValue(mockResult);
+    mockUseAction.mockReturnValue({ run: mockRun, result: undefined, loading: false, error: null });
     const calls: string[] = [];
     const onResult = vi.fn(() => calls.push('onResult'));
     const onSettled = vi.fn(() => calls.push('onSettled'));
@@ -194,8 +196,8 @@ describe('ActionButton', () => {
 
   test('calls onSettled after onError on failure', async () => {
     const error = new CanupError('CREDITS_EXHAUSTED', 'Credits exhausted');
-    const mockExecute = vi.fn().mockRejectedValue(error);
-    mockUseAction.mockReturnValue({ execute: mockExecute, loading: false, error: null });
+    const mockRun = vi.fn().mockRejectedValue(error);
+    mockUseAction.mockReturnValue({ run: mockRun, result: undefined, loading: false, error: null });
     const calls: string[] = [];
     const onError = vi.fn(() => calls.push('onError'));
     const onSettled = vi.fn(() => calls.push('onSettled'));
@@ -263,9 +265,9 @@ describe('ActionButton default failure alert', () => {
 
   /** The first run rejects with `error`; later runs succeed. */
   function failWith(error: CanupError) {
-    const execute = vi.fn().mockRejectedValueOnce(error).mockResolvedValue('ok');
-    mockUseAction.mockReturnValue({ execute, loading: false, error: null });
-    return execute;
+    const run = vi.fn().mockRejectedValueOnce(error).mockResolvedValue('ok');
+    mockUseAction.mockReturnValue({ run, result: undefined, loading: false, error: null });
+    return run;
   }
 
   test('without onError, a failed run shows the critical alert with the failure sentence', async () => {
@@ -365,7 +367,7 @@ describe('ActionButton default failure alert', () => {
   });
 
   test('the next click clears the alert', async () => {
-    const execute = failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found', 404));
+    const run = failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found', 404));
 
     renderWithCanva(
       <ActionButton action="my-action" variant="primary">
@@ -379,7 +381,7 @@ describe('ActionButton default failure alert', () => {
 
     expect(screen.queryByRole('note')).toBeNull();
     await waitFor(() => {
-      expect(execute).toHaveBeenCalledTimes(2);
+      expect(run).toHaveBeenCalledTimes(2);
     });
     expect(screen.queryByRole('note')).toBeNull();
   });
@@ -423,7 +425,7 @@ describe('ActionButton default failure alert', () => {
   });
 
   test('with showCredits off, the button keeps its element and focus across a failure and a retry', async () => {
-    const execute = failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found', 404));
+    const run = failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found', 404));
 
     renderWithCanva(
       <ActionButton action="my-action" variant="primary" showCredits={false}>
@@ -441,7 +443,7 @@ describe('ActionButton default failure alert', () => {
 
     fireEvent.click(button);
     await waitFor(() => {
-      expect(execute).toHaveBeenCalledTimes(2);
+      expect(run).toHaveBeenCalledTimes(2);
     });
 
     expect(screen.queryByRole('note')).toBeNull();

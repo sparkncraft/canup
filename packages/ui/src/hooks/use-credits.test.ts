@@ -39,21 +39,27 @@ const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) =
 });
 
 describe('useCredits', () => {
-  test('returns { data: null, loading: true, exhausted: false, error: null } initially', () => {
+  test('returns { credits: null, loading: true, exhausted: false, error: null } initially', () => {
     const { result } = renderHook(() => useCredits('my-action'));
 
-    expect(result.current.data).toBeNull();
+    expect(result.current.credits).toBeNull();
     expect(result.current.loading).toBe(true);
     expect(result.current.exhausted).toBe(false);
     expect(result.current.error).toBeNull();
     expect(typeof result.current.refresh).toBe('function');
   });
 
-  test('fetches credits from server on mount (TQ automatic fetch)', async () => {
+  test('fetches credits from server on mount and names their refresh date resetsAt', async () => {
     const { result } = renderHook(() => useCredits('my-action'));
 
     await waitFor(() => {
-      expect(result.current.data).toEqual(mockBalance);
+      expect(result.current.credits).toEqual({
+        quota: 100,
+        used: 10,
+        remaining: 90,
+        resetsAt: '2026-04-01T00:00:00Z',
+        interval: 'monthly',
+      });
     });
 
     expect(mockFetchCredits).toHaveBeenCalledWith('my-action');
@@ -67,7 +73,7 @@ describe('useCredits', () => {
     const { result } = renderHook(() => useCredits('my-action'));
 
     await waitFor(() => {
-      expect(result.current.data).toBeTruthy();
+      expect(result.current.credits).toBeTruthy();
     });
 
     expect(result.current.exhausted).toBe(true);
@@ -80,7 +86,7 @@ describe('useCredits', () => {
     const { result } = renderHook(() => useCredits('my-action'));
 
     await waitFor(() => {
-      expect(result.current.data).toBeTruthy();
+      expect(result.current.credits).toBeTruthy();
     });
 
     expect(result.current.exhausted).toBe(false);
@@ -93,7 +99,7 @@ describe('useCredits', () => {
     const { result } = renderHook(() => useCredits('my-action'));
 
     await waitFor(() => {
-      expect(result.current.data).toBeTruthy();
+      expect(result.current.credits).toBeTruthy();
     });
 
     expect(result.current.exhausted).toBe(true);
@@ -103,7 +109,7 @@ describe('useCredits', () => {
     const { result } = renderHook(() => useCredits('my-action'));
 
     await waitFor(() => {
-      expect(result.current.data).toEqual(mockBalance);
+      expect(result.current.credits).toMatchObject({ remaining: 90 });
     });
 
     const callsBefore = mockFetchCredits.mock.calls.length;
@@ -118,7 +124,7 @@ describe('useCredits', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.data!.remaining).toBe(80);
+      expect(result.current.credits!.remaining).toBe(80);
     });
   });
 
@@ -134,7 +140,7 @@ describe('useCredits', () => {
       { timeout: 5000 },
     );
 
-    expect(result.current.data).toBeNull();
+    expect(result.current.credits).toBeNull();
     expect(result.current.exhausted).toBe(false);
     expect(result.current.error).not.toBeNull();
     expect(result.current.error!.code).toBe('TRANSPORT_ERROR');
@@ -149,15 +155,15 @@ describe('useCredits', () => {
     const { result } = renderHook(() => useCredits('my-action'));
 
     await waitFor(() => {
-      expect(result.current.data).toEqual(mockBalance);
+      expect(result.current.credits).toMatchObject({ remaining: 90 });
     });
-    expect(result.current.data!.remaining).toBe(90);
+    expect(result.current.credits!.remaining).toBe(90);
 
     const updated: CreditBalance = { ...mockBalance, used: 50, remaining: 50 };
     queryClient.setQueryData(creditKey('my-action'), updated);
 
     await waitFor(() => {
-      expect(result.current.data!.remaining).toBe(50);
+      expect(result.current.credits!.remaining).toBe(50);
     });
   });
 

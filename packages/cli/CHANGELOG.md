@@ -1,5 +1,11 @@
 # @canup/cli
 
+## 0.3.0
+
+- `canup init` offers to add a short CanUp note for coding agents, between `<!-- BEGIN:canup -->` and `<!-- END:canup -->` markers. It says where CanUp's current docs are and what the agent must leave to you. The note goes in `AGENTS.md`, and in `CLAUDE.md` too when that is a file of its own that doesn't import `AGENTS.md`; in a project with only `CLAUDE.md`, it goes there. Without a terminal, as when a coding agent runs `init`, it adds the note without asking and says so. `--no-agents-md` leaves both files alone.
+- Running `canup init` again brings a note between the markers up to date, and leaves the rest of the file as it is.
+- New projects get `@canup/ui` 0.3, whose hooks were renamed. See its changelog.
+
 ## 0.2.4
 
 - `canup init` leaves "Connect Stripe" out of the next steps when the app is already connected.
