@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import type { PackageJson } from 'type-fest';
-import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { confirm, input, select, Separator } from '@inquirer/prompts';
 import {
@@ -22,6 +22,12 @@ import {
   type LoadedProject,
 } from '../config/project-config.js';
 import { listCanvaApps, type CanvaApp } from '../lib/canva-cli.js';
+import {
+  addCommand,
+  installCommand,
+  packageManagerOf,
+  runInstall,
+} from '../lib/package-manager.js';
 import { addCanupNote, agentFilesForNote, refreshCanupNotes } from '../config/agents-file.js';
 import { DEFAULT_CANUP_URL, isCanupError, type App, type AppListItem } from '@canup/contracts';
 import { USAGE_ERROR_EXIT_CODE } from '../lib/exit-codes.js';
@@ -208,15 +214,60 @@ function reportExistingApp(app: LinkedApp, nameOption: string | undefined): void
   reportKeptName(app.name, nameOption);
 }
 
-/** The install command for the project's package manager, from its lockfile. */
-function installCommand(): string | null {
-  const lockfiles: [string, string][] = [
-    ['pnpm-lock.yaml', 'pnpm install'],
-    ['yarn.lock', 'yarn install'],
-    ['package-lock.json', 'npm install'],
-    ['bun.lockb', 'bun install'],
-  ];
-  return lockfiles.find(([file]) => existsSync(join(process.cwd(), file)))?.[1] ?? null;
+/** The package the app's components and hooks come from. */
+const UI_PACKAGE = '@canup/ui';
+
+/** The project's package.json in `dir`, or null when there is none that reads as JSON. */
+function readManifest(dir: string): PackageJson | null {
+  try {
+    return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8')) as PackageJson;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Get {@link UI_PACKAGE} into the project with its package manager, at the
+ * range matching this CLI, unless `install` is false. Returns the command
+ * still to run by hand, or null when nothing is left. A range package.json
+ * already lists is never changed: when the package is listed but not
+ * installed, as in a fresh clone, what is left is installing what it lists.
+ */
+async function installUi(install: boolean): Promise<string | null> {
+  const projectDir = process.cwd();
+  if (existsSync(join(projectDir, 'node_modules', UI_PACKAGE, 'package.json'))) {
+    info(`${UI_PACKAGE} is already installed.`);
+    return null;
+  }
+
+  const manager = packageManagerOf(projectDir);
+  const add = addCommand(manager, UI_PACKAGE);
+  const manifest = readManifest(projectDir);
+  if (!manifest) {
+    hint(
+      existsSync(join(projectDir, 'package.json'))
+        ? `package.json couldn't be read, so ${UI_PACKAGE} isn't installed.`
+        : `No package.json here, so ${UI_PACKAGE} isn't installed. Install it in your app's folder.`,
+    );
+    return add;
+  }
+  if (manifest.dependencies?.[UI_PACKAGE] || manifest.devDependencies?.[UI_PACKAGE]) {
+    return installCommand(manager);
+  }
+  if (!install) return add;
+
+  const spin = createSpinner(`Installing ${UI_PACKAGE} with ${manager}...`);
+  const result = await runInstall(
+    addCommand(manager, UI_PACKAGE, uiDependencyRange(CLI_VERSION)),
+    projectDir,
+  );
+  if (result.ok) {
+    spin.succeed(`Installed ${UI_PACKAGE}`);
+    return null;
+  }
+  spin.fail(`Couldn't install ${UI_PACKAGE}`);
+  error(result.output);
+  return add;
 }
 
 /** The CanUp site this CLI talks to: the dashboard's pages are under it. */
@@ -225,21 +276,23 @@ function canupUrl(): string {
 }
 
 /**
- * What is left to do after linking, in order: install `@canup/ui`, add the
- * components, get the first action, and, unless Stripe is connected, connect it
- * and create a paid plan, which needs Stripe.
+ * What is left to do after linking, in order: install `@canup/ui` unless init
+ * did, add the components, get the first action, and, unless Stripe is
+ * connected, connect it and create a paid plan, which needs Stripe.
  */
-function nextSteps(appId: string, deployedCount: number, stripeConnected: boolean): string[] {
-  const install = installCommand();
+function nextSteps(
+  appId: string,
+  deployedCount: number,
+  stripeConnected: boolean,
+  uiInstallLeft: string | null,
+): string[] {
   const firstAction =
     deployedCount > 0
       ? `This app has ${deployedCount} deployed action${deployedCount > 1 ? 's' : ''}. Run \`${CLI_COMMAND} pull\` to download them.`
-      : `Create an action: \`${CLI_COMMAND} actions new <name>\` for code CanUp runs, or add \`--track-only\` when your app runs the feature itself.`;
+      : `Create an action: \`${CLI_COMMAND} actions new <name>\`. Add \`--language nodejs\` or \`--language python\` when its code should run on CanUp.`;
   return [
-    install
-      ? `Install @canup/ui: \`${install}\``
-      : "Install @canup/ui with your package manager's install command.",
-    'Add <ActionButton> and <SubscriptionStatus> from @canup/ui to your app.',
+    ...(uiInstallLeft ? [`Install ${UI_PACKAGE}: \`${uiInstallLeft}\``] : []),
+    `Add <ActionButton> and <SubscriptionStatus> from ${UI_PACKAGE} to your app.`,
     firstAction,
     ...(stripeConnected
       ? []
@@ -392,225 +445,215 @@ export function registerInitCommand(program: Command): void {
     .description('Initialize a CanUp project in this directory')
     .option('--app-id <id>', 'Canva App ID (skip interactive prompt)')
     .option('--name <name>', "Your app's name in CanUp (default: its name in Canva, else a prompt)")
+    .option('--no-install', `Don't install ${UI_PACKAGE} (init says how to install it)`)
     .option(
       '--no-agents-md',
       'Leave AGENTS.md and CLAUDE.md alone (no CanUp note for coding agents)',
     )
-    .action(async (opts: { appId?: string; name?: string; agentsMd: boolean }) => {
-      if (opts.name !== undefined && !opts.name.trim()) {
-        error('--name cannot be empty.');
-        process.exit(USAGE_ERROR_EXIT_CODE);
-        return;
-      }
-
-      const existing = loadValidProjectConfig();
-
-      try {
-        // a. Already linked: make sure this machine has a working project key
-        if (existing) {
-          if (opts.appId && opts.appId !== existing.config.appId) {
-            error(
-              `This directory is linked to app ${existing.config.appId}. Remove ${join(existing.canupDir, CONFIG_FILE)} to link a different app.`,
-            );
-            process.exit(1);
-            return;
-          }
-          await ensureProjectKey(existing, opts.name);
-          if (opts.agentsMd) refreshAgentNotes(existing.projectRoot);
-          return;
-        }
-
-        // Without a terminal nothing can be picked or typed, so the app must
-        // come from --app-id or .env; fail before logging in.
-        const detected = opts.appId ? null : detectCanvaAppId();
-        if (!opts.appId && !detected && !process.stdin.isTTY) {
-          const canvaApps = await readCanvaApps();
-          error(NO_APP_ID_MESSAGE);
-          if (canvaApps.length > 0) {
-            hint('Your Canva apps:');
-            canvaApps.forEach((app) => {
-              hint(`  ${app.id}  ${app.name}`);
-            });
-          }
+    .action(
+      async (opts: { appId?: string; name?: string; install: boolean; agentsMd: boolean }) => {
+        if (opts.name !== undefined && !opts.name.trim()) {
+          error('--name cannot be empty.');
           process.exit(USAGE_ERROR_EXIT_CODE);
           return;
         }
-        // Read once, before logging in, so a missing name is said before too.
-        let canvaApps: CanvaApp[] | undefined;
-        if (!opts.name && !process.stdin.isTTY) {
-          canvaApps = await readCanvaApps();
-          if (!canvaApps.some((app) => app.id === (opts.appId ?? detected))) {
-            error(NO_APP_NAME_MESSAGE);
+
+        const existing = loadValidProjectConfig();
+
+        try {
+          // a. Already linked: make sure this machine has a working project key
+          if (existing) {
+            if (opts.appId && opts.appId !== existing.config.appId) {
+              error(
+                `This directory is linked to app ${existing.config.appId}. Remove ${join(existing.canupDir, CONFIG_FILE)} to link a different app.`,
+              );
+              process.exit(1);
+              return;
+            }
+            await ensureProjectKey(existing, opts.name);
+            if (opts.agentsMd) refreshAgentNotes(existing.projectRoot);
+            return;
+          }
+
+          // Without a terminal nothing can be picked or typed, so the app must
+          // come from --app-id or .env; fail before logging in.
+          const detected = opts.appId ? null : detectCanvaAppId();
+          if (!opts.appId && !detected && !process.stdin.isTTY) {
+            const canvaApps = await readCanvaApps();
+            error(NO_APP_ID_MESSAGE);
+            if (canvaApps.length > 0) {
+              hint('Your Canva apps:');
+              canvaApps.forEach((app) => {
+                hint(`  ${app.id}  ${app.name}`);
+              });
+            }
             process.exit(USAGE_ERROR_EXIT_CODE);
             return;
           }
-        }
-
-        // b. Auto-login: check for stored credentials, trigger login if missing
-        const credentials = await loadOrPerformLogin();
-        const client = new CanupClient({ token: credentials.userKey });
-
-        // c. Determine the app to link: --app-id flag, .env detection, app picker, or create new
-        let linked: LinkedApp | null = null;
-
-        if (opts.appId) {
-          linked = await registerOrFindApp(client, opts.appId, opts.name, { canvaApps });
-        } else {
-          if (detected) {
-            info(`Detected Canva App ID from .env: ${detected}`);
-            linked = await registerOrFindApp(client, detected, opts.name, { canvaApps });
-          } else {
-            // No --app-id, no .env -- try app picker
-            const existingApps = await client.listApps();
+          // Read once, before logging in, so a missing name is said before too.
+          let canvaApps: CanvaApp[] | undefined;
+          if (!opts.name && !process.stdin.isTTY) {
             canvaApps = await readCanvaApps();
-            const newCanvaApps = canvaApps.filter(
-              ({ id }) => !existingApps.some((app) => app.id === id),
-            );
+            if (!canvaApps.some((app) => app.id === (opts.appId ?? detected))) {
+              error(NO_APP_NAME_MESSAGE);
+              process.exit(USAGE_ERROR_EXIT_CODE);
+              return;
+            }
+          }
 
-            if (existingApps.length > 0 || newCanvaApps.length > 0) {
-              // Show interactive app picker
-              const appChoice = await select({
-                message: 'Select an app',
-                choices: [
-                  ...existingApps.map((app) => ({
-                    name: `${app.name} (${app.id})`,
-                    value: app.id,
-                  })),
-                  ...(newCanvaApps.length > 0
-                    ? [
-                        new Separator('In your Canva account, not in CanUp yet:'),
-                        ...newCanvaApps.map((app) => ({
-                          name: `${app.name} (${app.id})`,
-                          value: app.id,
-                        })),
-                      ]
-                    : []),
-                  new Separator(),
-                  { name: 'Another app: enter its Canva App ID', value: OTHER_APP },
-                ],
-              });
+          // b. Auto-login: check for stored credentials, trigger login if missing
+          const credentials = await loadOrPerformLogin();
+          const client = new CanupClient({ token: credentials.userKey });
 
-              if (appChoice !== OTHER_APP) {
-                linked = await registerOrFindApp(client, appChoice, opts.name, {
+          // c. Determine the app to link: --app-id flag, .env detection, app picker, or create new
+          let linked: LinkedApp | null = null;
+
+          if (opts.appId) {
+            linked = await registerOrFindApp(client, opts.appId, opts.name, { canvaApps });
+          } else {
+            if (detected) {
+              info(`Detected Canva App ID from .env: ${detected}`);
+              linked = await registerOrFindApp(client, detected, opts.name, { canvaApps });
+            } else {
+              // No --app-id, no .env -- try app picker
+              const existingApps = await client.listApps();
+              canvaApps = await readCanvaApps();
+              const newCanvaApps = canvaApps.filter(
+                ({ id }) => !existingApps.some((app) => app.id === id),
+              );
+
+              if (existingApps.length > 0 || newCanvaApps.length > 0) {
+                // Show interactive app picker
+                const appChoice = await select({
+                  message: 'Select an app',
+                  choices: [
+                    ...existingApps.map((app) => ({
+                      name: `${app.name} (${app.id})`,
+                      value: app.id,
+                    })),
+                    ...(newCanvaApps.length > 0
+                      ? [
+                          new Separator('In your Canva account, not in CanUp yet:'),
+                          ...newCanvaApps.map((app) => ({
+                            name: `${app.name} (${app.id})`,
+                            value: app.id,
+                          })),
+                        ]
+                      : []),
+                    new Separator(),
+                    { name: 'Another app: enter its Canva App ID', value: OTHER_APP },
+                  ],
+                });
+
+                if (appChoice !== OTHER_APP) {
+                  linked = await registerOrFindApp(client, appChoice, opts.name, {
+                    apps: existingApps,
+                    canvaApps,
+                  });
+                  if (!linked) {
+                    info(NOTHING_CHANGED_MESSAGE);
+                    return;
+                  }
+                }
+              }
+
+              // With no app to pick, or another one wanted, ask for its Canva App ID
+              if (!linked) {
+                const canvaAppId = (
+                  await input({
+                    message: "Canva App ID (in Canva's Developer Portal, under Your apps):",
+                  })
+                ).trim();
+
+                if (!canvaAppId) {
+                  error('Canva App ID is required.');
+                  process.exit(1);
+                  return;
+                }
+
+                linked = await registerOrFindApp(client, canvaAppId, opts.name, {
                   apps: existingApps,
                   canvaApps,
                 });
-                if (!linked) {
-                  info(NOTHING_CHANGED_MESSAGE);
-                  return;
-                }
               }
             }
-
-            // With no app to pick, or another one wanted, ask for its Canva App ID
-            if (!linked) {
-              const canvaAppId = (
-                await input({
-                  message: "Canva App ID (in Canva's Developer Portal, under Your apps):",
-                })
-              ).trim();
-
-              if (!canvaAppId) {
-                error('Canva App ID is required.');
-                process.exit(1);
-                return;
-              }
-
-              linked = await registerOrFindApp(client, canvaAppId, opts.name, {
-                apps: existingApps,
-                canvaApps,
-              });
-            }
           }
-        }
 
-        if (!linked) {
-          info(NOTHING_CHANGED_MESSAGE);
-          return;
-        }
-        const appId = linked.id;
-
-        // d. Create API key
-        const {
-          id: keyId,
-          key: fullKey,
-          prefix,
-        } = await client.createApiKey(appId, API_KEY_SOURCE);
-
-        // e. Store API key
-        saveApiKey(appId, fullKey, keyId);
-
-        // f. Create canup/ folder structure with actions/ subdirectory
-        mkdirSync(join(process.cwd(), CANUP_DIR, DEFAULT_ACTIONS_DIR), { recursive: true });
-
-        // g. Save project config
-        saveProjectConfig(process.cwd(), { appId });
-
-        // h. Report the project, then what is left to do
-        reportExistingApp(linked, opts.name);
-        success('Project initialized');
-        label('App ID', appId);
-        label('Config', join(CANUP_DIR, CONFIG_FILE));
-        showApiKey(prefix);
-
-        // i. Add @canup/ui as a dependency in the project's package.json
-        try {
-          const projectPkgPath = join(process.cwd(), 'package.json');
-          if (existsSync(projectPkgPath)) {
-            const pkgContent = readFileSync(projectPkgPath, 'utf-8');
-            const pkg = JSON.parse(pkgContent) as PackageJson;
-            pkg.dependencies ??= {};
-            if (!pkg.dependencies['@canup/ui']) {
-              pkg.dependencies['@canup/ui'] = uiDependencyRange(CLI_VERSION);
-              writeFileSync(projectPkgPath, JSON.stringify(pkg, null, 2) + '\n');
-              info('Added "@canup/ui" to package.json dependencies');
-            }
+          if (!linked) {
+            info(NOTHING_CHANGED_MESSAGE);
+            return;
           }
-        } catch {
-          // Non-critical: user can add manually
-          hint('Add "@canup/ui" to your package.json dependencies');
-        }
+          const appId = linked.id;
 
-        if (opts.agentsMd) await addAgentNote(process.cwd());
+          // d. Create API key
+          const {
+            id: keyId,
+            key: fullKey,
+            prefix,
+          } = await client.createApiKey(appId, API_KEY_SOURCE);
 
-        hint('Add the canup/ folder to your git repository.');
+          // e. Store API key
+          saveApiKey(appId, fullKey, keyId);
 
-        // j. What is left to do; an app joined from the account may have actions to pull
-        const deployedCount = linked.alreadyRegistered
-          ? (await client.listActions(appId)).filter((a) => a.deployed).length
-          : 0;
-        info('Next steps:');
-        nextSteps(appId, deployedCount, linked.stripeConnected).forEach((step, index) => {
-          hint(`${index + 1}. ${step}`);
-        });
-        info('Before you go live:');
-        goLiveSteps().forEach((step, index) => {
-          hint(`${index + 1}. ${step}`);
-        });
-      } catch (err) {
-        if (reportPromptCancelled(err)) {
-          process.exit(PROMPT_CANCELLED_EXIT_CODE);
-          return;
-        }
+          // f. Create canup/ folder structure with actions/ subdirectory
+          mkdirSync(join(process.cwd(), CANUP_DIR, DEFAULT_ACTIONS_DIR), { recursive: true });
 
-        if (err instanceof LoginCancelledError) {
-          error(err.message);
+          // g. Save project config
+          saveProjectConfig(process.cwd(), { appId });
+
+          // h. Report the project, then what is left to do
+          reportExistingApp(linked, opts.name);
+          success('Project initialized');
+          label('App ID', appId);
+          label('Config', join(CANUP_DIR, CONFIG_FILE));
+          showApiKey(prefix);
+
+          // i. Install @canup/ui with the project's package manager
+          const uiInstallLeft = await installUi(opts.install);
+
+          if (opts.agentsMd) await addAgentNote(process.cwd());
+
+          hint('Add the canup/ folder to your git repository.');
+
+          // j. What is left to do; an app joined from the account may have actions to pull
+          const deployedCount = linked.alreadyRegistered
+            ? (await client.listActions(appId)).filter((a) => a.deployed).length
+            : 0;
+          info('Next steps:');
+          nextSteps(appId, deployedCount, linked.stripeConnected, uiInstallLeft).forEach(
+            (step, index) => {
+              hint(`${index + 1}. ${step}`);
+            },
+          );
+          info('Before you go live:');
+          goLiveSteps().forEach((step, index) => {
+            hint(`${index + 1}. ${step}`);
+          });
+        } catch (err) {
+          if (reportPromptCancelled(err)) {
+            process.exit(PROMPT_CANCELLED_EXIT_CODE);
+            return;
+          }
+
+          if (err instanceof LoginCancelledError) {
+            error(err.message);
+            process.exit(1);
+          }
+
+          const message = err instanceof Error ? err.message : String(err);
+
+          if (reportApiError(err, 'user')) {
+            process.exit(1);
+          }
+
+          if (isCanupError(err) && REFUSED_APP_CODES.has(err.code)) {
+            error(err.message);
+            process.exit(1);
+          }
+
+          error(`Init failed: ${message}`);
           process.exit(1);
         }
-
-        const message = err instanceof Error ? err.message : String(err);
-
-        if (reportApiError(err, 'user')) {
-          process.exit(1);
-        }
-
-        if (isCanupError(err) && REFUSED_APP_CODES.has(err.code)) {
-          error(err.message);
-          process.exit(1);
-        }
-
-        error(`Init failed: ${message}`);
-        process.exit(1);
-      }
-    });
+      },
+    );
 }

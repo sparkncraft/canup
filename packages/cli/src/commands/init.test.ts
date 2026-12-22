@@ -1,7 +1,6 @@
 import { describe, expect, vi, type Mock } from 'vitest';
-import type { PackageJson } from 'type-fest';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { copyFile, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { CanupError } from '@canup/contracts';
@@ -12,6 +11,7 @@ import {
   spinner,
   tokenStore,
   projectConfig,
+  type MockSpinner,
 } from '#test/fixtures.js';
 import { createPromptExitError, mockIsTTY } from '#test/mocks/cli.js';
 import { REPO_ROOT } from '#test/workspace.js';
@@ -54,6 +54,7 @@ function agentsQuestions(): unknown[][] {
  */
 const test = baseTest.extend('defaults', { auto: true }, ({ client }) => {
   answerAgentsQuestion(false);
+  mockRunInstall.mockResolvedValue({ ok: true });
   return client;
 });
 
@@ -75,6 +76,7 @@ const {
   mockInput,
   mockConfirm,
   mockListCanvaApps,
+  mockRunInstall,
 } = vi.hoisted(() => ({
   mockPerformLogin: vi.fn(),
   mockSaveProjectConfig: vi.fn(),
@@ -88,6 +90,7 @@ const {
   mockListCanvaApps: vi.fn(
     (): Promise<{ id: string; name: string }[] | null> => Promise.resolve(null),
   ),
+  mockRunInstall: vi.fn(),
 }));
 
 vi.mock('../auth/token-store.js', () => tokenStore);
@@ -111,6 +114,11 @@ vi.mock('../config/project-config.js', async (importOriginal) => ({
 
 vi.mock('../lib/canva-cli.js', () => ({
   listCanvaApps: mockListCanvaApps,
+}));
+
+vi.mock('../lib/package-manager.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/package-manager.js')>()),
+  runInstall: mockRunInstall,
 }));
 
 vi.mock('../ui/output.js', () => output);
@@ -945,56 +953,143 @@ describe('init command', () => {
     },
   );
 
-  describe('the @canup/ui dependency', () => {
+  describe('the @canup/ui install', () => {
     testInProjectDir(
-      'is added to a package.json without it, at the range matching this CLI',
-      async ({ projectDir, client, output, processMocks }) => {
+      'installs it with the package manager the lockfile names, at the range matching this CLI',
+      async ({ projectDir, client: _client, output, spinner, processMocks }) => {
         const { uiDependencyRange } = await import('../commands/init.js');
         const packageJsonPath = join(projectDir, 'package.json');
-        await writeFile(packageJsonPath, JSON.stringify({ name: 'my-app', dependencies: {} }));
+        await writeFile(packageJsonPath, JSON.stringify({ name: 'my-app' }));
+        await writeFile(join(projectDir, 'pnpm-lock.yaml'), '');
         tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
         projectConfig.loadProjectConfig.mockReturnValue(null);
 
         await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
 
-        const manifest = JSON.parse(await readFile(packageJsonPath, 'utf-8')) as PackageJson;
-        expect(manifest.dependencies?.['@canup/ui']).toBe(uiDependencyRange(CLI_VERSION));
-        expect(output.info).toHaveBeenCalledWith('Added "@canup/ui" to package.json dependencies');
-        expect(output.hint).not.toHaveBeenCalledWith(
-          'Add "@canup/ui" to your package.json dependencies',
+        expect(mockRunInstall).toHaveBeenCalledExactlyOnceWith(
+          `pnpm add "@canup/ui@${uiDependencyRange(CLI_VERSION)}"`,
+          projectDir,
         );
+        expect(spinner.createSpinner).toHaveBeenCalledWith('Installing @canup/ui with pnpm...');
         expect(
-          mockReadFileSync.mock.calls.map(([path]) => path),
+          startedSpinner(spinner, 'Installing @canup/ui with pnpm...').succeed,
+        ).toHaveBeenCalledWith('Installed @canup/ui');
+        expect(hintsStartingWith(output, '1. Install')).toEqual([]);
+        expect(processMocks.exit).not.toHaveBeenCalled();
+        expect(
+          mockReadFileSync.mock.calls
+            .map(([path]) => path)
+            .filter((path) => path !== packageJsonPath),
           READS_ONLY_THE_PROJECT_MANIFEST,
-        ).toEqual([packageJsonPath]);
+        ).toEqual([]);
       },
     );
 
     testInProjectDir(
-      'is left as is, with no hint, when package.json already lists it',
-      async ({ projectDir, client, output, processMocks }) => {
-        const packageJsonPath = join(projectDir, 'package.json');
-        const original = JSON.stringify({
-          name: 'my-app',
-          dependencies: { '@canup/ui': '^0.9.0' },
-        });
-        await writeFile(packageJsonPath, original);
+      'is left alone when the project already has it installed',
+      async ({ projectDir, client: _client, output, processMocks: _processMocks }) => {
+        await writeFile(join(projectDir, 'package.json'), JSON.stringify({ name: 'my-app' }));
+        await mkdir(join(projectDir, 'node_modules', '@canup', 'ui'), { recursive: true });
+        await writeFile(join(projectDir, 'node_modules', '@canup', 'ui', 'package.json'), '{}');
         tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
         projectConfig.loadProjectConfig.mockReturnValue(null);
 
         await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
 
+        expect(mockRunInstall).not.toHaveBeenCalled();
+        expect(output.info).toHaveBeenCalledWith('@canup/ui is already installed.');
+        expect(hintsStartingWith(output, '1. Install')).toEqual([]);
+      },
+    );
+
+    testInProjectDir(
+      'listed in package.json but not installed, its range is left alone and the next step installs what package.json lists',
+      async ({ projectDir, client: _client, output, processMocks: _processMocks }) => {
+        const packageJsonPath = join(projectDir, 'package.json');
+        const original = JSON.stringify({
+          name: 'my-app',
+          dependencies: { '@canup/ui': '^0.2.4' },
+        });
+        await writeFile(packageJsonPath, original);
+        await writeFile(join(projectDir, 'pnpm-lock.yaml'), '');
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+
+        await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+        expect(mockRunInstall).not.toHaveBeenCalled();
         expect(await readFile(packageJsonPath, 'utf-8')).toBe(original);
-        expect(output.info).not.toHaveBeenCalledWith(
-          'Added "@canup/ui" to package.json dependencies',
-        );
-        expect(output.hint).not.toHaveBeenCalledWith(
-          'Add "@canup/ui" to your package.json dependencies',
-        );
+        expect(output.hint).toHaveBeenCalledWith('1. Install @canup/ui: `pnpm install`');
+      },
+    );
+
+    testInProjectDir(
+      'a failed install shows why and leaves the install as the first next step; init still succeeds',
+      async ({ projectDir, client: _client, output, spinner, processMocks }) => {
+        await writeFile(join(projectDir, 'package.json'), JSON.stringify({ name: 'my-app' }));
+        await writeFile(join(projectDir, 'package-lock.json'), '{}');
+        mockRunInstall.mockResolvedValue({ ok: false, output: 'npm error code ENOTFOUND' });
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+
+        await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
         expect(
-          mockReadFileSync.mock.calls.map(([path]) => path),
-          READS_ONLY_THE_PROJECT_MANIFEST,
-        ).toEqual([packageJsonPath]);
+          startedSpinner(spinner, 'Installing @canup/ui with npm...').fail,
+        ).toHaveBeenCalledWith("Couldn't install @canup/ui");
+        expect(output.error).toHaveBeenCalledWith('npm error code ENOTFOUND');
+        expect(output.hint).toHaveBeenCalledWith('1. Install @canup/ui: `npm install @canup/ui`');
+        expect(output.success).toHaveBeenCalledWith('Project initialized');
+        expect(processMocks.exit).not.toHaveBeenCalled();
+      },
+    );
+
+    testInProjectDir(
+      '--no-install leaves it to you, as the first next step',
+      async ({ projectDir, client: _client, output, processMocks: _processMocks }) => {
+        await writeFile(
+          join(projectDir, 'package.json'),
+          JSON.stringify({ name: 'my-app', packageManager: 'yarn@4.5.0' }),
+        );
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+
+        await runInit(['--app-id', 'AAFtest', '--name', 'Test App', '--no-install']);
+
+        expect(mockRunInstall).not.toHaveBeenCalled();
+        expect(output.hint).toHaveBeenCalledWith('1. Install @canup/ui: `yarn add @canup/ui`');
+      },
+    );
+
+    testInProjectDir(
+      'a package.json that is not JSON is left alone, and init says so',
+      async ({ projectDir, client: _client, output, processMocks: _processMocks }) => {
+        await writeFile(join(projectDir, 'package.json'), '{ "name": ');
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+
+        await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+        expect(mockRunInstall).not.toHaveBeenCalled();
+        expect(output.hint).toHaveBeenCalledWith(
+          "package.json couldn't be read, so @canup/ui isn't installed.",
+        );
+      },
+    );
+
+    testInProjectDir(
+      'outside an app folder, says why nothing was installed',
+      async ({ projectDir: _projectDir, client: _client, output, processMocks: _processMocks }) => {
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        projectConfig.loadProjectConfig.mockReturnValue(null);
+
+        await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
+
+        expect(mockRunInstall).not.toHaveBeenCalled();
+        expect(output.hint).toHaveBeenCalledWith(
+          "No package.json here, so @canup/ui isn't installed. Install it in your app's folder.",
+        );
+        expect(output.hint).toHaveBeenCalledWith('1. Install @canup/ui: `npm install @canup/ui`');
       },
     );
 
@@ -1458,19 +1553,6 @@ describe('init command', () => {
   });
 
   testInProjectDir(
-    'suggests the install command of the lockfile it finds',
-    async ({ projectDir, client, output, processMocks }) => {
-      await writeFile(join(projectDir, 'pnpm-lock.yaml'), '');
-      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
-      projectConfig.loadProjectConfig.mockReturnValue(null);
-
-      await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
-
-      expect(output.hint).toHaveBeenCalledWith('1. Install @canup/ui: `pnpm install`');
-    },
-  );
-
-  testInProjectDir(
     'prints Project initialized first, then the hints, ending with the numbered next steps',
     async ({ projectDir, client: _client, output, processMocks: _processMocks }) => {
       await writeFile(join(projectDir, 'package.json'), JSON.stringify({ name: 'my-canva-app' }));
@@ -1491,16 +1573,14 @@ describe('init command', () => {
         .map(({ line }) => line);
       expect(printed).toEqual([
         'success: Project initialized',
-        'info: Added "@canup/ui" to package.json dependencies',
         'info: Added a CanUp note to AGENTS.md for coding agents',
         'hint: To leave agent files alone, run init with --no-agents-md.',
         'hint: Add the canup/ folder to your git repository.',
         'info: Next steps:',
-        'hint: 1. Install @canup/ui: `pnpm install`',
-        'hint: 2. Add <ActionButton> and <SubscriptionStatus> from @canup/ui to your app.',
-        'hint: 3. Create an action: `npx @canup/cli actions new <name>` for code CanUp runs, or add `--track-only` when your app runs the feature itself.',
-        'hint: 4. Connect Stripe: `npx @canup/cli stripe connect`',
-        'hint: 5. Create a paid plan in the dashboard: https://canup.link/apps/AAFtest12345/plans',
+        'hint: 1. Add <ActionButton> and <SubscriptionStatus> from @canup/ui to your app.',
+        'hint: 2. Create an action: `npx @canup/cli actions new <name>`. Add `--language nodejs` or `--language python` when its code should run on CanUp.',
+        'hint: 3. Connect Stripe: `npx @canup/cli stripe connect`',
+        'hint: 4. Create a paid plan in the dashboard: https://canup.link/apps/AAFtest12345/plans',
         'info: Before you go live:',
         "hint: 1. Set your app's icon, shown when your users pay: `npx @canup/cli icon <file>`",
         "hint: 2. In Canva's Developer Portal, set your app's uninstall endpoint to https://canup.link/canva/uninstall",
@@ -1872,3 +1952,16 @@ describe('init command', () => {
     );
   });
 });
+
+/** The spinner double init started with `text`. */
+function startedSpinner(spinner: MockSpinner, text: string): { succeed: Mock; fail: Mock } {
+  const index = spinner.createSpinner.mock.calls.findIndex(([started]) => started === text);
+  return spinner.createSpinner.mock.results[index]?.value as { succeed: Mock; fail: Mock };
+}
+
+/** The hints init printed that start with `prefix`. */
+function hintsStartingWith(output: { hint: Mock }, prefix: string): string[] {
+  return output.hint.mock.calls
+    .map(([text]) => String(text))
+    .filter((text) => text.startsWith(prefix));
+}

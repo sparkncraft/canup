@@ -327,6 +327,30 @@ describe('actions test command', () => {
       expect(output.success).toHaveBeenCalledWith('Test passed');
     });
 
+    test('without python3 on the computer, says to install Python or test on CanUp', async ({
+      output,
+      processMocks,
+    }) => {
+      mockExistsSync.mockReturnValue(true);
+      mockSpawn.mockImplementation(() => {
+        const proc = Object.assign(new EventEmitter(), {
+          stdout: new EventEmitter(),
+          stderr: new EventEmitter(),
+        });
+        setTimeout(() => {
+          proc.emit('error', Object.assign(new Error('spawn python3 ENOENT'), { code: 'ENOENT' }));
+        }, 1);
+        return proc;
+      });
+
+      await runTest('my-script.py');
+
+      expect(output.error).toHaveBeenCalledWith(
+        "Test failed: python3 isn't on this computer. Install Python 3, or test on CanUp with --remote.",
+      );
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+    });
+
     test('spawns node itself for .ts files', async ({ output, processMocks }) => {
       mockExistsSync.mockReturnValue(true);
 

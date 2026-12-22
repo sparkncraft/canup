@@ -10,17 +10,16 @@ From a Canva app to a first test subscription.
 
 You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-1. Link the app, in its folder. `init` opens your browser to sign in, then takes your app's name from Canva when [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) is logged in, or asks for it. Users see that name in credit and subscription messages. It also offers to add a short CanUp note to `AGENTS.md` (or `CLAUDE.md`), so coding agents read CanUp's current docs.
+1. Link the app, in its folder. `init` opens your browser to sign in, then takes your app's name from Canva when [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) is logged in, or asks for it. Users see that name in credit and subscription messages. It then installs `@canup/ui` with your package manager, and offers to add a short CanUp note to `AGENTS.md` (or `CLAUDE.md`), so coding agents read CanUp's current docs.
 
    ```sh
    npx @canup/cli init
-   npm install
    ```
 
-2. Create an action. A track-only action has no code on CanUp: your app runs the feature and CanUp counts each use. It starts with 3 free credits for each team, in total.
+2. Create an action. It is track only: your app runs the feature and CanUp counts each use. It starts with 3 free credits for each team, in total.
 
    ```sh
-   npx @canup/cli actions new add-caption --track-only
+   npx @canup/cli actions new add-caption
    ```
 
    You can also create it in the [CanUp dashboard](https://canup.link/apps): your app's **Actions**, **New action**, type **Track only**.
@@ -50,18 +49,18 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
 
 5. In the dashboard's **Plans**, create a `Pro` plan, give `add-caption` 100 credits a month, then add a monthly price.
 
-6. Preview the app in Canva. Use the 3 free credits, then click `Get more <your app> credits` and pay with Stripe's test card `4242 4242 4242 4242`.
+6. Preview the app in Canva. In Chrome, click **Allow** when it asks to let Canva reach your local network. Use the 3 free credits, then click `Get more <your app> credits` and pay with Stripe's test card `4242 4242 4242 4242`.
 
 The [full quickstart](https://canup.link/docs/quickstart) has every screen and a check after each step. If your app has Jest tests, as Canva's starter kit does, give them CanUp's stand-in from **In tests** in [Components](https://canup.link/docs/reference/components). Before real users pay, follow [Go live](https://canup.link/docs/guides/go-live): your app's icon, Canva's uninstall endpoint, and real payments.
 
 ## Run code on CanUp
 
-An action can also run Python or Node.js code on CanUp, so the app needs no server of its own. Create it with the CLI instead of the dashboard:
+An action can also run Python or Node.js code on CanUp, so the app needs no server of its own. Create it with the CLI, with `--language nodejs` or `--language python`:
 
 ```sh
-npx @canup/cli actions new generate-text      # Creates canup/actions/generate-text.js
-npx @canup/cli actions test generate-text     # Runs it on your machine
-npx @canup/cli deploy generate-text           # Deploys it
+npx @canup/cli actions new generate-text --language nodejs   # Creates canup/actions/generate-text.js
+npx @canup/cli actions test generate-text                     # Runs it on your machine
+npx @canup/cli deploy generate-text                           # Deploys it
 ```
 
 `<ActionButton action="generate-text" params={{ prompt }} onResult={…}>` then runs it and hands you what it returned. [Run backend code](https://canup.link/docs/guides/run-backend-code) covers secrets and packages.

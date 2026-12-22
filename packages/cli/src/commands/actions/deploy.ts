@@ -164,7 +164,7 @@ async function deploySingle(name: string, actionsDir: string, ctx: DeployContext
   if (!action) {
     error(`Action not found in ${actionsDir}: ${name}`);
     hint('Available extensions: .py, .js, .ts, .mjs, .mts');
-    hint(`Create one with: ${CLI_COMMAND} actions new ${name}`);
+    hint(`Create one with: ${CLI_COMMAND} actions new ${name} --language nodejs (or python)`);
     process.exit(1);
     return;
   }
@@ -194,7 +194,7 @@ async function deployAll(actionsDir: string, ctx: DeployContext): Promise<void> 
 
   if (localActions.length === 0) {
     error('No action files found in ' + actionsDir);
-    hint(`Create one with: ${CLI_COMMAND} actions new <name>`);
+    hint(`Create one with: ${CLI_COMMAND} actions new <name> --language nodejs (or python)`);
     process.exit(1);
     return;
   }

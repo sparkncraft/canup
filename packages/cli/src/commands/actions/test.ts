@@ -90,7 +90,9 @@ function resolveActionFile(action: string, canupDir?: string, config?: ProjectCo
   }
 
   error(`Action not found: ${action}`);
-  hint(`Check the name or create one with: ${CLI_COMMAND} actions new ${action}`);
+  hint(
+    `Check the name or create one with: ${CLI_COMMAND} actions new ${action} --language nodejs (or python)`,
+  );
   process.exit(1);
 }
 
@@ -367,8 +369,14 @@ async function runLocalTest(
         }
       });
 
-      child.on('error', (err) => {
-        reject(new Error(`Failed to start ${command}: ${err.message}`));
+      child.on('error', (err: NodeJS.ErrnoException) => {
+        reject(
+          new Error(
+            err.code === 'ENOENT' && language === 'python'
+              ? `${command} isn't on this computer. Install Python 3, or test on CanUp with --remote.`
+              : `Failed to start ${command}: ${err.message}`,
+          ),
+        );
       });
 
       child.on('close', (exitCode: number | null, signal: NodeJS.Signals | null) => {

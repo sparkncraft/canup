@@ -1,4 +1,5 @@
 import { exec } from 'node:child_process';
+import { envForChildNpm } from './child-env.js';
 
 /** An app in the developer's Canva account. */
 export interface CanvaApp {
@@ -18,12 +19,6 @@ const NPX_INSTALLED_ONLY = 'npx --no --offline';
  * keeps the copy of `@latest` apart.
  */
 const CANVA_CLI_PACKAGES = ['@canva/cli', '@canva/cli@latest'];
-
-/**
- * What `npx --package=... canup` or `npx -c` leaves in the environment. The
- * `npx` run from here would take it for its own and run the wrong thing.
- */
-const OUTER_NPX_VARIABLES = ['npm_config_package', 'npm_config_call'];
 
 const LIST_APPS = 'api get /v1/apps';
 
@@ -53,7 +48,7 @@ function run(command: string, timeoutMs: number): Promise<string | null> {
       resolve(null);
       return;
     }
-    const child = exec(command, { env: envForNpx() }, (err, stdout) => {
+    const child = exec(command, { env: envForChildNpm() }, (err, stdout) => {
       clearTimeout(timer);
       resolve(err ? null : stdout);
     });
@@ -68,12 +63,6 @@ function run(command: string, timeoutMs: number): Promise<string | null> {
       resolve(null);
     }, timeoutMs);
   });
-}
-
-function envForNpx(): NodeJS.ProcessEnv {
-  return Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !OUTER_NPX_VARIABLES.includes(name)),
-  );
 }
 
 function parseApps(stdout: string): CanvaApp[] | null {
