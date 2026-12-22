@@ -5,6 +5,7 @@ import { formatDateTime } from '../../lib/format.js';
 import { error, hint, warn, label } from '../../ui/output.js';
 import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
+import { CLI_COMMAND } from '../../lib/command.js';
 
 /** How each Stripe mode reads, with what it means for payments. */
 const MODE_LABELS: Record<StripeKeyMode, string> = {
@@ -30,7 +31,7 @@ export function registerStripeStatusAction(stripeCommand: Command): void {
 
         if (status.state === 'not_connected') {
           console.log('Stripe: Not connected');
-          hint('Run `canup stripe connect` to connect your Stripe account.');
+          hint(`Run \`${CLI_COMMAND} stripe connect\` to connect your Stripe account.`);
           return;
         }
 
@@ -51,7 +52,7 @@ export function registerStripeStatusAction(stripeCommand: Command): void {
             break;
           case 'key_invalid':
             warn('The stored API key was rejected by Stripe.');
-            hint('Run `canup stripe connect` with a valid key to reconnect.');
+            hint(`Run \`${CLI_COMMAND} stripe connect\` with a valid key to reconnect.`);
             break;
           case 'permission_missing':
             warn('Your Stripe key is missing permissions:');

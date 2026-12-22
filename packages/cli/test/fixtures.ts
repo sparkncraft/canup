@@ -67,6 +67,7 @@ const _syncRecord = {
 };
 
 const _tokenStore = {
+  CONFIG_HOME_DIR: '.canup',
   loadCredentials: vi.fn(),
   saveCredentials: vi.fn(),
   clearCredentials: vi.fn(),

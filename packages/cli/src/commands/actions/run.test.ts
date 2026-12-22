@@ -402,7 +402,7 @@ describe('actions run command', () => {
 
       expect(output.error).toHaveBeenCalledWith('Not authenticated.');
       expect(output.hint).toHaveBeenCalledWith(
-        'Run `canup init` to create a new key for this project.',
+        'Run `npx @canup/cli init` to create a new key for this project.',
       );
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
@@ -426,7 +426,7 @@ describe('actions run command', () => {
 
       expect(output.error).toHaveBeenCalledWith('Action not found: nonexistent-action');
       expect(output.hint).toHaveBeenCalledWith(
-        'Deploy the action first with `canup actions deploy`.',
+        'Deploy the action first with `npx @canup/cli actions deploy`.',
       );
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });

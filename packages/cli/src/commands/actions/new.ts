@@ -11,6 +11,7 @@ import { success, error, hint, label } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { createSpinner } from '../../ui/spinner.js';
 import { reportAddedToPlans } from './deploy.js';
+import { CLI_COMMAND } from '../../lib/command.js';
 
 const ACTION_SLUG_MIN_LENGTH = 2;
 const ACTION_SLUG_MAX_LENGTH = 64;
@@ -67,7 +68,9 @@ async function createTrackOnly(name: string): Promise<void> {
   const localFile = resolveActionByName(getActionsDir(canupDir, config), name);
   if (localFile) {
     error(`${relative(projectRoot, localFile.filePath)} already exists.`);
-    hint(`Deploy it with \`canup deploy ${name}\`, or delete it to make ${name} track only.`);
+    hint(
+      `Deploy it with \`${CLI_COMMAND} deploy ${name}\`, or delete it to make ${name} track only.`,
+    );
     process.exit(1);
     return;
   }
@@ -79,7 +82,7 @@ async function createTrackOnly(name: string): Promise<void> {
     if (remote.some((a) => a.slug === name)) {
       spin.fail(creating);
       error(`CanUp already has an action named ${name}.`);
-      hint('Run `canup actions list` to see your actions.');
+      hint(`Run \`${CLI_COMMAND} actions list\` to see your actions.`);
       process.exit(1);
       return;
     }
@@ -151,7 +154,7 @@ export function registerActionsNewAction(actionsCommand: Command): void {
 
         success(`Created ${name}`);
         label('File', filePath);
-        hint(`Edit the handler, then run: canup actions test ${name}`);
+        hint(`Edit the handler, then run: ${CLI_COMMAND} actions test ${name}`);
       },
     );
 }

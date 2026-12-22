@@ -1,6 +1,6 @@
 # CanUp
 
-Credits, plans and Stripe subscriptions for [Canva apps](https://www.canva.dev/). CanUp counts what each user spends, sells plans through your own Stripe account, and can run your backend code too.
+CanUp runs what your [Canva app](https://www.canva.dev/) can't run inside Canva: credits, payments, backend code and analytics. Each feature of your app is an action: your app runs it with CanUp's button or a hook, and CanUp counts it. You choose, for each action, whether it uses credits and whether its code runs on CanUp.
 
 This repository holds its two npm packages: [`@canup/ui`](./packages/ui), the React components and hooks for your app, and [`@canup/cli`](./packages/cli), the command line tool.
 
@@ -10,14 +10,14 @@ From a Canva app to a first test subscription.
 
 You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-1. Link the app, in its folder. `init` opens your browser to sign in and asks you to confirm your app's name, which users see in credit and subscription messages. With [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) logged in, it reads the name from Canva. It also offers to add a short CanUp note to `AGENTS.md` (or `CLAUDE.md`), so coding agents read CanUp's current docs.
+1. Link the app, in its folder. `init` opens your browser to sign in, then takes your app's name from Canva when [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) is logged in, or asks for it. Users see that name in credit and subscription messages. It also offers to add a short CanUp note to `AGENTS.md` (or `CLAUDE.md`), so coding agents read CanUp's current docs.
 
    ```sh
    npx @canup/cli init
    npm install
    ```
 
-2. Create an action. A track-only action has no code on CanUp: your app runs the feature and CanUp counts each use. It starts with 3 free credits in total.
+2. Create an action. A track-only action has no code on CanUp: your app runs the feature and CanUp counts each use. It starts with 3 free credits for each team, in total.
 
    ```sh
    npx @canup/cli actions new add-caption --track-only
@@ -42,19 +42,17 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    }
    ```
 
-4. Connect Stripe in test mode. The command prints a Stripe link that creates a secret key with limited access, holding exactly the permissions CanUp needs (older Stripe accounts call it a restricted key); create the key there and paste it:
+4. Connect Stripe in test mode. The command prints two Stripe links: open **Test key**. It creates a secret key with limited access, holding exactly the permissions CanUp needs (older Stripe accounts call it a restricted key). Create the key there and paste it:
 
    ```sh
    npx @canup/cli stripe connect
    ```
 
-5. In Canva's Developer Portal, open **Your apps**, then your app, then **Webhooks**, and set **App uninstall endpoint** to `https://canup.link/canva/uninstall`. When a user uninstalls your app, CanUp then deletes their data and, if they pay, ends their subscription at the end of the period they paid for. If they install the app again, they don't get its free credits again.
+5. In the dashboard's **Plans**, create a `Pro` plan, give `add-caption` 100 credits a month, then add a monthly price.
 
-6. In the dashboard's **Plans**, create a `Pro` plan, add a monthly price, and give `add-caption` a quota of 100 a month.
+6. Preview the app in Canva. Use the 3 free credits, then click `Get more <your app> credits` and pay with Stripe's test card `4242 4242 4242 4242`.
 
-7. Preview the app in Canva, click `Subscribe to <your app>` and pay with Stripe's test card `4242 4242 4242 4242`.
-
-The [full quickstart](https://canup.link/docs/quickstart) has every screen and a check after each step.
+The [full quickstart](https://canup.link/docs/quickstart) has every screen and a check after each step. If your app has Jest tests, as Canva's starter kit does, give them CanUp's stand-in from **In tests** in [Components](https://canup.link/docs/reference/components). Before real users pay, follow [Go live](https://canup.link/docs/guides/go-live): your app's icon, Canva's uninstall endpoint, and real payments.
 
 ## Run code on CanUp
 
@@ -66,7 +64,7 @@ npx @canup/cli actions test generate-text     # Runs it on your machine
 npx @canup/cli deploy generate-text           # Deploys it
 ```
 
-`<ActionButton action="generate-text" params={{ prompt }} onResult={…}>` then runs it and hands you what it returned. [Run code on CanUp](https://canup.link/docs/guides/run-code-on-canup) covers secrets and packages.
+`<ActionButton action="generate-text" params={{ prompt }} onResult={…}>` then runs it and hands you what it returned. [Run backend code](https://canup.link/docs/guides/run-backend-code) covers secrets and packages.
 
 ## Components and hooks
 
@@ -81,7 +79,7 @@ npx @canup/cli deploy generate-text           # Deploys it
 
 The components name your app next to every credit and plan, as Canva's [monetization guidelines](https://www.canva.dev/docs/apps/design-guidelines/monetization-status/) ask, and follow the language your user has in Canva. Where Canva doesn't allow payments, as in its iOS app, they ask the user to open the app in a web browser instead of linking to a payment page.
 
-Props and return values are in the [`@canup/ui` README](./packages/ui/README.md) and the [reference](https://canup.link/docs/reference/components-and-hooks). [`examples/canva-app`](./examples/canva-app) is a complete app.
+Props and return values are in the [`@canup/ui` README](./packages/ui/README.md) and the reference for [components](https://canup.link/docs/reference/components) and [hooks](https://canup.link/docs/reference/hooks). [`examples/canva-app`](./examples/canva-app) is a complete app.
 
 ## CLI
 

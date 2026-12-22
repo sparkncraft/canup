@@ -18,12 +18,19 @@ const CHOOSE_KEY =
 const CREATE_KEY_STEPS =
   "Stripe opens in that key's mode, with the key's name and permissions filled in: only the ones CanUp needs. Using several Stripe accounts? Switch to the one for this app in Stripe first. Click Create key, then paste it here.";
 const TEST_KEY_MEANING = "Test key: payments aren't real. Try your plans with Stripe's test cards.";
-const LIVE_KEY_MEANING = 'Live key: brands pay with real cards as soon as they subscribe.';
+const LIVE_KEY_MEANING = 'Live key: teams pay with real cards as soon as they subscribe.';
 
 /** The spinner double the command started with `text`. */
-function spinnerStartedWith(spinner: MockSpinner, text: string): { succeed: Mock; fail: Mock } {
+function spinnerStartedWith(
+  spinner: MockSpinner,
+  text: string,
+): { succeed: Mock; fail: Mock; stop: Mock } {
   const index = spinner.createSpinner.mock.calls.findIndex(([started]) => started === text);
-  return spinner.createSpinner.mock.results[index]?.value as { succeed: Mock; fail: Mock };
+  return spinner.createSpinner.mock.results[index]?.value as {
+    succeed: Mock;
+    fail: Mock;
+    stop: Mock;
+  };
 }
 
 vi.mock('../../config/require-project.js', () => ({
@@ -103,7 +110,7 @@ describe('stripe connect command', () => {
     expect(output.hint).toHaveBeenCalledExactlyOnceWith(TEST_KEY_MEANING);
   });
 
-  test('a live key connects saying that brands pay with real cards', async ({
+  test('a live key connects saying that teams pay with real cards', async ({
     client,
     output,
     spinner,
@@ -156,32 +163,56 @@ describe('stripe connect command', () => {
     );
   });
 
-  test.for([
-    [null, 'Stripe is not connected'],
-    ['live', 'Stripe is connected in live mode'],
-  ] as const)(
-    'reads the connection behind a spinner before asking for the key (mode %s)',
-    async ([mode, found], { client, spinner }) => {
-      client.stripeStatus.mockResolvedValue({ ...NOT_CONNECTED_STRIPE_STATUS, mode });
-      mockReadSecretInput.mockResolvedValue('rk_live_next');
-      client.connectStripe.mockResolvedValue({ connected: true });
+  test('reads the connection behind a spinner before asking for the key', async ({
+    client,
+    spinner,
+  }) => {
+    client.stripeStatus.mockResolvedValue({ ...NOT_CONNECTED_STRIPE_STATUS, mode: 'live' });
+    mockReadSecretInput.mockResolvedValue('rk_live_next');
+    client.connectStripe.mockResolvedValue({ connected: true });
 
-      const { Command } = await import('commander');
-      const { registerStripeConnectAction } = await import('../../commands/stripe/connect.js');
+    const { Command } = await import('commander');
+    const { registerStripeConnectAction } = await import('../../commands/stripe/connect.js');
 
-      const program = new Command();
-      const stripe = program.command('stripe');
-      registerStripeConnectAction(stripe);
+    const program = new Command();
+    const stripe = program.command('stripe');
+    registerStripeConnectAction(stripe);
 
-      await program.parseAsync(['stripe', 'connect'], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect'], { from: 'user' });
 
-      const statusSpin = spinnerStartedWith(spinner, 'Checking Stripe connection...');
-      expect(statusSpin.succeed).toHaveBeenCalledExactlyOnceWith(found);
-      expect(statusSpin.succeed.mock.invocationCallOrder[0]).toBeLessThan(
-        mockReadSecretInput.mock.invocationCallOrder[0]!,
-      );
-    },
-  );
+    const statusSpin = spinnerStartedWith(spinner, 'Checking Stripe connection...');
+    expect(statusSpin.succeed).toHaveBeenCalledExactlyOnceWith('Stripe is connected in live mode');
+    expect(statusSpin.succeed.mock.invocationCallOrder[0]).toBeLessThan(
+      mockReadSecretInput.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  test('says plainly that Stripe is not connected, without a checkmark', async ({
+    client,
+    output,
+    spinner,
+  }) => {
+    client.stripeStatus.mockResolvedValue(NOT_CONNECTED_STRIPE_STATUS);
+    mockReadSecretInput.mockResolvedValue('rk_test_next');
+    client.connectStripe.mockResolvedValue({ connected: true });
+
+    const { Command } = await import('commander');
+    const { registerStripeConnectAction } = await import('../../commands/stripe/connect.js');
+
+    const program = new Command();
+    const stripe = program.command('stripe');
+    registerStripeConnectAction(stripe);
+
+    await program.parseAsync(['stripe', 'connect'], { from: 'user' });
+
+    const statusSpin = spinnerStartedWith(spinner, 'Checking Stripe connection...');
+    expect(statusSpin.succeed).not.toHaveBeenCalled();
+    expect(statusSpin.stop).toHaveBeenCalledOnce();
+    expect(output.info).toHaveBeenCalledWith('Stripe is not connected');
+    expect(output.info.mock.invocationCallOrder[0]).toBeLessThan(
+      mockReadSecretInput.mock.invocationCallOrder[0]!,
+    );
+  });
 
   test('on an app connected in live mode, the one link creates a live key, the only kind it takes', async ({
     client,

@@ -421,7 +421,7 @@ describe('actions deploy command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
     expect(output.hint).toHaveBeenCalledWith(
-      'Run `canup init` to create a new key for this project.',
+      'Run `npx @canup/cli init` to create a new key for this project.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
@@ -451,7 +451,7 @@ describe('actions deploy command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Too many requests.');
     expect(output.hint).toHaveBeenCalledWith('Try again in 30 s.');
-    expect(output.hint).not.toHaveBeenCalledWith(expect.stringContaining('canup init'));
+    expect(output.hint).not.toHaveBeenCalledWith(expect.stringContaining('npx @canup/cli init'));
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
@@ -612,13 +612,13 @@ describe('actions deploy command', () => {
 
     const CHANGED_MESSAGE =
       'add-border was changed in the dashboard since your last pull or deploy. ' +
-      'Run `canup pull add-border --force` to take it (replaces your local file), ' +
-      'or `canup deploy add-border --force` to replace it.';
+      'Run `npx @canup/cli pull add-border --force` to take it (replaces your local file), ' +
+      'or `npx @canup/cli deploy add-border --force` to replace it.';
     const DELETED_MESSAGE =
-      'add-border was deleted in the dashboard. Run `canup actions remove add-border` ' +
-      'to delete your local file too, or `canup deploy add-border --force` to create it again.';
+      'add-border was deleted in the dashboard. Run `npx @canup/cli actions remove add-border` ' +
+      'to delete your local file too, or `npx @canup/cli deploy add-border --force` to create it again.';
     const TRACK_ONLY_MESSAGE =
-      'add-border is track only in the dashboard now. Run `canup deploy add-border --force` ' +
+      'add-border is track only in the dashboard now. Run `npx @canup/cli deploy add-border --force` ' +
       'to give it this code again, or delete canup/actions/add-border.js to keep it track only.';
 
     /** Run a deploy of add-border against what CanUp holds and what the record says. */

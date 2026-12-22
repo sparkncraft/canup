@@ -130,7 +130,7 @@ describe('secrets set command', () => {
     await program.parseAsync(['secrets', 'set', 'MY_KEY'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith(
-      'Secret value cannot be empty. Pipe it in (printf %s "$VALUE" | canup secrets set MY_KEY) or pass --value.',
+      'Secret value cannot be empty. Pipe it in (printf %s "$VALUE" | npx @canup/cli secrets set MY_KEY) or pass --value.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });

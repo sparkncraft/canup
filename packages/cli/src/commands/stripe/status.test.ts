@@ -61,7 +61,9 @@ describe('stripe status command', () => {
     await program.parseAsync(['stripe', 'status'], { from: 'user' });
 
     expect(processMocks.log).toHaveBeenCalledWith(expect.stringContaining('Not connected'));
-    expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('canup stripe connect'));
+    expect(output.hint).toHaveBeenCalledWith(
+      expect.stringContaining('npx @canup/cli stripe connect'),
+    );
   });
 
   test('warns and prompts to reconnect when the stored key is invalid', async ({
@@ -86,7 +88,9 @@ describe('stripe status command', () => {
 
     expect(processMocks.log).toHaveBeenCalledWith('Stripe: Connected');
     expect(output.warn).toHaveBeenCalledWith(expect.stringContaining('rejected'));
-    expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('canup stripe connect'));
+    expect(output.hint).toHaveBeenCalledWith(
+      expect.stringContaining('npx @canup/cli stripe connect'),
+    );
   });
 
   test('permission_missing lists each missing permission and the next step', async ({

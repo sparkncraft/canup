@@ -18,10 +18,10 @@ const CREATE_KEY_STEPS =
 
 const KEY_LINK_LABEL: Record<StripeKeyMode, string> = { test: 'Test key', live: 'Live key' };
 
-/** What the connected key means for the brands who subscribe, the line the dashboard shows. */
+/** What the connected key means for the teams who subscribe, the line the dashboard shows. */
 const CONNECTED_MODE_MEANING: Record<StripeKeyMode, string> = {
   test: "Test key: payments aren't real. Try your plans with Stripe's test cards.",
-  live: 'Live key: brands pay with real cards as soon as they subscribe.',
+  live: 'Live key: teams pay with real cards as soon as they subscribe.',
 };
 
 /**
@@ -69,9 +69,12 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
       const statusSpin = createSpinner('Checking Stripe connection...');
       try {
         status = await client.stripeStatus(config.appId);
-        statusSpin.succeed(
-          status.mode ? `Stripe is connected in ${status.mode} mode` : 'Stripe is not connected',
-        );
+        if (status.mode) {
+          statusSpin.succeed(`Stripe is connected in ${status.mode} mode`);
+        } else {
+          statusSpin.stop();
+          info('Stripe is not connected');
+        }
       } catch (err) {
         statusSpin.fail('Could not check the Stripe connection');
         reportConnectError(err);

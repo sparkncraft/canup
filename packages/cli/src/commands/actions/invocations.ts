@@ -8,6 +8,7 @@ import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { parsePositiveInteger } from '../../lib/options.js';
 import { formatDuration } from '../../lib/format.js';
+import { CLI_COMMAND } from '../../lib/command.js';
 
 /**
  * Simple relative time formatting.
@@ -74,7 +75,7 @@ export function registerActionsInvocationsAction(actionsCommand: Command): void 
           }
           if (isCanupError(err) && err.code === 'INVOCATION_NOT_FOUND') {
             error('Execution not found.');
-            hint('Run `canup actions invocations` to see recent executions.');
+            hint(`Run \`${CLI_COMMAND} actions invocations\` to see recent executions.`);
             process.exit(1);
           }
           error(err instanceof Error ? err.message : String(err));

@@ -38,12 +38,13 @@ export function createSpinner(text: string): Spinner {
       spinner.text = newText;
     },
     succeed(successText: string) {
-      spinner.succeed(
-        `${successText} ${chalk.gray(`(${formatDuration(Date.now() - startTime)})`)}`,
-      );
+      spinner.stopAndPersist({
+        symbol: chalk.green('✓'),
+        text: `${successText} ${chalk.gray(`(${formatDuration(Date.now() - startTime)})`)}`,
+      });
     },
     fail(failText: string) {
-      spinner.fail(failText);
+      spinner.stopAndPersist({ symbol: chalk.red('✗'), text: failText });
     },
     stop() {
       spinner.stop();

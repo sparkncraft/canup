@@ -3,10 +3,11 @@ import { requireClient } from '../../config/require-project.js';
 import { readSecretInput } from '../../ui/prompts.js';
 import { success, error, warn } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
+import { CLI_COMMAND } from '../../lib/command.js';
 
 /** What to do when no value arrived: nothing was entered, piped or passed with `--value`. */
 function emptyValueMessage(name: string): string {
-  return `Secret value cannot be empty. Pipe it in (printf %s "$VALUE" | canup secrets set ${name}) or pass --value.`;
+  return `Secret value cannot be empty. Pipe it in (printf %s "$VALUE" | ${CLI_COMMAND} secrets set ${name}) or pass --value.`;
 }
 
 export function registerSecretsSetAction(secretsCommand: Command): void {

@@ -15,6 +15,7 @@ import { languageLabel } from '../lib/format.js';
 import { error, dim } from '../ui/output.js';
 import { JSON_OPTION_DESCRIPTION, printJson } from '../ui/json.js';
 import { reportApiError } from '../ui/api-errors.js';
+import { CLI_COMMAND } from '../lib/command.js';
 
 /**
  * Relative timestamp helper for status dashboard.
@@ -201,7 +202,7 @@ export function registerStatusCommand(program: Command): void {
           }
         } else {
           console.log('  Actions: none');
-          console.log(dim('    Create one with: canup actions new <name>'));
+          console.log(dim(`    Create one with: ${CLI_COMMAND} actions new <name>`));
         }
 
         console.log();

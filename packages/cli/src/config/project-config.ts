@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, parse, resolve } from 'node:path';
 import { hint } from '../ui/output.js';
+import { CLI_COMMAND } from '../lib/command.js';
 
 /**
  * Project configuration file: canup/canup.json
@@ -111,7 +112,7 @@ export function loadProjectConfig(): LoadedProject | null {
   }
 
   if (legacyFound) {
-    hint("Found legacy canup.json. Run 'canup init' to migrate to canup/ folder.");
+    hint(`Found legacy canup.json. Run '${CLI_COMMAND} init' to migrate to canup/ folder.`);
   }
 
   return null;

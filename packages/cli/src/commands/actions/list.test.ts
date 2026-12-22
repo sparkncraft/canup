@@ -116,7 +116,9 @@ describe('actions list command', () => {
     await program.parseAsync(['actions', 'list'], { from: 'user' });
 
     expect(output.info).toHaveBeenCalledWith('No actions found.');
-    expect(output.hint).toHaveBeenCalledExactlyOnceWith('Deploy one with `canup deploy <name>`.');
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith(
+      'Deploy one with `npx @canup/cli deploy <name>`.',
+    );
   });
 
   test('reports rate limiting and exits', async ({ client, output, processMocks }) => {

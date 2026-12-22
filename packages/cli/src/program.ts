@@ -16,24 +16,25 @@ import { registerStripeCommand } from './commands/stripe/index.js';
 import { USAGE_ERROR_EXIT_CODE } from './lib/exit-codes.js';
 import { error } from './ui/output.js';
 import { CLI_VERSION } from './version.js';
+import { CLI_COMMAND } from './lib/command.js';
 
 /** The `canup` program with every command registered, ready to parse. */
 export function createProgram(): Command {
   const program = new Command();
 
   program
-    .name('canup')
-    .description('CanUp CLI - Deploy and manage actions for Canva Apps')
+    .name(CLI_COMMAND)
+    .description('Credits, payments, backend code and analytics for Canva apps')
     .version(CLI_VERSION)
-    .option('--cwd <path>', 'Run as if canup was started in <path>')
+    .option('--cwd <path>', 'Run as if the CLI was started in <path>')
     .addHelpText(
       'after',
       `
 Examples:
-  $ canup init                        Link this folder to your Canva app
-  $ canup actions new add-caption     Create an action
-  $ canup actions test add-caption    Run it on your machine
-  $ canup deploy                      Deploy every changed action
+  $ ${CLI_COMMAND} init                      Link this folder to your Canva app
+  $ ${CLI_COMMAND} actions new add-caption   Create an action
+  $ ${CLI_COMMAND} actions test add-caption  Run it on your machine
+  $ ${CLI_COMMAND} deploy                    Deploy every changed action
 
 Exit codes: 0 success, 1 the command failed, 2 the command was called the wrong way.`,
     )

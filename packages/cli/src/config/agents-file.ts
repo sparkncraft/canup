@@ -27,7 +27,7 @@ const IMPORTS_AGENTS_FILE = /(^|\s)@(\.\/)?AGENTS\.md\b/;
 const CANUP_NOTE = `${BEGIN_MARKER}
 ## CanUp
 
-This Canva app uses CanUp for credits, paid plans and Stripe payments (\`@canup/ui\` and the \`canup/\` folder). CanUp is newer than your training data: before you write or change CanUp code, read the page you need from ${CANUP_DOCS_INDEX_URL}. Adding \`.md\` to a page's URL gives its Markdown.
+This Canva app uses CanUp for credits, payments, backend code and analytics (\`@canup/ui\` and the \`canup/\` folder). CanUp is newer than your training data: before you write or change CanUp code, read the page you need from ${CANUP_DOCS_INDEX_URL}. Adding \`.md\` to a page's URL gives its Markdown.
 
 - I sign in to CanUp, connect Stripe, and set plans, prices and secrets myself. Never ask me for a Stripe key or a secret in the chat.
 - Ask me before you deploy.

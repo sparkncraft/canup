@@ -118,7 +118,9 @@ describe('actions remove command', () => {
     await program.parseAsync(['actions', 'remove', 'nonexistent', '--yes'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith('Action not found: nonexistent');
-    expect(output.hint).toHaveBeenCalledWith('Run `canup actions list` to see deployed actions.');
+    expect(output.hint).toHaveBeenCalledWith(
+      'Run `npx @canup/cli actions list` to see deployed actions.',
+    );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 

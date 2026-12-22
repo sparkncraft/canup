@@ -9,7 +9,7 @@ import {
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 
-const CONFIG_HOME_DIR = '.canup';
+export const CONFIG_HOME_DIR = '.canup';
 const CREDENTIALS_FILE = 'credentials';
 const KEYS_DIR = 'keys';
 const DIR_PERMISSION = 0o700;

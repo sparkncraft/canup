@@ -1,6 +1,7 @@
 import { isCanupError } from '@canup/contracts';
 import { isRateLimitError, RateLimitedError } from '../rate-limit.js';
 import { error, hint } from './output.js';
+import { CLI_COMMAND } from '../lib/command.js';
 
 /**
  * Which key a command sends to the API: the user key saved by `canup login`,
@@ -10,8 +11,8 @@ import { error, hint } from './output.js';
 export type ApiCredential = 'user' | 'app';
 
 export const UNAUTHENTICATED_HINTS: Record<ApiCredential, string> = {
-  user: 'Run `canup login`.',
-  app: 'Run `canup init` to create a new key for this project.',
+  user: `Run \`${CLI_COMMAND} login\`.`,
+  app: `Run \`${CLI_COMMAND} init\` to create a new key for this project.`,
 };
 
 /**

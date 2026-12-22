@@ -35,7 +35,7 @@ describe('whoami command', () => {
     );
     expect(processMocks.error).toHaveBeenNthCalledWith(
       2,
-      expect.stringContaining('Run `canup login`.'),
+      expect.stringContaining('Run `npx @canup/cli login`.'),
     );
     expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
   });
@@ -162,7 +162,9 @@ describe('whoami command', () => {
     await program.parseAsync(['whoami'], { from: 'user' });
 
     expect(processMocks.error).toHaveBeenCalledWith(expect.stringContaining('Not authenticated.'));
-    expect(processMocks.error).toHaveBeenCalledWith(expect.stringContaining('Run `canup login`.'));
+    expect(processMocks.error).toHaveBeenCalledWith(
+      expect.stringContaining('Run `npx @canup/cli login`.'),
+    );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 });

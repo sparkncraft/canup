@@ -319,7 +319,7 @@ describe('actions new command', () => {
 
       expect(output.error).toHaveBeenCalledWith('canup/actions/add-border.js already exists.');
       expect(output.hint).toHaveBeenCalledWith(
-        'Deploy it with `canup deploy add-border`, or delete it to make add-border track only.',
+        'Deploy it with `npx @canup/cli deploy add-border`, or delete it to make add-border track only.',
       );
       expect(client.createTrackOnlyAction).not.toHaveBeenCalled();
     });

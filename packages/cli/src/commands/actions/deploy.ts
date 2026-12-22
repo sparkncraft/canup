@@ -22,6 +22,7 @@ import { languageLabel, plural } from '../../lib/format.js';
 import { error, hint, label, success, info } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { withSpinner } from '../../ui/spinner.js';
+import { CLI_COMMAND } from '../../lib/command.js';
 
 /** How a quota reads after its number: "3 in total", "10 a month". */
 const QUOTA_INTERVAL_WORDS: Record<CreditInterval, string> = {
@@ -78,17 +79,17 @@ function dashboardEditMessage(
   { name, filePath }: DiscoveredAction,
   projectRoot: string,
 ): string | undefined {
-  const force = `\`canup deploy ${name} --force\``;
+  const force = `\`${CLI_COMMAND} deploy ${name} --force\``;
   switch (state) {
     case 'changed_remotely':
       return (
         `${name} was changed in the dashboard since your last pull or deploy. ` +
-        `Run \`canup pull ${name} --force\` to take it (replaces your local file), or ${force} to replace it.`
+        `Run \`${CLI_COMMAND} pull ${name} --force\` to take it (replaces your local file), or ${force} to replace it.`
       );
     case 'deleted_remotely':
       return (
         `${name} was deleted in the dashboard. ` +
-        `Run \`canup actions remove ${name}\` to delete your local file too, or ${force} to create it again.`
+        `Run \`${CLI_COMMAND} actions remove ${name}\` to delete your local file too, or ${force} to create it again.`
       );
     case 'track_only_remotely':
       return (
@@ -163,7 +164,7 @@ async function deploySingle(name: string, actionsDir: string, ctx: DeployContext
   if (!action) {
     error(`Action not found in ${actionsDir}: ${name}`);
     hint('Available extensions: .py, .js, .ts, .mjs, .mts');
-    hint('Create one with: canup actions new ' + name);
+    hint(`Create one with: ${CLI_COMMAND} actions new ${name}`);
     process.exit(1);
     return;
   }
@@ -193,7 +194,7 @@ async function deployAll(actionsDir: string, ctx: DeployContext): Promise<void> 
 
   if (localActions.length === 0) {
     error('No action files found in ' + actionsDir);
-    hint('Create one with: canup actions new <name>');
+    hint(`Create one with: ${CLI_COMMAND} actions new <name>`);
     process.exit(1);
     return;
   }
@@ -253,7 +254,7 @@ async function runDeploy(name: string | undefined, { force }: { force?: boolean 
 
     if (isLegacyFilePath(name)) {
       const bareName = name.replace(/\.\w+$/, '').replace(/.*[\\/]/, '');
-      hint(`Tip: Use action names instead of file paths: canup deploy ${bareName}`);
+      hint(`Tip: Use action names instead of file paths: ${CLI_COMMAND} deploy ${bareName}`);
       hint('Actions are now resolved from canup/actions/ by convention.');
       await deploySingle(bareName, actionsDir, ctx);
     } else {
