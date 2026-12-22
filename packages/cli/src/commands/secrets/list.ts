@@ -3,6 +3,7 @@ import { requireClient } from '../../config/require-project.js';
 import { error, info, hint, formatTable } from '../../ui/output.js';
 import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
+import { CLI_COMMAND } from '../../lib/command.js';
 
 export function registerSecretsListAction(secretsCommand: Command): void {
   secretsCommand
@@ -22,7 +23,7 @@ export function registerSecretsListAction(secretsCommand: Command): void {
 
         if (secrets.length === 0) {
           info('No secrets found.');
-          hint('Run `canup secrets set KEY` to add your first secret.');
+          hint(`Run \`${CLI_COMMAND} secrets set KEY\` to add your first secret.`);
           return;
         }
 

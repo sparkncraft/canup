@@ -43,6 +43,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.failed': 'تعذّر إتمام العملية. يُرجى المحاولة مرة أخرى.',
     'canup.action.offline': 'تعذّر الاتصال. يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى.',
     'canup.app.unavailable': 'هذا التطبيق لم يعد متاحًا.',
+    'canup.app.temporarilyUnavailable': 'هذا التطبيق غير متاح مؤقتًا.',
     'canup.load.failed': 'تعذّر تحميل تفاصيل الفوترة.',
     'canup.load.retry': 'إعادة المحاولة',
   },
@@ -77,6 +78,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'Keine Verbindung möglich. Überprüfe deine Internetverbindung und versuche es erneut.',
     'canup.app.unavailable': 'Diese App ist nicht mehr verfügbar.',
+    'canup.app.temporarilyUnavailable': 'Diese App ist vorübergehend nicht verfügbar.',
     'canup.load.failed': 'Abrechnungsdetails konnten nicht geladen werden.',
     'canup.load.retry': 'Erneut versuchen',
   },
@@ -108,6 +110,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'No se pudo conectar. Comprueba tu conexión a internet e inténtalo de nuevo.',
     'canup.app.unavailable': 'Esta app ya no está disponible.',
+    'canup.app.temporarilyUnavailable': 'Esta app no está disponible temporalmente.',
     'canup.load.failed': 'No se pudieron cargar los datos de facturación.',
     'canup.load.retry': 'Reintentar',
   },
@@ -139,6 +142,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'No se pudo conectar. Revisa tu conexión a internet y vuelve a intentarlo.',
     'canup.app.unavailable': 'Esta app ya no está disponible.',
+    'canup.app.temporarilyUnavailable': 'Esta app no está disponible temporalmente.',
     'canup.load.failed': 'No se pudieron cargar los datos de facturación.',
     'canup.load.retry': 'Reintentar',
   },
@@ -171,6 +175,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'Impossible de se connecter. Vérifiez votre connexion Internet et réessayez.',
     'canup.app.unavailable': "Cette application n'est plus disponible.",
+    'canup.app.temporarilyUnavailable': 'Cette application est temporairement indisponible.',
     'canup.load.failed': 'Impossible de charger les informations de facturation.',
     'canup.load.retry': 'Réessayer',
   },
@@ -201,6 +206,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.failed': 'Tidak dapat menyelesaikan tindakan ini. Coba lagi.',
     'canup.action.offline': 'Tidak dapat terhubung. Periksa koneksi internet Anda, lalu coba lagi.',
     'canup.app.unavailable': 'Aplikasi ini sudah tidak tersedia.',
+    'canup.app.temporarilyUnavailable': 'Aplikasi ini untuk sementara tidak tersedia.',
     'canup.load.failed': 'Tidak dapat memuat detail penagihan.',
     'canup.load.retry': 'Coba lagi',
   },
@@ -232,6 +238,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'Impossibile connettersi. Controlla la connessione a Internet e riprova.',
     'canup.app.unavailable': 'Questa app non è più disponibile.',
+    'canup.app.temporarilyUnavailable': 'Questa app è temporaneamente non disponibile.',
     'canup.load.failed': 'Impossibile caricare i dettagli di fatturazione.',
     'canup.load.retry': 'Riprova',
   },
@@ -264,6 +271,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       '接続できませんでした。インターネット接続を確認して、もう一度お試しください。',
     'canup.app.unavailable': 'このアプリは現在ご利用いただけません。',
+    'canup.app.temporarilyUnavailable': 'このアプリは一時的にご利用いただけません。',
     'canup.load.failed': '請求情報を読み込めませんでした。',
     'canup.load.retry': '再試行',
   },
@@ -293,6 +301,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.failed': '작업을 완료할 수 없습니다. 다시 시도해 주세요.',
     'canup.action.offline': '연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도해 주세요.',
     'canup.app.unavailable': '이 앱은 더 이상 사용할 수 없습니다.',
+    'canup.app.temporarilyUnavailable': '이 앱은 일시적으로 사용할 수 없습니다.',
     'canup.load.failed': '결제 정보를 불러올 수 없습니다.',
     'canup.load.retry': '다시 시도',
   },
@@ -323,6 +332,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.failed': 'Tidak dapat menyelesaikan tindakan ini. Cuba lagi.',
     'canup.action.offline': 'Tidak dapat menyambung. Semak sambungan internet anda dan cuba lagi.',
     'canup.app.unavailable': 'Aplikasi ini tidak lagi tersedia.',
+    'canup.app.temporarilyUnavailable': 'Aplikasi ini tidak tersedia buat sementara waktu.',
     'canup.load.failed': 'Tidak dapat memuatkan butiran pengebilan.',
     'canup.load.retry': 'Cuba lagi',
   },
@@ -354,6 +364,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'Kan geen verbinding maken. Controleer je internetverbinding en probeer het opnieuw.',
     'canup.app.unavailable': 'Deze app is niet meer beschikbaar.',
+    'canup.app.temporarilyUnavailable': 'Deze app is tijdelijk niet beschikbaar.',
     'canup.load.failed': 'Factuurgegevens konden niet worden geladen.',
     'canup.load.retry': 'Opnieuw proberen',
   },
@@ -386,6 +397,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'Nie można nawiązać połączenia. Sprawdź połączenie z internetem i spróbuj ponownie.',
     'canup.app.unavailable': 'Ta aplikacja nie jest już dostępna.',
+    'canup.app.temporarilyUnavailable': 'Ta aplikacja jest tymczasowo niedostępna.',
     'canup.load.failed': 'Nie udało się wczytać danych rozliczeniowych.',
     'canup.load.retry': 'Spróbuj ponownie',
   },
@@ -417,6 +429,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'Não foi possível conectar. Verifique sua conexão com a internet e tente novamente.',
     'canup.app.unavailable': 'Este app não está mais disponível.',
+    'canup.app.temporarilyUnavailable': 'Este app está temporariamente indisponível.',
     'canup.load.failed': 'Não foi possível carregar os dados de cobrança.',
     'canup.load.retry': 'Tentar novamente',
   },
@@ -449,6 +462,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'Nu s-a putut realiza conexiunea. Verifică-ți conexiunea la internet și încearcă din nou.',
     'canup.app.unavailable': 'Această aplicație nu mai este disponibilă.',
+    'canup.app.temporarilyUnavailable': 'Această aplicație este temporar indisponibilă.',
     'canup.load.failed': 'Detaliile de facturare nu au putut fi încărcate.',
     'canup.load.retry': 'Încearcă din nou',
   },
@@ -480,6 +494,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'Det gick inte att ansluta. Kontrollera din internetanslutning och försök igen.',
     'canup.app.unavailable': 'Den här appen är inte längre tillgänglig.',
+    'canup.app.temporarilyUnavailable': 'Den här appen är tillfälligt otillgänglig.',
     'canup.load.failed': 'Det gick inte att läsa in faktureringsuppgifterna.',
     'canup.load.retry': 'Försök igen',
   },
@@ -511,6 +526,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'ไม่สามารถเชื่อมต่อได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง',
     'canup.app.unavailable': 'แอปนี้ไม่พร้อมใช้งานอีกต่อไป',
+    'canup.app.temporarilyUnavailable': 'แอปนี้ไม่พร้อมใช้งานชั่วคราว',
     'canup.load.failed': 'ไม่สามารถโหลดรายละเอียดการเรียกเก็บเงินได้',
     'canup.load.retry': 'ลองอีกครั้ง',
   },
@@ -543,6 +559,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.offline':
       'Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.',
     'canup.app.unavailable': 'Bu uygulama artık kullanılamıyor.',
+    'canup.app.temporarilyUnavailable': 'Bu uygulama geçici olarak kullanılamıyor.',
     'canup.load.failed': 'Faturalandırma bilgileri yüklenemedi.',
     'canup.load.retry': 'Tekrar dene',
   },
@@ -573,6 +590,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.action.failed': 'Không thể hoàn tất thao tác. Vui lòng thử lại.',
     'canup.action.offline': 'Không thể kết nối. Vui lòng kiểm tra kết nối internet và thử lại.',
     'canup.app.unavailable': 'Ứng dụng này không còn khả dụng.',
+    'canup.app.temporarilyUnavailable': 'Ứng dụng này tạm thời không khả dụng.',
     'canup.load.failed': 'Không thể tải thông tin thanh toán.',
     'canup.load.retry': 'Thử lại',
   },

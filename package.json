@@ -1,7 +1,7 @@
 {
   "name": "canup-sdk",
   "version": "0.0.0",
-  "description": "CanUp SDK monorepo — @canup/ui React components and @canup/cli developer tool.",
+  "description": "Credits, payments, backend code and analytics for Canva apps: @canup/ui and @canup/cli.",
   "license": "MIT",
   "private": true,
   "repository": {

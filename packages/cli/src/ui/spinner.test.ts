@@ -3,8 +3,7 @@ import { describe, test as baseTest, expect, vi } from 'vitest';
 const { mockOra, mockSpinnerInst } = vi.hoisted(() => {
   const inst = {
     start: vi.fn(),
-    succeed: vi.fn(),
-    fail: vi.fn(),
+    stopAndPersist: vi.fn(),
     text: '',
   };
   return { mockOra: vi.fn(), mockSpinnerInst: inst };
@@ -51,23 +50,31 @@ describe('createSpinner', () => {
     expect(mockSpinnerInst.text).toBe('Step 2');
   });
 
-  test('succeed() calls ora succeed with text containing duration', () => {
+  test("succeed() ends with the CLI's checkmark, the text and the duration", () => {
     const spin = createSpinner('Deploying');
     spin.succeed('Deployed');
-    expect(mockSpinnerInst.succeed).toHaveBeenCalledWith(expect.stringContaining('Deployed'));
+    expect(mockSpinnerInst.stopAndPersist).toHaveBeenCalledWith({
+      symbol: expect.stringContaining('✓'),
+      text: expect.stringContaining('Deployed'),
+    });
   });
 
   test('succeed() formats duration as seconds when >= 1000ms', ({ timers: _ }) => {
     const spin = createSpinner('Building');
     vi.advanceTimersByTime(2500);
     spin.succeed('Built');
-    expect(mockSpinnerInst.succeed).toHaveBeenCalledWith(expect.stringContaining('2.5s'));
+    expect(mockSpinnerInst.stopAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining('2.5s') }),
+    );
   });
 
-  test('fail() calls ora fail with the text', () => {
+  test("fail() ends with the CLI's cross and the text", () => {
     const spin = createSpinner('Deploying');
     spin.fail('Deploy failed');
-    expect(mockSpinnerInst.fail).toHaveBeenCalledWith('Deploy failed');
+    expect(mockSpinnerInst.stopAndPersist).toHaveBeenCalledWith({
+      symbol: expect.stringContaining('✗'),
+      text: 'Deploy failed',
+    });
   });
 });
 
@@ -75,7 +82,9 @@ describe('withSpinner', () => {
   test('returns function result on success and calls succeed', async () => {
     const result = await withSpinner('Loading', async () => 'value');
     expect(result).toBe('value');
-    expect(mockSpinnerInst.succeed).toHaveBeenCalled();
+    expect(mockSpinnerInst.stopAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ symbol: expect.stringContaining('✓') }),
+    );
   });
 
   test('calls fail and re-throws on error', async () => {
@@ -85,16 +94,22 @@ describe('withSpinner', () => {
         throw err;
       }),
     ).rejects.toBe(err);
-    expect(mockSpinnerInst.fail).toHaveBeenCalled();
+    expect(mockSpinnerInst.stopAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ symbol: expect.stringContaining('✗') }),
+    );
   });
 
   test('uses custom successText when provided', async () => {
     await withSpinner('Loading', async () => 'ok', 'All done');
-    expect(mockSpinnerInst.succeed).toHaveBeenCalledWith(expect.stringContaining('All done'));
+    expect(mockSpinnerInst.stopAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining('All done') }),
+    );
   });
 
   test('uses original text as succeed text when no successText provided', async () => {
     await withSpinner('Fetching data', async () => 'result');
-    expect(mockSpinnerInst.succeed).toHaveBeenCalledWith(expect.stringContaining('Fetching data'));
+    expect(mockSpinnerInst.stopAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining('Fetching data') }),
+    );
   });
 });

@@ -63,11 +63,18 @@ export const actionMessages = defineMessages({
 /**
  * Shown in place of a component, and by `<ActionButton>` for a failed run,
  * when CanUp no longer knows the app: retrying can't help, so there's no CTA.
+ * `temporarilyUnavailable` is `<ActionButton>`'s for an app that has used its
+ * runs of code for the month: retrying can't help there either, until the
+ * month turns or the developer gets more.
  */
 export const appMessages = defineMessages({
   unavailable: {
     id: 'canup.app.unavailable',
     defaultMessage: 'This app is no longer available.',
+  },
+  temporarilyUnavailable: {
+    id: 'canup.app.temporarilyUnavailable',
+    defaultMessage: 'This app is temporarily unavailable.',
   },
 });
 

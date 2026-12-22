@@ -5,6 +5,11 @@
 - `canup init` offers to add a short CanUp note for coding agents, between `<!-- BEGIN:canup -->` and `<!-- END:canup -->` markers. It says where CanUp's current docs are and what the agent must leave to you. The note goes in `AGENTS.md`, and in `CLAUDE.md` too when that is a file of its own that doesn't import `AGENTS.md`; in a project with only `CLAUDE.md`, it goes there. Without a terminal, as when a coding agent runs `init`, it adds the note without asking and says so. `--no-agents-md` leaves both files alone.
 - Running `canup init` again brings a note between the markers up to date, and leaves the rest of the file as it is.
 - New projects get `@canup/ui` 0.3, whose hooks were renamed. See its changelog.
+- `canup init` lists your app's icon and Canva's uninstall endpoint under "Before you go live", apart from the next steps, and says the API key is saved in `~/.canup`, not in the project.
+- The CLI's hints, errors and `--help` write commands as `npx @canup/cli <command>`, as the docs do, so they work when copied without a global install.
+- When Stripe isn't connected yet, `canup init`'s next steps end with creating a paid plan, with the link to the app's plans in the dashboard.
+- `--help` describes CanUp as credits, payments, backend code and analytics for Canva apps.
+- `canup stripe connect` says "Stripe is not connected" as information, not with a checkmark. Spinners now end with the same checkmark and cross as the rest of the CLI's output.
 
 ## 0.2.4
 

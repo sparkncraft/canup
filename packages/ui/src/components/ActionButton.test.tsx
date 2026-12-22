@@ -329,6 +329,23 @@ describe('ActionButton default failure alert', () => {
     );
   });
 
+  test('an app past its monthly runs of code says it is temporarily unavailable, with no retry hint', async () => {
+    failWith(
+      new CanupError('APP_MONTHLY_CAP_EXCEEDED', 'This app has reached its monthly run limit', 429),
+    );
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary">
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    const note = (await screen.findByRole('note')).textContent;
+    expect(note).toContain('This app is temporarily unavailable.');
+    expect(note).not.toContain('try again');
+  });
+
   test('an unreadable server response shows the failure sentence, not the connection one', async () => {
     failWith(
       new CanupError(

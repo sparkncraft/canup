@@ -8,6 +8,7 @@ import { loadApiKey, loadCredentials } from '../auth/token-store.js';
 import { CanupClient } from '../api-client.js';
 import { UNAUTHENTICATED_HINTS } from '../ui/api-errors.js';
 import { error, hint } from '../ui/output.js';
+import { CLI_COMMAND } from '../lib/command.js';
 
 /** The project config, or null when there is none; a broken one is reported and exits 1. */
 export function loadValidProjectConfig(): LoadedProject | null {
@@ -16,7 +17,7 @@ export function loadValidProjectConfig(): LoadedProject | null {
   } catch (err) {
     if (!(err instanceof InvalidProjectConfigError)) throw err;
     error(err.message);
-    hint('Fix the file, or delete it and run `canup init`.');
+    hint(`Fix the file, or delete it and run \`${CLI_COMMAND} init\`.`);
     process.exit(1);
   }
 }
@@ -27,7 +28,7 @@ function requireProjectConfig(): LoadedProject {
 
   if (!project) {
     error('No CanUp project found.');
-    hint('Run `canup init` to link this directory to a Canva App.');
+    hint(`Run \`${CLI_COMMAND} init\` to link this directory to a Canva App.`);
     process.exit(1);
   }
 
@@ -54,7 +55,7 @@ export function requireProject(): {
 
   if (!apiKey) {
     error('No API key found for this project.');
-    hint('Run `canup init` to set up authentication.');
+    hint(`Run \`${CLI_COMMAND} init\` to set up authentication.`);
     process.exit(1);
   }
 

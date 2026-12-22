@@ -37,8 +37,11 @@ describe('reportApiError', () => {
   });
 
   test.for([
-    { credential: 'user', expectedHint: 'Run `canup login`.' },
-    { credential: 'app', expectedHint: 'Run `canup init` to create a new key for this project.' },
+    { credential: 'user', expectedHint: 'Run `npx @canup/cli login`.' },
+    {
+      credential: 'app',
+      expectedHint: 'Run `npx @canup/cli init` to create a new key for this project.',
+    },
   ] as const)(
     '401 with the $credential key prints its hint',
     ({ credential, expectedHint }, { output }) => {

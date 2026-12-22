@@ -55,7 +55,7 @@ describe('requireProject', () => {
       '/root/canup/canup.json is not valid: expected a JSON object.',
     );
     expect(mockHint).toHaveBeenCalledExactlyOnceWith(
-      'Fix the file, or delete it and run `canup init`.',
+      'Fix the file, or delete it and run `npx @canup/cli init`.',
     );
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
@@ -166,7 +166,7 @@ describe('requireAccountClient', () => {
 
     expect(() => requireAccountClient()).toThrow('process.exit');
     expect(mockError).toHaveBeenCalledExactlyOnceWith('Not logged in.');
-    expect(mockHint).toHaveBeenCalledExactlyOnceWith('Run `canup login`.');
+    expect(mockHint).toHaveBeenCalledExactlyOnceWith('Run `npx @canup/cli login`.');
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 });

@@ -18,6 +18,7 @@ import {
   printReturned,
   runRemote,
 } from './_shared.js';
+import { CLI_COMMAND } from '../../lib/command.js';
 
 /**
  * Detect language from file extension.
@@ -89,7 +90,7 @@ function resolveActionFile(action: string, canupDir?: string, config?: ProjectCo
   }
 
   error(`Action not found: ${action}`);
-  hint('Check the name or create one with: canup actions new ' + action);
+  hint(`Check the name or create one with: ${CLI_COMMAND} actions new ${action}`);
   process.exit(1);
 }
 
@@ -126,7 +127,7 @@ export function missingPackageMessage(
   const packageName = pattern.exec(message)?.[1];
   if (!packageName) return null;
   const flag = language === 'python' ? 'python' : 'nodejs';
-  return `Package '${packageName}' isn't installed. Add it with \`canup deps add ${packageName} -l ${flag}\`.`;
+  return `Package '${packageName}' isn't installed. Add it with \`${CLI_COMMAND} deps add ${packageName} -l ${flag}\`.`;
 }
 
 /** Local test result shape (extracted from subprocess __CANUP_RESULT__ marker) */
@@ -466,7 +467,7 @@ function displayLocalTestResult(
     if (missingPackage) {
       error(missingPackage);
       hint(
-        `Then test it on CanUp with \`canup actions test ${slug} --remote\`, or install it in this project too to test it here.`,
+        `Then test it on CanUp with \`${CLI_COMMAND} actions test ${slug} --remote\`, or install it in this project too to test it here.`,
       );
     } else {
       printFailure({ type, message, stackTrace: stack_trace ?? null });

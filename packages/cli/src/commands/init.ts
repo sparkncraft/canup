@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { confirm, input, select, Separator } from '@inquirer/prompts';
 import {
+  CONFIG_HOME_DIR,
   loadApiKey,
   loadCredentials,
   saveApiKey,
@@ -33,6 +34,7 @@ import {
   reportPromptCancelled,
 } from '../ui/prompts.js';
 import { CLI_VERSION } from '../version.js';
+import { CLI_COMMAND } from '../lib/command.js';
 
 const API_KEY_SOURCE = 'canup-cli';
 
@@ -50,6 +52,8 @@ const REFUSED_APP_CODES: ReadonlySet<string> = new Set([
 
 /** Where Canva tells CanUp that a user uninstalled the app, under the CanUp URL. */
 const CANVA_UNINSTALL_PATH = '/canva/uninstall';
+/** The dashboard page of an app's plans, under the CanUp site. */
+const plansPage = (appId: string) => `/apps/${appId}/plans`;
 
 /** What a declined registration prints; nothing was registered or written. */
 const NOTHING_CHANGED_MESSAGE = 'Nothing changed.';
@@ -215,28 +219,48 @@ function installCommand(): string | null {
   return lockfiles.find(([file]) => existsSync(join(process.cwd(), file)))?.[1] ?? null;
 }
 
+/** The CanUp site this CLI talks to: the dashboard's pages are under it. */
+function canupUrl(): string {
+  return process.env.CANUP_URL ?? DEFAULT_CANUP_URL;
+}
+
 /**
  * What is left to do after linking, in order: install `@canup/ui`, add the
- * components, get the first action, connect Stripe unless it is connected, set
- * the icon, and set the uninstall endpoint in Canva.
+ * components, get the first action, and, unless Stripe is connected, connect it
+ * and create a paid plan, which needs Stripe.
  */
-function nextSteps(deployedCount: number, stripeConnected: boolean): string[] {
+function nextSteps(appId: string, deployedCount: number, stripeConnected: boolean): string[] {
   const install = installCommand();
-  const canupUrl = process.env.CANUP_URL ?? DEFAULT_CANUP_URL;
   const firstAction =
     deployedCount > 0
-      ? `This app has ${deployedCount} deployed action${deployedCount > 1 ? 's' : ''}. Run \`canup pull\` to download them.`
-      : 'Create an action: `canup actions new <name>` for code CanUp runs, or add `--track-only` when your app runs the feature itself.';
+      ? `This app has ${deployedCount} deployed action${deployedCount > 1 ? 's' : ''}. Run \`${CLI_COMMAND} pull\` to download them.`
+      : `Create an action: \`${CLI_COMMAND} actions new <name>\` for code CanUp runs, or add \`--track-only\` when your app runs the feature itself.`;
   return [
     install
       ? `Install @canup/ui: \`${install}\``
       : "Install @canup/ui with your package manager's install command.",
     'Add <ActionButton> and <SubscriptionStatus> from @canup/ui to your app.',
     firstAction,
-    ...(stripeConnected ? [] : ['Connect Stripe: `canup stripe connect`']),
-    "Set your app's icon, shown when your users pay: `canup icon <file>`",
-    `In Canva's Developer Portal, set your app's uninstall endpoint to ${canupUrl}${CANVA_UNINSTALL_PATH}`,
+    ...(stripeConnected
+      ? []
+      : [
+          `Connect Stripe: \`${CLI_COMMAND} stripe connect\``,
+          `Create a paid plan in the dashboard: ${canupUrl()}${plansPage(appId)}`,
+        ]),
   ];
+}
+
+/** What can wait until the app goes live: the icon, and the uninstall endpoint in Canva. */
+function goLiveSteps(): string[] {
+  return [
+    `Set your app's icon, shown when your users pay: \`${CLI_COMMAND} icon <file>\``,
+    `In Canva's Developer Portal, set your app's uninstall endpoint to ${canupUrl()}${CANVA_UNINSTALL_PATH}`,
+  ];
+}
+
+/** The key itself stays out of the project folder: say where it is, so nobody looks for it in git. */
+function showApiKey(prefix: string): void {
+  label('API Key', `${prefix}... (saved in ~/${CONFIG_HOME_DIR})`);
 }
 
 /** Say which agent files got a newer CanUp note, if any. */
@@ -351,7 +375,7 @@ async function ensureProjectKey(
 
   success('Created a new API key for this project.');
   label('App ID', config.appId);
-  label('API Key', `${prefix}...`);
+  showApiKey(prefix);
 }
 
 /**
@@ -527,7 +551,7 @@ export function registerInitCommand(program: Command): void {
         success('Project initialized');
         label('App ID', appId);
         label('Config', join(CANUP_DIR, CONFIG_FILE));
-        label('API Key', `${prefix}...`);
+        showApiKey(prefix);
 
         // i. Add @canup/ui as a dependency in the project's package.json
         try {
@@ -556,7 +580,11 @@ export function registerInitCommand(program: Command): void {
           ? (await client.listActions(appId)).filter((a) => a.deployed).length
           : 0;
         info('Next steps:');
-        nextSteps(deployedCount, linked.stripeConnected).forEach((step, index) => {
+        nextSteps(appId, deployedCount, linked.stripeConnected).forEach((step, index) => {
+          hint(`${index + 1}. ${step}`);
+        });
+        info('Before you go live:');
+        goLiveSteps().forEach((step, index) => {
           hint(`${index + 1}. ${step}`);
         });
       } catch (err) {

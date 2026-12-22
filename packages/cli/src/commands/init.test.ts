@@ -247,7 +247,7 @@ describe('init command', () => {
         'apikey_new',
       );
       expect(output.success).toHaveBeenCalledWith('Created a new API key for this project.');
-      expect(output.label).toHaveBeenCalledWith('API Key', 'cnup_new...');
+      expect(output.label).toHaveBeenCalledWith('API Key', 'cnup_new... (saved in ~/.canup)');
       expect(client.registerApp).not.toHaveBeenCalled();
       expect(mockSaveProjectConfig).not.toHaveBeenCalled();
       expect(processMocks.exit).not.toHaveBeenCalled();
@@ -470,7 +470,7 @@ describe('init command', () => {
         '/fake/project/canup/canup.json is not valid: "appId" must be a non-empty string.',
       );
       expect(output.hint).toHaveBeenCalledExactlyOnceWith(
-        'Fix the file, or delete it and run `canup init`.',
+        'Fix the file, or delete it and run `npx @canup/cli init`.',
       );
       expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
       expect(vi.mocked(CanupClient)).not.toHaveBeenCalled();
@@ -720,7 +720,7 @@ describe('init command', () => {
       await linkWith(projectDir, {});
 
       expect(await readdir(projectDir)).not.toContain('AGENTS.md');
-      expect(output.info).toHaveBeenLastCalledWith('Next steps:');
+      expect(output.info).toHaveBeenLastCalledWith('Before you go live:');
     });
 
     testInProjectDir(
@@ -1195,7 +1195,7 @@ describe('init command', () => {
     });
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
-    expect(output.hint).toHaveBeenCalledWith('Run `canup login`.');
+    expect(output.hint).toHaveBeenCalledWith('Run `npx @canup/cli login`.');
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
@@ -1215,7 +1215,7 @@ describe('init command', () => {
       from: 'user',
     });
 
-    expect(output.label).toHaveBeenCalledWith('API Key', 'cnup_mykey...');
+    expect(output.label).toHaveBeenCalledWith('API Key', 'cnup_mykey... (saved in ~/.canup)');
     expect(output.hint).toHaveBeenCalledWith('Add the canup/ folder to your git repository.');
   });
 
@@ -1263,7 +1263,7 @@ describe('init command', () => {
     expect(mockSaveProjectConfig).toHaveBeenCalledWith(process.cwd(), { appId: 'AAFexist1' });
     expect(output.success).toHaveBeenCalledWith('Project initialized');
     // Should suggest pull since app has deployed actions
-    expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('canup pull'));
+    expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('npx @canup/cli pull'));
   });
 
   test('skips picker when user has no existing apps', async ({ output, processMocks }) => {
@@ -1345,12 +1345,14 @@ describe('init command', () => {
     await runInit([]);
 
     expect(output.hint).toHaveBeenCalledWith(
-      '3. This app has 1 deployed action. Run `canup pull` to download them.',
+      '3. This app has 1 deployed action. Run `npx @canup/cli pull` to download them.',
     );
-    expect(output.hint).not.toHaveBeenCalledWith(expect.stringContaining('canup actions new'));
+    expect(output.hint).not.toHaveBeenCalledWith(
+      expect.stringContaining('npx @canup/cli actions new'),
+    );
   });
 
-  test('an existing app with Stripe connected is not told to connect it', async ({
+  test('an existing app with Stripe connected is not told to connect it or to create a paid plan', async ({
     output,
     processMocks: _processMocks,
   }) => {
@@ -1370,8 +1372,12 @@ describe('init command', () => {
 
     await runInit([]);
 
-    expect(output.hint).not.toHaveBeenCalledWith(expect.stringContaining('canup stripe connect'));
-    expect(output.hint).toHaveBeenCalledWith(expect.stringMatching(/^4\. Set your app's icon/));
+    expect(output.hint).not.toHaveBeenCalledWith(
+      expect.stringContaining('npx @canup/cli stripe connect'),
+    );
+    expect(output.hint).not.toHaveBeenCalledWith(expect.stringContaining('Create a paid plan'));
+    expect(output.hint).toHaveBeenCalledWith(expect.stringMatching(/^3\. Create an action/));
+    expect(output.hint).not.toHaveBeenCalledWith(expect.stringMatching(/^4\. /));
   });
 
   test('does not suggest pull when existing app has no deployed actions', async ({
@@ -1404,7 +1410,9 @@ describe('init command', () => {
 
     // Should NOT suggest pull since no deployed actions
     const hintCalls = output.hint.mock.calls.map((c: string[]) => c[0]);
-    expect(hintCalls).not.toEqual(expect.arrayContaining([expect.stringContaining('canup pull')]));
+    expect(hintCalls).not.toEqual(
+      expect.arrayContaining([expect.stringContaining('npx @canup/cli pull')]),
+    );
   });
 
   test('handles .env read error gracefully', async ({ output, processMocks }) => {
@@ -1490,10 +1498,12 @@ describe('init command', () => {
         'info: Next steps:',
         'hint: 1. Install @canup/ui: `pnpm install`',
         'hint: 2. Add <ActionButton> and <SubscriptionStatus> from @canup/ui to your app.',
-        'hint: 3. Create an action: `canup actions new <name>` for code CanUp runs, or add `--track-only` when your app runs the feature itself.',
-        'hint: 4. Connect Stripe: `canup stripe connect`',
-        "hint: 5. Set your app's icon, shown when your users pay: `canup icon <file>`",
-        "hint: 6. In Canva's Developer Portal, set your app's uninstall endpoint to https://canup.link/canva/uninstall",
+        'hint: 3. Create an action: `npx @canup/cli actions new <name>` for code CanUp runs, or add `--track-only` when your app runs the feature itself.',
+        'hint: 4. Connect Stripe: `npx @canup/cli stripe connect`',
+        'hint: 5. Create a paid plan in the dashboard: https://canup.link/apps/AAFtest12345/plans',
+        'info: Before you go live:',
+        "hint: 1. Set your app's icon, shown when your users pay: `npx @canup/cli icon <file>`",
+        "hint: 2. In Canva's Developer Portal, set your app's uninstall endpoint to https://canup.link/canva/uninstall",
       ]);
     },
   );
@@ -1850,7 +1860,7 @@ describe('init command', () => {
     expect(client.createApiKey).not.toHaveBeenCalled();
   });
 
-  test('the uninstall endpoint in the next steps follows CANUP_URL', async ({ output }) => {
+  test('the uninstall endpoint in the go-live steps follows CANUP_URL', async ({ output }) => {
     vi.stubEnv('CANUP_URL', 'http://localhost:3000');
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
@@ -1858,7 +1868,7 @@ describe('init command', () => {
     await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
 
     expect(output.hint).toHaveBeenLastCalledWith(
-      "6. In Canva's Developer Portal, set your app's uninstall endpoint to http://localhost:3000/canva/uninstall",
+      "2. In Canva's Developer Portal, set your app's uninstall endpoint to http://localhost:3000/canva/uninstall",
     );
   });
 });

@@ -4,6 +4,7 @@ import { requireClient } from '../../config/require-project.js';
 import { error, hint } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { parseParams, displayTestResult, runRemote } from './_shared.js';
+import { CLI_COMMAND } from '../../lib/command.js';
 
 export function registerActionsRunAction(actionsCommand: Command): void {
   actionsCommand
@@ -23,14 +24,14 @@ export function registerActionsRunAction(actionsCommand: Command): void {
 
         if (!action) {
           error(`Action not found: ${name}`);
-          hint('Deploy the action first with `canup actions deploy`.');
+          hint(`Deploy the action first with \`${CLI_COMMAND} actions deploy\`.`);
           process.exit(1);
           return;
         }
 
         if (action.script == null || action.language === null) {
           error(`Action '${name}' has no deployed code to run.`);
-          hint('Deploy code for this action with `canup actions deploy`.');
+          hint(`Deploy code for this action with \`${CLI_COMMAND} actions deploy\`.`);
           process.exit(1);
           return;
         }
@@ -53,7 +54,7 @@ export function registerActionsRunAction(actionsCommand: Command): void {
 
         if (isCanupError(err) && err.code === 'ACTION_NOT_FOUND') {
           error(`Action not found: ${name}`);
-          hint('Deploy the action first with `canup actions deploy`.');
+          hint(`Deploy the action first with \`${CLI_COMMAND} actions deploy\`.`);
           process.exit(1);
         }
 

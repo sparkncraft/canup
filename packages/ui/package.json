@@ -1,7 +1,7 @@
 {
   "name": "@canup/ui",
   "version": "0.3.0",
-  "description": "React components for Canva apps with a managed CanUp backend — actions, credits, and monetization status.",
+  "description": "Credits, payments, backend code and analytics for Canva apps: the React components and hooks.",
   "license": "MIT",
   "author": "Spark N Craft",
   "homepage": "https://canup.link",
@@ -25,15 +25,21 @@
     "dev": "tsdown --watch",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:build": "publint --strict && attw --pack . --profile esm-only",
+    "test:build": "publint --strict && attw --pack . --profile node16",
     "size": "size-limit",
     "size:check": "size-limit --limit",
     "typecheck": "tsc --noEmit"
   },
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     }
   },
   "files": [

@@ -63,7 +63,7 @@ describe('secrets list command', () => {
     await program.parseAsync(['secrets', 'list'], { from: 'user' });
 
     expect(output.info).toHaveBeenCalledWith('No secrets found.');
-    expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('canup secrets set'));
+    expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('npx @canup/cli secrets set'));
   });
 
   test('reports a rejected app key and exits', async ({ client, output, processMocks }) => {
@@ -80,7 +80,7 @@ describe('secrets list command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
     expect(output.hint).toHaveBeenCalledWith(
-      'Run `canup init` to create a new key for this project.',
+      'Run `npx @canup/cli init` to create a new key for this project.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });

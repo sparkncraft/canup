@@ -9,6 +9,7 @@ import { forgetSynced, readSyncRecord, recordedHash } from '../../config/sync-re
 import { success, error, hint } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { confirmDestructive, YES_OPTION_DESCRIPTION } from '../../ui/prompts.js';
+import { CLI_COMMAND } from '../../lib/command.js';
 
 /**
  * Register `actions remove`: deletes the action on CanUp, then its local file
@@ -54,7 +55,7 @@ export function registerActionsRemoveAction(actionsCommand: Command): void {
             return;
           }
           error(`Action not found: ${name}`);
-          hint('Run `canup actions list` to see deployed actions.');
+          hint(`Run \`${CLI_COMMAND} actions list\` to see deployed actions.`);
         } else if (!reportApiError(err, 'app')) {
           error(err instanceof Error ? err.message : String(err));
         }

@@ -11,6 +11,8 @@ Released with `@canup/cli` 0.3.0. The hooks now say what they return in plain na
 - `useCredits()` returns `credits` (was `data`), whose refresh date is `resetsAt` (was `resetAt`). Its type is `Credits`.
 - `isCanupError()` is exported, to tell a CanUp error from other errors.
 - The `Customer`, `CreditBalance` and `CustomerSubscriptionStatus` types are no longer exported. Use `UseSubscriptionResult`, `Credits` and `UseSubscriptionResult['status']`.
+- When your app has used its runs of code for the month, `<ActionButton>` tells users "This app is temporarily unavailable." instead of asking them to try again. The console warning for you is unchanged.
+- A CommonJS build ships next to the ES module one, so test runners that load packages with `require()`, such as Jest in Canva's starter kit, can load `@canup/ui`. The docs show how to give your tests a stand-in for the components.
 
 ## 0.2.4
 

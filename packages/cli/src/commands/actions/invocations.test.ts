@@ -293,7 +293,7 @@ describe('actions invocations command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
     expect(output.hint).toHaveBeenCalledWith(
-      'Run `canup init` to create a new key for this project.',
+      'Run `npx @canup/cli init` to create a new key for this project.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });

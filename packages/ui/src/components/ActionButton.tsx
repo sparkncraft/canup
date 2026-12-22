@@ -36,16 +36,20 @@ function isConnectionFailure(error: CanupError): boolean {
   return error.code === 'TRANSPORT_ERROR' && error.httpStatus === undefined;
 }
 
+/** What the end-user reads for a failed run. */
+function failureMessage(error: CanupError) {
+  if (isAppUnavailable(error)) return appMessages.unavailable;
+  // The app has used its runs of code for the month: a retry gets the same answer.
+  if (error.code === 'APP_MONTHLY_CAP_EXCEEDED') return appMessages.temporarilyUnavailable;
+  if (isConnectionFailure(error)) return actionMessages.offline;
+  return actionMessages.failed;
+}
+
 function ActionFailedAlert({ error, onDismiss }: { error: CanupError; onDismiss: () => void }) {
   const intl = useIntl();
-  const message = isAppUnavailable(error)
-    ? appMessages.unavailable
-    : isConnectionFailure(error)
-      ? actionMessages.offline
-      : actionMessages.failed;
   return (
     <Alert tone="critical" onDismiss={onDismiss}>
-      {intl.formatMessage(message)}
+      {intl.formatMessage(failureMessage(error))}
     </Alert>
   );
 }
