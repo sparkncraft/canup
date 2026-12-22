@@ -3,17 +3,18 @@ import { useState } from 'react';
 import { screen, cleanup, fireEvent } from '@testing-library/react';
 import { renderWithCanva } from '#test/setup/ui.js';
 import { SubscriptionStatus } from './SubscriptionStatus.js';
-import { useCustomer } from '../hooks/use-customer.js';
-import type { ManageRoute } from '../internal/billing.js';
+import { useCustomer, type CustomerState } from '../internal/customer.js';
+import type { BillingRoute } from '../internal/billing.js';
 import { useReportOnScreen } from '../internal/on-screen.js';
 import { CanupError } from '@canup/contracts';
+import type { Customer } from '@canup/contracts';
 
-vi.mock('../hooks/use-customer.js', () => ({ useCustomer: vi.fn() }));
-// CTAs (gate + mint) and the manage route are unit-tested in billing.test; here
+vi.mock('../internal/customer.js', () => ({ useCustomer: vi.fn() }));
+// CTAs (gate + mint) and the billing route are unit-tested in billing.test; here
 // we only assert which one renders per state, with the right app name and route.
 vi.mock('../internal/billing.js', async (importOriginal) => ({
-  manageRoute: (await importOriginal<typeof import('../internal/billing.js')>()).manageRoute,
-  ManageSubscriptionLink: ({ appName, route }: { appName: string; route: ManageRoute }) => (
+  billingRoute: (await importOriginal<typeof import('../internal/billing.js')>()).billingRoute,
+  ManageSubscriptionLink: ({ appName, route }: { appName: string; route: BillingRoute }) => (
     <div data-testid="manage" data-route={route.via === 'loginPage' ? route.url : route.via}>
       {appName}
     </div>
@@ -32,23 +33,37 @@ const GRACE_ENDS_AT = '2026-07-08T00:00:00.000Z';
 // The default test locale is English: the medium date the component shows.
 const GRACE_END_DATE = new Date(GRACE_ENDS_AT).toLocaleDateString('en', { dateStyle: 'medium' });
 
-function customer(over: Partial<ReturnType<typeof useCustomer>> = {}) {
+/** The billing state, loaded unless `loaded: false`; the rest overrides its fields. */
+function customer({
+  loaded = true,
+  loading = false,
+  error = null,
+  ...over
+}: Partial<Customer> & {
+  loaded?: boolean;
+  loading?: boolean;
+  error?: CanupError | null;
+} = {}): CustomerState {
   return {
-    appName: 'Acme',
-    subscriptionStatus: 'active',
-    planName: null,
-    cancelAt: null,
-    trialEnd: null,
-    graceEndsAt: null,
-    billingOwner: 'you',
-    billingEmail: null,
-    billingAvailable: true,
-    portalLoginUrl: null,
-    loading: false,
-    error: null,
+    customer: loaded
+      ? {
+          appName: 'Acme',
+          subscriptionStatus: 'active',
+          planName: null,
+          cancelAt: null,
+          trialEnd: null,
+          graceEndsAt: null,
+          billingOwner: 'you',
+          billingEmail: null,
+          billingAvailable: true,
+          portalLoginUrl: null,
+          ...over,
+        }
+      : null,
+    loading,
+    error,
     refresh: vi.fn(),
-    ...over,
-  } as ReturnType<typeof useCustomer>;
+  };
 }
 
 const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
@@ -321,25 +336,21 @@ describe('SubscriptionStatus', () => {
     expect(screen.queryByTestId('subscribe')).toBeNull();
   });
 
-  test('renders nothing until the app name resolves', () => {
-    mockUseCustomer.mockReturnValue(customer({ appName: null }));
+  test('renders nothing until the billing state resolves', () => {
+    mockUseCustomer.mockReturnValue(customer({ loaded: false }));
     renderWithCanva(<SubscriptionStatus />);
     expect(screen.queryByText(/subscribed/)).toBeNull();
   });
 
   test('shows a placeholder (no status text) while loading', () => {
-    mockUseCustomer.mockReturnValue(customer({ loading: true, subscriptionStatus: null }));
+    mockUseCustomer.mockReturnValue(customer({ loaded: false, loading: true }));
     renderWithCanva(<SubscriptionStatus />);
     expect(screen.queryByText(/subscribed/)).toBeNull();
   });
 
   test('a failed load shows the failure line and Try again instead of the placeholder', () => {
     mockUseCustomer.mockReturnValue(
-      customer({
-        appName: null,
-        subscriptionStatus: null,
-        error: new CanupError('INTERNAL_ERROR', 'boom', 500),
-      }),
+      customer({ loaded: false, error: new CanupError('INTERNAL_ERROR', 'boom', 500) }),
     );
     renderWithCanva(<SubscriptionStatus />);
     expect(screen.getByText("Couldn't load billing details.")).toBeTruthy();
@@ -348,11 +359,7 @@ describe('SubscriptionStatus', () => {
 
   test('an app CanUp no longer knows says so', () => {
     mockUseCustomer.mockReturnValue(
-      customer({
-        appName: null,
-        subscriptionStatus: null,
-        error: new CanupError('APP_NOT_FOUND', 'App not found', 404),
-      }),
+      customer({ loaded: false, error: new CanupError('APP_NOT_FOUND', 'App not found', 404) }),
     );
     renderWithCanva(<SubscriptionStatus />);
     expect(screen.getByText('This app is no longer available.')).toBeTruthy();

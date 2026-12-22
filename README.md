@@ -10,7 +10,7 @@ From a Canva app to a first test subscription.
 
 You need a Canva app made from [Canva's starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`, and Node.js 22.13 or later (not 23).
 
-1. Link the app, in its folder. `init` opens your browser to sign in and asks you to confirm your app's name, which users see in credit and subscription messages. With [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) logged in, it reads the name from Canva.
+1. Link the app, in its folder. `init` opens your browser to sign in and asks you to confirm your app's name, which users see in credit and subscription messages. With [Canva's CLI](https://www.canva.dev/docs/apps/canva-cli/) logged in, it reads the name from Canva. It also offers to add a short CanUp note to `AGENTS.md` (or `CLAUDE.md`), so coding agents read CanUp's current docs.
 
    ```sh
    npx @canup/cli init
@@ -75,9 +75,9 @@ npx @canup/cli deploy generate-text           # Deploys it
 | `<ActionButton>`       | Runs an action on click, shows the credits used under it, and disables itself when they run out                  |
 | `<ActionCredits>`      | The credits used of one action's quota, when they refresh, and a link to get more once they run out              |
 | `<SubscriptionStatus>` | The user's plan: free, on trial, subscribed, past due, paused or unpaid, with the link to subscribe or manage it |
-| `useAction`            | Runs an action from your own UI, with its loading and error state                                                |
-| `useCredits`           | The live credit balance of one action                                                                            |
-| `useCustomer`          | The live plan, trial and cancellation dates, and billing email of the user                                       |
+| `useAction`            | Runs an action from your own UI, with its result, loading and error state                                        |
+| `useCredits`           | The live credits of one action                                                                                   |
+| `useSubscription`      | The user's live plan and its dates, and `openBilling()` to subscribe or manage it from your own button           |
 
 The components name your app next to every credit and plan, as Canva's [monetization guidelines](https://www.canva.dev/docs/apps/design-guidelines/monetization-status/) ask, and follow the language your user has in Canva. Where Canva doesn't allow payments, as in its iOS app, they ask the user to open the app in a web browser instead of linking to a payment page.
 

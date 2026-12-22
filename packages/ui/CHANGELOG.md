@@ -1,5 +1,17 @@
 # @canup/ui
 
+## 0.3.0
+
+Released with `@canup/cli` 0.3.0. The hooks now say what they return in plain names, and a button of your own can open billing. The components work as before.
+
+- `useSubscription()` replaces `useCustomer()`. It returns `status` (was `subscriptionStatus`), `endsAt` (was `cancelAt`), `trialEndsAt` (was `trialEnd`), `planName`, `graceEndsAt`, `billingEmail` and `appName`.
+- `openBilling()`, from `useSubscription()`, opens the page that fits the user, as the components' links do: the plans page or checkout without a subscription, the Stripe billing portal for the member of the team who subscribed, and the portal's sign-in page for everyone else. `canOpenBilling` says whether there is a page to open, once the subscription has loaded; when there isn't, `openBilling()` rejects with a `CanupError` with code `BILLING_UNAVAILABLE`.
+- `billingOwner`, `billingAvailable` and `portalLoginUrl` are gone: `openBilling()` and `canOpenBilling` do what they were for.
+- `useAction()` returns `run` (was `execute`) and `result`, what the latest run returned.
+- `useCredits()` returns `credits` (was `data`), whose refresh date is `resetsAt` (was `resetAt`). Its type is `Credits`.
+- `isCanupError()` is exported, to tell a CanUp error from other errors.
+- The `Customer`, `CreditBalance` and `CustomerSubscriptionStatus` types are no longer exported. Use `UseSubscriptionResult`, `Credits` and `UseSubscriptionResult['status']`.
+
 ## 0.2.4
 
 Released with `@canup/cli` 0.2.4. No code changes.

@@ -1,67 +1,52 @@
 import { Alert, Rows, Text, TextPlaceholder } from '@canva/app-ui-kit';
 import { useCredits } from '../hooks/use-credits.js';
-import { useCustomer } from '../hooks/use-customer.js';
+import { useCustomer } from '../internal/customer.js';
 import { useIntl } from '../internal/i18n/use-intl.js';
 import { creditsMessages } from '../internal/i18n/messages.js';
 import { formatDate } from '../internal/format.js';
 import {
   BuyCreditsLink,
   ManageSubscriptionLink,
-  manageRoute,
-  type ManageRoute,
+  billingRoute,
+  holdsSubscription,
+  type BillingRoute,
 } from '../internal/billing.js';
 import { LoadFailure } from '../internal/load-failure.js';
 import { useReportOnScreen } from '../internal/on-screen.js';
-import type { CustomerSubscriptionStatus } from '@canup/contracts';
 
 export interface ActionCreditsProps {
   /** The action whose credit balance to display. */
   action: string;
 }
 
-/**
- * Statuses of a subscription the end-user still holds, and manages in the
- * billing portal rather than buying another: a paid one, or one paused or
- * unpaid that they resume there.
- */
-const HELD_STATUSES: ReadonlySet<CustomerSubscriptionStatus> = new Set([
-  'active',
-  'trialing',
-  'past_due',
-  'paused',
-  'unpaid',
-]);
-
 interface ExhaustedCreditsAlertProps {
   appName: string;
-  resetAt: string | null;
-  holdsSubscription: boolean;
-  billingAvailable: boolean;
-  manage: ManageRoute | null;
+  resetsAt: string | null;
+  subscribed: boolean;
+  route: BillingRoute | null;
 }
 
 function ExhaustedCreditsAlert({
   appName,
-  resetAt,
-  holdsSubscription,
-  billingAvailable,
-  manage,
+  resetsAt,
+  subscribed,
+  route,
 }: ExhaustedCreditsAlertProps) {
   const intl = useIntl();
-  const resetDate = formatDate(resetAt, intl.locale);
+  const resetDate = formatDate(resetsAt, intl.locale);
 
   // The resolution pathway lives inside the critical alert — Canva's
   // access-limitation guideline asks the alert to provide it. A user holding a
   // subscription resolves it there (change or resume it, or wait for the
-  // refresh), so they get the manage CTA whenever it has somewhere to go (see
-  // `manageRoute`); "Get more credits" is for an end-user with none, only while
-  // billing is available: without it the link dead-ends.
-  const resolution = holdsSubscription ? (
-    manage ? (
-      <ManageSubscriptionLink appName={appName} route={manage} />
-    ) : null
-  ) : billingAvailable ? (
-    <BuyCreditsLink appName={appName} />
+  // refresh), so they get the manage CTA whenever it has somewhere to go;
+  // "Get more credits" is for an end-user with none, only while billing is
+  // available: without it the link dead-ends (see `billingRoute`).
+  const resolution = route ? (
+    subscribed ? (
+      <ManageSubscriptionLink appName={appName} route={route} />
+    ) : (
+      <BuyCreditsLink appName={appName} route={route} />
+    )
   ) : null;
   // While this alert carries the link, `SubscriptionStatus` leaves out its own.
   useReportOnScreen('creditsResolution', resolution != null);
@@ -94,39 +79,30 @@ function ExhaustedCreditsAlert({
  * placeholder; an action without a credit limit still renders nothing.
  */
 export function ActionCredits({ action }: ActionCreditsProps) {
-  const { data, exhausted, loading: creditsLoading, error: creditsError } = useCredits(action);
-  const {
-    appName,
-    subscriptionStatus,
-    billingOwner,
-    billingAvailable,
-    portalLoginUrl,
-    loading: customerLoading,
-    error: customerError,
-  } = useCustomer();
+  const { credits, exhausted, loading: creditsLoading, error: creditsError } = useCredits(action);
+  const { customer, loading: customerLoading, error: customerError } = useCustomer();
   const intl = useIntl();
 
   // A failure replaces the surface only when there's nothing loaded to show; a
   // failed background refresh keeps the last good state. The customer only
   // matters for a credit-metered action.
-  if (data == null && creditsError) return <LoadFailure error={creditsError} />;
-  if (data != null && data.quota == null) return null;
-  if (appName == null && customerError) return <LoadFailure error={customerError} />;
+  if (credits == null && creditsError) return <LoadFailure error={creditsError} />;
+  if (credits != null && credits.quota == null) return null;
+  if (customer == null && customerError) return <LoadFailure error={customerError} />;
 
   if (creditsLoading || customerLoading) return <TextPlaceholder size="small" />;
 
   // No per-action credits to show, or no app name to attribute them to.
-  if (data?.quota == null || appName == null) return null;
+  if (credits?.quota == null || customer == null) return null;
+  const { appName } = customer;
 
   if (exhausted) {
-    const holdsSubscription = subscriptionStatus != null && HELD_STATUSES.has(subscriptionStatus);
     return (
       <ExhaustedCreditsAlert
         appName={appName}
-        resetAt={data.resetAt}
-        holdsSubscription={holdsSubscription}
-        billingAvailable={billingAvailable}
-        manage={manageRoute({ billingOwner, billingAvailable, portalLoginUrl })}
+        resetsAt={credits.resetsAt}
+        subscribed={holdsSubscription(customer.subscriptionStatus)}
+        route={billingRoute(customer)}
       />
     );
   }
@@ -144,10 +120,10 @@ export function ActionCredits({ action }: ActionCreditsProps) {
   return (
     <Text alignment="center" tone="secondary" size="small">
       {intl.formatMessage(creditsMessages.used, {
-        used: bold('used', data.used),
-        quota: bold('quota', data.quota),
+        used: bold('used', credits.used),
+        quota: bold('quota', credits.quota),
         appName,
-        interval: data.interval ?? 'lifetime',
+        interval: credits.interval ?? 'lifetime',
       })}
     </Text>
   );

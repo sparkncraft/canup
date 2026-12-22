@@ -73,7 +73,7 @@ export function ActionButton<TResult = unknown>({
   variant,
   ...rest
 }: ActionButtonProps<TResult>) {
-  const { execute, loading } = useAction<TResult>(action);
+  const { run, loading } = useAction<TResult>(action);
   const { exhausted } = useCredits(action);
   const [failure, setFailure] = useState<CanupError | null>(null);
 
@@ -85,7 +85,7 @@ export function ActionButton<TResult = unknown>({
   const handleClick = useCallback(() => {
     setFailure(null);
     latest.current.onStart?.();
-    execute(latest.current.params)
+    run(latest.current.params)
       .then((result) => {
         latest.current.onResult?.(result);
       })
@@ -101,7 +101,7 @@ export function ActionButton<TResult = unknown>({
       .finally(() => {
         latest.current.onSettled?.();
       });
-  }, [action, execute]);
+  }, [action, run]);
 
   // Canva's Button uses nested discriminated unions (pressed × size × variant)
   // that TypeScript cannot narrow through a variable (TS #41184). We reassemble

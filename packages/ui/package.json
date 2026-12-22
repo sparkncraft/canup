@@ -1,6 +1,6 @@
 {
   "name": "@canup/ui",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "description": "React components for Canva apps with a managed CanUp backend — actions, credits, and monetization status.",
   "license": "MIT",
   "author": "Spark N Craft",

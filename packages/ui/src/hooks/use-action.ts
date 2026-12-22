@@ -5,18 +5,23 @@ import { runAction } from '../internal/api-client.js';
 import { type CanupError, isCanupError, toCanupError } from '@canup/contracts';
 
 export interface UseActionResult<TResult = unknown> {
-  execute: (params?: Record<string, unknown>) => Promise<TResult>;
+  /** Runs the action with these params and resolves with what it returned. Rejects with a `CanupError`. */
+  run: (params?: Record<string, unknown>) => Promise<TResult>;
+  /** What the latest run returned: `undefined` before the first, while one runs, and when it failed. */
+  result: TResult | undefined;
   loading: boolean;
   error: CanupError | null;
 }
 
 /**
- * Run a deployed action and track its loading and error state. `TResult` names
- * what the action's handler returns; the SDK does not check it at run time.
+ * Run a deployed action and track its result, loading and error state.
+ * `TResult` names what the action's handler returns; the SDK does not check it
+ * at run time.
  */
 export function useAction<TResult = unknown>(action: string): UseActionResult<TResult> {
   const {
     mutateAsync,
+    data,
     isPending: loading,
     error: mutationError,
   } = useMutation(
@@ -42,12 +47,12 @@ export function useAction<TResult = unknown>(action: string): UseActionResult<TR
 
   // Hand the consumer just the action's return value; credits reach the UI
   // through the cache (read them with `useCredits`), not this return.
-  const execute = useCallback(
+  const run = useCallback(
     async (params?: Record<string, unknown>) => (await mutateAsync(params)).result as TResult,
     [mutateAsync],
   );
 
   const error = mutationError ? toCanupError(mutationError) : null;
 
-  return { execute, loading, error };
+  return { run, result: data?.result as TResult | undefined, loading, error };
 }

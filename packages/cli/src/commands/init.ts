@@ -21,7 +21,7 @@ import {
   type LoadedProject,
 } from '../config/project-config.js';
 import { listCanvaApps, type CanvaApp } from '../lib/canva-cli.js';
-import { addCanupBlock, agentsFileToUpdate } from '../config/agents-file.js';
+import { addCanupNote, agentFilesForNote, refreshCanupNotes } from '../config/agents-file.js';
 import { DEFAULT_CANUP_URL, isCanupError, type App, type AppListItem } from '@canup/contracts';
 import { USAGE_ERROR_EXIT_CODE } from '../lib/exit-codes.js';
 import { success, error, hint, info, label } from '../ui/output.js';
@@ -239,25 +239,38 @@ function nextSteps(deployedCount: number, stripeConnected: boolean): string[] {
   ];
 }
 
+/** Say which agent files got a newer CanUp note, if any. */
+function refreshAgentNotes(projectDir: string): void {
+  const files = refreshCanupNotes(projectDir);
+  if (files.length > 0) info(`Updated the CanUp note in ${files.join(' and ')}`);
+}
+
 /**
- * Offer to add the CanUp block to the project's agent instructions, so a
- * coding agent knows about CanUp from its first session. Asks only in a
- * terminal, and not when the block is already there.
+ * Add a short CanUp note to the project's agent instructions, so a coding agent
+ * reads the current CanUp docs from its first session. Asks first in a
+ * terminal; without one, as when a coding agent runs init, adds it and says
+ * how to skip it. A note already there is only brought up to date.
  */
-async function offerAgentsBlock(projectDir: string): Promise<void> {
-  if (!process.stdin.isTTY) return;
-  const file = agentsFileToUpdate(projectDir);
-  if (!file) return;
-  try {
-    const message = `Add a short CanUp section to ${file} for coding agents?`;
-    if (!(await confirm({ message }))) return;
-  } catch (err) {
-    // The project is linked by now, so Ctrl-C here only declines the section.
-    if (isPromptCancelled(err)) return;
-    throw err;
+async function addAgentNote(projectDir: string): Promise<void> {
+  refreshAgentNotes(projectDir);
+  const files = agentFilesForNote(projectDir);
+  if (files.length === 0) return;
+  const names = files.join(' and ');
+  if (process.stdin.isTTY) {
+    try {
+      const message = `Add a short CanUp note to ${names}, so coding agents read the current docs?`;
+      if (!(await confirm({ message }))) return;
+    } catch (err) {
+      // The project is linked by now, so Ctrl-C here only declines the note.
+      if (isPromptCancelled(err)) return;
+      throw err;
+    }
   }
-  addCanupBlock(projectDir, file);
-  info(`Added a CanUp section to ${file}`);
+  files.forEach((file) => {
+    addCanupNote(projectDir, file);
+  });
+  info(`Added a CanUp note to ${names} for coding agents`);
+  if (!process.stdin.isTTY) hint('To leave agent files alone, run init with --no-agents-md.');
 }
 
 /** The stored login, or a new one from the browser login flow when there is none. */
@@ -355,7 +368,11 @@ export function registerInitCommand(program: Command): void {
     .description('Initialize a CanUp project in this directory')
     .option('--app-id <id>', 'Canva App ID (skip interactive prompt)')
     .option('--name <name>', "Your app's name in CanUp (default: its name in Canva, else a prompt)")
-    .action(async (opts: { appId?: string; name?: string }) => {
+    .option(
+      '--no-agents-md',
+      'Leave AGENTS.md and CLAUDE.md alone (no CanUp note for coding agents)',
+    )
+    .action(async (opts: { appId?: string; name?: string; agentsMd: boolean }) => {
       if (opts.name !== undefined && !opts.name.trim()) {
         error('--name cannot be empty.');
         process.exit(USAGE_ERROR_EXIT_CODE);
@@ -375,6 +392,7 @@ export function registerInitCommand(program: Command): void {
             return;
           }
           await ensureProjectKey(existing, opts.name);
+          if (opts.agentsMd) refreshAgentNotes(existing.projectRoot);
           return;
         }
 
@@ -529,7 +547,7 @@ export function registerInitCommand(program: Command): void {
           hint('Add "@canup/ui" to your package.json dependencies');
         }
 
-        await offerAgentsBlock(process.cwd());
+        if (opts.agentsMd) await addAgentNote(process.cwd());
 
         hint('Add the canup/ folder to your git repository.');
 
