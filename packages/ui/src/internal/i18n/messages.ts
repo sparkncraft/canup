@@ -96,13 +96,14 @@ export const loadMessages = defineMessages({
 /**
  * Customer-level subscription status strings (`<SubscriptionStatus>`). Same
  * app-name attribution; `{appName}` is always set (the component renders only
- * once the customer has resolved). `subscribedToPlan` and `onPlan` give the
- * plan's name exactly as the developer wrote it, without the app's: the
- * panel is already inside the app, and a plan named after it would otherwise
- * read twice. `subscribed` and `freePlan` are their fallbacks when the plan
- * name is unknown. `graceEnds` and `restore` name neither: they follow a
- * title that already names the app. `restore` is for a subscription on hold
- * over a payment: paying brings it back.
+ * once the customer has resolved). `subscribedToPlan` and `onPlan` take the
+ * plan's name as the component gives it: with the app's name before it on a
+ * status line, as Canva's guidelines show ("You're subscribed to App Name
+ * Pro"), and alone after an alert title that names the app. `subscribed` and
+ * `freePlan` are their fallbacks when the plan name is unknown. `graceEnds`
+ * and `restore` name neither: they follow a title that already names the
+ * app. `restore` is for a subscription on hold over a payment: paying brings
+ * it back.
  */
 export const subscriptionMessages = defineMessages({
   subscribed: {

@@ -88,16 +88,37 @@ describe('SubscriptionStatus', () => {
     expect(screen.getByTestId('manage').textContent).toBe('Acme');
   });
 
-  test("active with planName reads You're subscribed to the plan as named", () => {
-    mockUseCustomer.mockReturnValue(customer({ planName: 'Pro' }));
-    renderWithCanva(<SubscriptionStatus />);
-    expect(screen.getByText("You're subscribed to Pro.")).toBeTruthy();
-  });
+  // Canva's guidelines name the app with the plan ("You're subscribed to App
+  // Name Pro"); a plan whose name already holds the app's, as whole words,
+  // doesn't repeat it.
+  test.for([
+    ['Acme', 'Pro', 'Acme Pro'],
+    ['Acme', 'Acme Pro', 'Acme Pro'],
+    ['Acme', 'ACME pro', 'ACME pro'],
+    ['Acme', 'Pro for Acme', 'Pro for Acme'],
+    ['Acme', 'Acmeville Pro', 'Acme Acmeville Pro'],
+    ['Acme', 'MyAcme Pro', 'Acme MyAcme Pro'],
+    ['C++ Tools', 'C++ Tools Pro', 'C++ Tools Pro'],
+    ['C++ Tools', 'Pro', 'C++ Tools Pro'],
+    // The same accented name, composed in one and decomposed in the other.
+    ['Caf\u00e9', 'Cafe\u0301 Pro', 'Cafe\u0301 Pro'],
+    // A combining mark after the name makes a longer word.
+    ['\u0915\u0932', '\u0915\u0932\u093e Pro', '\u0915\u0932 \u0915\u0932\u093e Pro'],
+  ] as const)(
+    'app %s on plan %s reads "You\'re subscribed to %s."',
+    ([appName, planName, named]) => {
+      mockUseCustomer.mockReturnValue(customer({ appName, planName }));
+      renderWithCanva(<SubscriptionStatus />);
+      expect(screen.getByText(`You're subscribed to ${named}.`)).toBeTruthy();
+    },
+  );
 
-  test('a plan named after the app names the app once', () => {
-    mockUseCustomer.mockReturnValue(customer({ planName: 'Acme Pro' }));
+  test('without a subscription, a plan named after the app names it once', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({ subscriptionStatus: 'none', planName: 'Acme Free', billingAvailable: true }),
+    );
     renderWithCanva(<SubscriptionStatus />);
-    expect(screen.getByText("You're subscribed to Acme Pro.")).toBeTruthy();
+    expect(screen.getByText("You're on Acme Free.")).toBeTruthy();
   });
 
   test('active without planName falls back to the app name alone', () => {
@@ -337,7 +358,7 @@ describe('SubscriptionStatus', () => {
   test('active with billing unavailable and no sign-in page: shows the status without a manage CTA', () => {
     mockUseCustomer.mockReturnValue(customer({ planName: 'Pro', billingAvailable: false }));
     renderWithCanva(<SubscriptionStatus />);
-    expect(screen.getByText("You're subscribed to Pro.")).toBeTruthy();
+    expect(screen.getByText("You're subscribed to Acme Pro.")).toBeTruthy();
     expect(screen.queryByTestId('manage')).toBeNull();
   });
 
@@ -360,6 +381,7 @@ describe('SubscriptionStatus', () => {
   // Paying what is overdue always makes the subscription active again, so an
   // unpaid one says how to get it back; whether paying resumes a paused one
   // depends on the app's Stripe settings, so that one doesn't.
+  // The alert's title names the app, so the plan line after it doesn't.
   test.for([
     ['paused', 'Your Acme subscription is paused.', false],
     ['unpaid', 'Your Acme subscription is on hold because a payment is overdue.', true],
@@ -383,7 +405,7 @@ describe('SubscriptionStatus', () => {
       customer({ subscriptionStatus: 'none', planName: 'Starter', billingAvailable: true }),
     );
     renderWithCanva(<SubscriptionStatus />);
-    expect(screen.getByText("You're on Starter.")).toBeTruthy();
+    expect(screen.getByText("You're on Acme Starter.")).toBeTruthy();
     expect(screen.getByTestId('subscribe').textContent).toBe('Acme');
   });
 

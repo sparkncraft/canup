@@ -63,9 +63,14 @@ export function SubscriptionStatus() {
     route && !creditsAlertHasLink ? (
       <ManageSubscriptionLink appName={appName} route={route} />
     ) : null;
-  const planLine =
-    planName != null
-      ? intl.formatMessage(m.onPlan, { appName, planName })
+  // A status line names the app with the plan, as Canva's guidelines show,
+  // unless the plan's name already does. Inside an alert whose title names the
+  // app, the plan stands alone.
+  const appPlanName =
+    planName == null || namesApp(planName, appName) ? planName : `${appName} ${planName}`;
+  const onPlanLine = (name: string | null) =>
+    name != null
+      ? intl.formatMessage(m.onPlan, { appName, planName: name })
       : intl.formatMessage(m.freePlan, { appName });
   const emailLine =
     billingEmail != null ? (
@@ -84,8 +89,8 @@ export function SubscriptionStatus() {
               of the status, so it reads before the link. */}
           <Rows spacing="0" align="center">
             <Text alignment="center" tone="secondary" size="small">
-              {planName != null
-                ? intl.formatMessage(m.subscribedToPlan, { appName, planName })
+              {appPlanName != null
+                ? intl.formatMessage(m.subscribedToPlan, { appName, planName: appPlanName })
                 : intl.formatMessage(m.subscribed, { appName })}
             </Text>
             {cancelDate ? (
@@ -152,7 +157,7 @@ export function SubscriptionStatus() {
           <Rows spacing="1u">
             {/* The plan meanwhile and the way back read as one status. */}
             <Rows spacing="0">
-              <Text size="small">{planLine}</Text>
+              <Text size="small">{onPlanLine(planName)}</Text>
               {unpaid ? <Text size="small">{intl.formatMessage(m.restore)}</Text> : null}
             </Rows>
             {manageLink}
@@ -169,7 +174,7 @@ export function SubscriptionStatus() {
         // Status line + subscribe CTA sit tight (0u), per Canva's pattern.
         <Rows spacing="0" align="center">
           <Text alignment="center" tone="secondary" size="small">
-            {planLine}
+            {onPlanLine(appPlanName)}
           </Text>
           {creditsAlertHasLink ? null : <SubscribeLink appName={appName} route={route} />}
         </Rows>
@@ -183,4 +188,18 @@ export function SubscriptionStatus() {
  */
 function graceRuns(graceEndsAt: string | null): boolean {
   return graceEndsAt != null && Date.now() < Date.parse(graceEndsAt);
+}
+
+/**
+ * True when the plan's name already contains the app's as whole words, ignoring
+ * case ("Pet Portrait Lab Pro" for "Pet Portrait Lab"), so it isn't said twice.
+ * A word that only starts the same ("Label" for "Lab") doesn't count.
+ */
+function namesApp(planName: string, appName: string): boolean {
+  const app = appName.normalize('NFC').trim();
+  if (app === '') return true;
+  const escaped = app.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // A letter, a combining mark or a digit next to it would make it part of a longer word.
+  const edge = '[^\\p{L}\\p{M}\\p{N}]';
+  return new RegExp(`(^|${edge})${escaped}($|${edge})`, 'iu').test(planName.normalize('NFC'));
 }
