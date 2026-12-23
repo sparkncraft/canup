@@ -29,7 +29,11 @@ const follows = (later: Element, earlier: Element) =>
   Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 const LOGIN_URL = 'https://billing.example.com/p/login/abc';
+// The clock every test runs at: a past-due subscription's grace runs until
+// GRACE_ENDS_AT, and ended at GRACE_ENDED_AT.
+const NOW = '2026-07-01T12:00:00.000Z';
 const GRACE_ENDS_AT = '2026-07-08T00:00:00.000Z';
+const GRACE_ENDED_AT = '2026-06-24T00:00:00.000Z';
 // The default test locale is English: the medium date the component shows.
 const GRACE_END_DATE = new Date(GRACE_ENDS_AT).toLocaleDateString('en', { dateStyle: 'medium' });
 
@@ -66,10 +70,16 @@ function customer({
   };
 }
 
-const test = baseTest.extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
-  mockUseCustomer.mockReturnValue(customer());
-  onCleanup(cleanup);
-});
+const test = baseTest
+  .extend('_clock', { auto: true }, ({}, { onCleanup }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    onCleanup(() => vi.useRealTimers());
+  })
+  .extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
+    mockUseCustomer.mockReturnValue(customer());
+    onCleanup(cleanup);
+  });
 
 describe('SubscriptionStatus', () => {
   test('active: shows subscribed status and a manage CTA', () => {
@@ -171,13 +181,46 @@ describe('SubscriptionStatus', () => {
     expect(screen.getByTestId('manage').textContent).toBe('Acme');
   });
 
-  test('past_due: renders a critical alert with a manage CTA', () => {
-    mockUseCustomer.mockReturnValue(customer({ subscriptionStatus: 'past_due' }));
+  test('past_due in its grace period: renders a critical alert with a manage CTA', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({ subscriptionStatus: 'past_due', graceEndsAt: GRACE_ENDS_AT }),
+    );
     renderWithCanva(<SubscriptionStatus />);
     expect(screen.getByText("There's a problem with your Acme payment.")).toBeTruthy();
     expect(screen.getByTestId('manage').textContent).toBe('Acme');
-    expect(screen.queryByText(/Update your card/)).toBeNull();
+    expect(screen.queryByText(/on hold/)).toBeNull();
   });
+
+  // Once the grace has ended the user is on the free plan until the payment
+  // goes through, which CanUp shows as it does an unpaid subscription. Without
+  // a grace end there is no grace: the plan is already gone.
+  test.for([
+    ['ended', GRACE_ENDED_AT],
+    ['ending now', NOW],
+    ['missing', null],
+  ] as const)(
+    'past_due with its grace %s: on hold, the free plan meanwhile, and how to get it back',
+    ([, graceEndsAt]) => {
+      mockUseCustomer.mockReturnValue(
+        customer({
+          subscriptionStatus: 'past_due',
+          planName: 'Free',
+          graceEndsAt,
+          billingEmail: 'user@example.com',
+        }),
+      );
+      renderWithCanva(<SubscriptionStatus />);
+      expect(
+        screen.getByText('Your Acme subscription is on hold because a payment is overdue.'),
+      ).toBeTruthy();
+      expect(screen.getByText("You're on Free.")).toBeTruthy();
+      expect(screen.getByText("Pay what's overdue to get your subscription back.")).toBeTruthy();
+      expect(screen.getByTestId('manage').textContent).toBe('Acme');
+      expect(screen.getByText('Subscribed as user@example.com.')).toBeTruthy();
+      expect(screen.queryByText("There's a problem with your Acme payment.")).toBeNull();
+      expect(screen.queryByText(/Update your card by/)).toBeNull();
+    },
+  );
 
   test.for(['you', 'teammate'] as const)(
     'past_due in its grace period: %s sees the date to update the card by to keep the plan',
@@ -212,7 +255,11 @@ describe('SubscriptionStatus', () => {
 
   test('past_due: the account line follows the manage CTA', () => {
     mockUseCustomer.mockReturnValue(
-      customer({ subscriptionStatus: 'past_due', billingEmail: 'user@example.com' }),
+      customer({
+        subscriptionStatus: 'past_due',
+        graceEndsAt: GRACE_ENDS_AT,
+        billingEmail: 'user@example.com',
+      }),
     );
     renderWithCanva(<SubscriptionStatus />);
     expect(
@@ -237,9 +284,15 @@ describe('SubscriptionStatus', () => {
       ['trialing', 'manage'],
       ['past_due', 'manage'],
       ['paused', 'manage'],
+      ['unpaid', 'manage'],
       ['none', 'subscribe'],
     ] as const)('%s leaves its %s link out', ([subscriptionStatus, link]) => {
-      mockUseCustomer.mockReturnValue(customer({ subscriptionStatus }));
+      mockUseCustomer.mockReturnValue(
+        customer({
+          subscriptionStatus,
+          graceEndsAt: subscriptionStatus === 'past_due' ? GRACE_ENDS_AT : null,
+        }),
+      );
       renderWithCanva(
         <>
           <CreditsAlertWithLink />
@@ -270,7 +323,11 @@ describe('SubscriptionStatus', () => {
 
   test('past_due with billing unavailable and no sign-in page: the alert stays, without a manage CTA', () => {
     mockUseCustomer.mockReturnValue(
-      customer({ subscriptionStatus: 'past_due', billingAvailable: false }),
+      customer({
+        subscriptionStatus: 'past_due',
+        graceEndsAt: GRACE_ENDS_AT,
+        billingAvailable: false,
+      }),
     );
     renderWithCanva(<SubscriptionStatus />);
     expect(screen.getByText("There's a problem with your Acme payment.")).toBeTruthy();
@@ -288,23 +345,34 @@ describe('SubscriptionStatus', () => {
     '%s with billing unavailable: the manage CTA opens the sign-in page',
     (subscriptionStatus) => {
       mockUseCustomer.mockReturnValue(
-        customer({ subscriptionStatus, billingAvailable: false, portalLoginUrl: LOGIN_URL }),
+        customer({
+          subscriptionStatus,
+          graceEndsAt: subscriptionStatus === 'past_due' ? GRACE_ENDS_AT : null,
+          billingAvailable: false,
+          portalLoginUrl: LOGIN_URL,
+        }),
       );
       renderWithCanva(<SubscriptionStatus />);
       expect(screen.getByTestId('manage').dataset.route).toBe(LOGIN_URL);
     },
   );
 
+  // Paying what is overdue always makes the subscription active again, so an
+  // unpaid one says how to get it back; whether paying resumes a paused one
+  // depends on the app's Stripe settings, so that one doesn't.
   test.for([
-    ['paused', 'Your Acme subscription is paused.'],
-    ['unpaid', 'Your Acme subscription is on hold because a payment is overdue.'],
+    ['paused', 'Your Acme subscription is paused.', false],
+    ['unpaid', 'Your Acme subscription is on hold because a payment is overdue.', true],
   ] as const)(
     '%s: a warning alert names the plan the user is on and a manage CTA',
-    ([subscriptionStatus, title]) => {
+    ([subscriptionStatus, title, saysHowToRestore]) => {
       mockUseCustomer.mockReturnValue(customer({ subscriptionStatus, planName: 'Free' }));
       renderWithCanva(<SubscriptionStatus />);
       expect(screen.getByText(title)).toBeTruthy();
       expect(screen.getByText("You're on Free.")).toBeTruthy();
+      expect(screen.queryByText("Pay what's overdue to get your subscription back.") != null).toBe(
+        saysHowToRestore,
+      );
       expect(screen.getByTestId('manage').textContent).toBe('Acme');
       expect(screen.queryByTestId('subscribe')).toBeNull();
     },

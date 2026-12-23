@@ -6,7 +6,7 @@ import { confirmDestructive, YES_OPTION_DESCRIPTION } from '../../ui/prompts.js'
 import { createSpinner } from '../../ui/spinner.js';
 
 const DISCONNECT_QUESTION =
-  "Disconnect Stripe? Subscribers keep their plan until their current billing period ends, plus a few days' grace, then get the free plan until you reconnect the same Stripe account. Stripe keeps renewing and charging them.";
+  "Disconnect Stripe? Subscribers keep their plan until their current billing period ends, plus 3 days' grace, then get the free plan until you reconnect the same Stripe account. Stripe keeps renewing and charging them.";
 
 const DISCONNECT_AND_CANCEL_QUESTION =
   'Disconnect Stripe and cancel every renewing subscription at the end of its current period? Subscribers keep their plan until then and are not billed again.';

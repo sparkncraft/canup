@@ -87,7 +87,7 @@ How many of one action's credits the user has used, such as "Used 2 of 10 Captio
 
 ### `<SubscriptionStatus>`
 
-The user's plan: free, on trial, subscribed, payment past due (with the date to update the card by), or paused or on hold over an unpaid payment, with the link to subscribe or manage it and the account the subscription is under ("Subscribed as {email}."). The subscribe link appears only while your app's Stripe key works; before your app has Stripe connected, a user with no subscription sees nothing.
+The user's plan: free, on trial, subscribed, paused, or behind on a payment. After a failed payment it shows the date to update the card by; once that date has passed, or when the subscription is unpaid, it says the subscription is on hold, names the plan the user is on meanwhile and says that paying what's overdue brings it back. It shows the link to subscribe or manage, and the account the subscription is under ("Subscribed as {email}."). The subscribe link appears only while your app's Stripe key works; before your app has Stripe connected, a user with no subscription sees nothing.
 
 "Manage subscription" stays while the user's team has a subscription. The member who subscribed goes straight to the Stripe billing portal. Any other member of the team, and everyone while your app's Stripe key is missing or rejected, goes to the portal's sign-in page, where whoever holds the billing email signs in. Every member of the team sees that email in full.
 
