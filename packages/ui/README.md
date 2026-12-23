@@ -70,14 +70,14 @@ All components share one live store: when a user spends a credit or subscribes, 
 
 Runs an action on click and shows its credits under the button. It disables itself when the user is out of credits.
 
-| Prop                   | Type                      | What it does                                                                                                             |
-| ---------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `action`               | `string`                  | The action's slug                                                                                                        |
-| `params`               | `Record<string, unknown>` | What the action's code receives                                                                                          |
-| `onResult`             | `(result) => void`        | Called after a successful run, with what the action returned                                                             |
-| `onError`              | `(error) => void`         | Called when a run fails. Without it, the button shows a short error alert, cleared on the next click, and logs a warning |
-| `onStart`, `onSettled` | `() => void`              | Called when the user clicks, and when the run ends, whether it worked or not                                             |
-| `showCredits`          | `boolean`                 | `false` hides the credits under the button. Default `true`                                                               |
+| Prop                   | Type                      | What it does                                                                                                                                              |
+| ---------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action`               | `string`                  | The action's slug                                                                                                                                         |
+| `params`               | `Record<string, unknown>` | What the action's code receives                                                                                                                           |
+| `onResult`             | `(result) => void`        | Called after a successful run, with what the action returned. It can be async: the button stays busy until it ends, and shows the error alert if it fails |
+| `onError`              | `(error) => void`         | Called when a run fails, in place of the short error alert, cleared on the next click, and the console warning. Not called when `onResult` fails          |
+| `onStart`, `onSettled` | `() => void`              | Called when the user clicks, and when the click is done, once `onResult` has finished, whether it worked or not                                           |
+| `showCredits`          | `boolean`                 | `false` hides the credits under the button. Default `true`                                                                                                |
 
 It also takes the App UI Kit's `Button` props, such as `variant`, `stretch` and `disabled`, but not `onClick`, `loading` or `pressed`: the button sets those itself.
 

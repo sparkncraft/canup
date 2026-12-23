@@ -86,7 +86,7 @@ import { ActionButton, SubscriptionStatus } from '@canup/ui';
 <SubscriptionStatus />
 ```
 
-`ActionButton` handles loading states and credit exhaustion automatically, shows the live credit balance directly below itself (it renders nothing when no credit limit is configured), and shows a short error alert when a run fails; pass `onError` to handle failures yourself instead. `SubscriptionStatus` adds the account-level subscription and manage/subscribe surface.
+`ActionButton` handles loading states and credit exhaustion automatically, shows the live credit balance directly below itself (it renders nothing when no credit limit is configured), and shows a short error alert when a run fails or `onResult` throws; pass `onError` to handle failed runs yourself instead, and catch inside `onResult` to handle your feature's own failures. `SubscriptionStatus` adds the account-level subscription and manage/subscribe surface.
 
 Credit limits are set per plan in the [CanUp dashboard](https://canup.link): open your app, then **Plans**, edit a plan, and set its `generate-text` credits under **Action quotas**.
 

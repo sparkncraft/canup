@@ -45,7 +45,7 @@ export const billingMessages = defineMessages({
 });
 
 /**
- * `<ActionButton>`'s default alert for a failed run. The end-user sees what
+ * `<ActionButton>`'s default alert for a failed run or a failed `onResult`. The end-user sees what
  * failed and what to do next, never the server's message, which is written
  * for the app's developer.
  */

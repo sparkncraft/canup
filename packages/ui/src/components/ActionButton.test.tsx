@@ -383,6 +383,116 @@ describe('ActionButton default failure alert', () => {
     expect(screen.queryByRole('note')).toBeNull();
   });
 
+  // A track-only action's feature runs in `onResult`, often async: when it
+  // fails, the credit is already spent, so the user must see that it didn't work.
+  test.for([
+    [
+      'throws',
+      () => {
+        throw new Error('canvas refused');
+      },
+    ],
+    ['rejects', () => Promise.reject(new Error('canvas refused'))],
+  ] as const)(
+    'when onResult %s, the failure sentence shows and the cause goes to the console',
+    async ([, onResult]) => {
+      using error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const onSettled = vi.fn();
+
+      renderWithCanva(
+        <ActionButton
+          action="my-action"
+          variant="primary"
+          onResult={onResult}
+          onSettled={onSettled}
+        >
+          Go
+        </ActionButton>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+      expect((await screen.findByRole('note')).textContent).toContain(FAILED);
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        '[canup] onResult for action "my-action" failed:',
+        new Error('canvas refused'),
+      );
+      expect(onSettled).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test('an onResult failure shows the alert even with onError, which is for failed runs', async () => {
+    using _error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onError = vi.fn();
+
+    renderWithCanva(
+      <ActionButton
+        action="my-action"
+        variant="primary"
+        onResult={() => Promise.reject(new Error('canvas refused'))}
+        onError={onError}
+      >
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+
+    expect((await screen.findByRole('note')).textContent).toContain(FAILED);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  test('onSettled waits for an async onResult', async () => {
+    const calls: string[] = [];
+    const { promise: feature, resolve: finishFeature } = Promise.withResolvers<void>();
+    const onSettled = vi.fn(() => calls.push('onSettled'));
+
+    renderWithCanva(
+      <ActionButton
+        action="my-action"
+        variant="primary"
+        onResult={async () => {
+          await feature;
+          calls.push('onResult done');
+        }}
+        onSettled={onSettled}
+      >
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(onSettled).not.toHaveBeenCalled();
+
+    finishFeature();
+    await waitFor(() => {
+      expect(onSettled).toHaveBeenCalledTimes(1);
+    });
+    expect(calls).toEqual(['onResult done', 'onSettled']);
+  });
+
+  test('the button stays busy while an async onResult runs', async () => {
+    const { promise: feature, resolve: finishFeature } = Promise.withResolvers<void>();
+    const onResult = vi.fn(() => feature);
+
+    renderWithCanva(
+      <ActionButton action="my-action" variant="primary" onResult={onResult}>
+        Go
+      </ActionButton>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    await waitFor(() => {
+      expect(onResult).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByRole('button').getAttribute('aria-disabled')).toBe('true');
+    // A second click while the feature runs must not spend a second credit.
+    fireEvent.click(screen.getByRole('button'));
+    expect(mockUseAction.mock.results[0]?.value.run).toHaveBeenCalledTimes(1);
+
+    finishFeature();
+    await waitFor(() => {
+      expect(screen.getByRole('button').getAttribute('aria-disabled')).not.toBe('true');
+    });
+  });
+
   test('the next click clears the alert', async () => {
     const run = failWith(new CanupError('ACTION_NOT_FOUND', 'Action not found', 404));
 
