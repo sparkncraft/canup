@@ -119,7 +119,7 @@ The `deps` commands act on the language your actions use. When the project has a
 
 Before it asks for the key, `connect` prints the Stripe link that creates it. A live key must be a secret key with limited access (`rk_live_…`); in test mode a key with full access (`sk_test_…`) also works.
 
-After a disconnect, subscribers keep their plan until their current billing period ends, plus a few days' grace, then get the free plan; Stripe keeps billing them. Pass `--cancel-subscriptions` to `disconnect` to also set every renewing subscription to end at the end of its current period.
+After a disconnect, subscribers keep their plan until their current billing period ends, plus 3 days' grace, then get the free plan; Stripe keeps billing them. Pass `--cancel-subscriptions` to `disconnect` to also set every renewing subscription to end at the end of its current period.
 
 ### The CLI and the dashboard
 

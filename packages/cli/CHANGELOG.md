@@ -12,6 +12,7 @@
 - The CLI's hints, errors and `--help` write commands as `npx @canup/cli <command>`, as the docs do, so they work when copied without a global install.
 - When Stripe isn't connected yet, `canup init`'s next steps end with creating a paid plan, with the link to the app's plans in the dashboard.
 - `--help` describes CanUp as credits, payments, backend code and analytics for Canva apps.
+- `canup stripe disconnect` says how long subscribers keep their plan after their billing period ends: 3 days, not "a few days".
 - `canup stripe connect` says "Stripe is not connected" as information, not with a checkmark. Spinners now end with the same checkmark and cross as the rest of the CLI's output.
 
 ## 0.2.4

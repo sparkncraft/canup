@@ -2,7 +2,7 @@
 
 ## 0.3.0
 
-Released with `@canup/cli` 0.3.0. The hooks now say what they return in plain names, and a button of your own can open billing. The components work as before.
+Released with `@canup/cli` 0.3.0. The hooks now say what they return in plain names, and a button of your own can open billing.
 
 - `useSubscription()` replaces `useCustomer()`. It returns `status` (was `subscriptionStatus`), `endsAt` (was `cancelAt`), `trialEndsAt` (was `trialEnd`), `planName`, `graceEndsAt`, `billingEmail` and `appName`.
 - `openBilling()`, from `useSubscription()`, opens the page that fits the user, as the components' links do: the plans page or checkout without a subscription, the Stripe billing portal for the member of the team who subscribed, and the portal's sign-in page for everyone else. `canOpenBilling` says whether there is a page to open, once the subscription has loaded; when there isn't, `openBilling()` rejects with a `CanupError` with code `BILLING_UNAVAILABLE`.
@@ -13,6 +13,7 @@ Released with `@canup/cli` 0.3.0. The hooks now say what they return in plain na
 - The `Customer`, `CreditBalance` and `CustomerSubscriptionStatus` types are no longer exported. Use `UseSubscriptionResult`, `Credits` and `UseSubscriptionResult['status']`.
 - When your app has used its runs of code for the month, `<ActionButton>` tells users "This app is temporarily unavailable." instead of asking them to try again. The console warning for you is unchanged.
 - `useAction()` loads the action's credits as soon as it renders, as `useCredits()` does. The first run starts faster, and Analytics counts the people who open your app even when its first screen has no other CanUp button or hook.
+- Once a failed payment's grace has ended, `<SubscriptionStatus>` says the subscription is on hold, names the plan the user is on meanwhile and says that paying what's overdue brings it back, instead of showing the date that has passed. An unpaid subscription says the same.
 - A CommonJS build ships next to the ES module one, so test runners that load packages with `require()`, such as Jest in Canva's starter kit, can load `@canup/ui`. The docs show how to give your tests a stand-in for the components.
 
 ## 0.2.4

@@ -100,8 +100,9 @@ export const loadMessages = defineMessages({
  * plan's name exactly as the developer wrote it, without the app's: the
  * panel is already inside the app, and a plan named after it would otherwise
  * read twice. `subscribed` and `freePlan` are their fallbacks when the plan
- * name is unknown. `graceEnds` names neither: it follows a title that already
- * names the app.
+ * name is unknown. `graceEnds` and `restore` name neither: they follow a
+ * title that already names the app. `restore` is for a subscription on hold
+ * over a payment: paying brings it back.
  */
 export const subscriptionMessages = defineMessages({
   subscribed: {
@@ -151,6 +152,10 @@ export const subscriptionMessages = defineMessages({
   unpaidTitle: {
     id: 'canup.subscription.unpaidTitle',
     defaultMessage: 'Your {appName} subscription is on hold because a payment is overdue.',
+  },
+  restore: {
+    id: 'canup.subscription.restore',
+    defaultMessage: "Pay what's overdue to get your subscription back.",
   },
   subscribe: {
     id: 'canup.subscription.subscribe',

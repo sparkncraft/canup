@@ -9,7 +9,8 @@
  * `canup.billing.openInBrowser`, `canup.subscription.onPlan`,
  * `canup.subscription.subscribedToPlan`,
  * `canup.subscription.pausedTitle`, `canup.subscription.unpaidTitle`,
- * `canup.subscription.graceEnds`, `canup.subscription.subscribedAs`,
+ * `canup.subscription.graceEnds`, `canup.subscription.restore`,
+ * `canup.subscription.subscribedAs`,
  * `canup.credits.buy`, `canup.app.*` and `canup.load.*` in every locale, still
  * warrant a final native spot-check before a public stable release.
  *
@@ -36,6 +37,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.onPlan': 'أنت تستخدم {planName}.',
     'canup.subscription.pausedTitle': 'اشتراكك في {appName} متوقف مؤقتًا.',
     'canup.subscription.unpaidTitle': 'اشتراكك في {appName} معلّق بسبب دفعة متأخرة.',
+    'canup.subscription.restore': 'ادفع المبلغ المتأخر لاستعادة اشتراكك.',
     'canup.subscription.subscribe': 'الاشتراك في {appName}',
     'canup.subscription.subscribedAs': 'الاشتراك باسم {email}.',
     'canup.billing.openFailed': 'تعذّر فتح صفحة الفوترة. يُرجى المحاولة مرة أخرى.',
@@ -67,6 +69,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Dein {appName}-Abonnement ist pausiert.',
     'canup.subscription.unpaidTitle':
       'Dein {appName}-Abonnement ist ausgesetzt, weil eine Zahlung überfällig ist.',
+    'canup.subscription.restore':
+      'Bezahle den überfälligen Betrag, um dein Abonnement wieder zu aktivieren.',
     'canup.subscription.subscribe': '{appName} abonnieren',
     'canup.subscription.subscribedAs': 'Abonniert als {email}.',
     'canup.billing.openFailed':
@@ -102,6 +106,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Tu suscripción a {appName} está en pausa.',
     'canup.subscription.unpaidTitle':
       'Tu suscripción a {appName} está suspendida porque hay un pago vencido.',
+    'canup.subscription.restore': 'Paga el importe vencido para reactivar tu suscripción.',
     'canup.subscription.subscribe': 'Suscribirse a {appName}',
     'canup.subscription.subscribedAs': 'Suscripción a nombre de {email}.',
     'canup.billing.openFailed': 'No se pudo abrir la página de pago. Inténtalo de nuevo.',
@@ -134,6 +139,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Tu suscripción a {appName} está en pausa.',
     'canup.subscription.unpaidTitle':
       'Tu suscripción a {appName} está suspendida porque hay un pago vencido.',
+    'canup.subscription.restore': 'Paga el monto vencido para reactivar tu suscripción.',
     'canup.subscription.subscribe': 'Suscribirse a {appName}',
     'canup.subscription.subscribedAs': 'Suscripción a nombre de {email}.',
     'canup.billing.openFailed': 'No se pudo abrir la página de pago. Vuelve a intentarlo.',
@@ -166,6 +172,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Votre abonnement {appName} est en pause.',
     'canup.subscription.unpaidTitle':
       "Votre abonnement {appName} est suspendu en raison d'un paiement en retard.",
+    'canup.subscription.restore': 'Réglez le montant en retard pour réactiver votre abonnement.',
     'canup.subscription.subscribe': "S'abonner à {appName}",
     'canup.subscription.subscribedAs': 'Abonnement au nom de {email}.',
     'canup.billing.openFailed': "Impossible d'ouvrir la page de paiement. Veuillez réessayer.",
@@ -199,6 +206,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Langganan {appName} Anda dijeda.',
     'canup.subscription.unpaidTitle':
       'Langganan {appName} Anda ditangguhkan karena ada pembayaran yang terlambat.',
+    'canup.subscription.restore':
+      'Bayar tagihan yang terlambat untuk mengaktifkan kembali langganan Anda.',
     'canup.subscription.subscribe': 'Berlangganan {appName}',
     'canup.subscription.subscribedAs': 'Berlangganan sebagai {email}.',
     'canup.billing.openFailed': 'Tidak dapat membuka halaman pembayaran. Coba lagi.',
@@ -230,6 +239,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Il tuo abbonamento a {appName} è in pausa.',
     'canup.subscription.unpaidTitle':
       'Il tuo abbonamento a {appName} è sospeso perché un pagamento è scaduto.',
+    'canup.subscription.restore': "Paga l'importo scaduto per riattivare il tuo abbonamento.",
     'canup.subscription.subscribe': 'Abbonati a {appName}',
     'canup.subscription.subscribedAs': 'Abbonamento intestato a {email}.',
     'canup.billing.openFailed': 'Impossibile aprire la pagina di pagamento. Riprova.',
@@ -262,6 +272,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': '{appName} のサブスクリプションは一時停止中です。',
     'canup.subscription.unpaidTitle':
       'お支払いの期限が過ぎているため、{appName} のサブスクリプションは保留中です。',
+    'canup.subscription.restore':
+      'サブスクリプションを再開するには、期限が過ぎたお支払いを完了してください。',
     'canup.subscription.subscribe': '{appName} のサブスクリプションに登録',
     'canup.subscription.subscribedAs': '{email} で登録済み',
     'canup.billing.openFailed': '請求ページを開けませんでした。もう一度お試しください。',
@@ -294,6 +306,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.onPlan': '{planName}을(를) 이용 중입니다.',
     'canup.subscription.pausedTitle': '{appName} 구독이 일시 중지되었습니다.',
     'canup.subscription.unpaidTitle': '결제가 연체되어 {appName} 구독이 보류되었습니다.',
+    'canup.subscription.restore': '구독을 다시 이용하려면 연체된 금액을 결제하세요.',
     'canup.subscription.subscribe': '{appName} 구독',
     'canup.subscription.subscribedAs': '{email} 계정으로 구독 중',
     'canup.billing.openFailed': '결제 페이지를 열 수 없습니다. 다시 시도해 주세요.',
@@ -325,6 +338,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Langganan {appName} anda dijeda.',
     'canup.subscription.unpaidTitle':
       'Langganan {appName} anda digantung kerana terdapat bayaran yang tertunggak.',
+    'canup.subscription.restore':
+      'Bayar jumlah tertunggak untuk mengaktifkan semula langganan anda.',
     'canup.subscription.subscribe': 'Langgan {appName}',
     'canup.subscription.subscribedAs': 'Melanggan sebagai {email}.',
     'canup.billing.openFailed': 'Tidak dapat membuka halaman pembayaran. Cuba lagi.',
@@ -356,6 +371,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Je abonnement op {appName} is gepauzeerd.',
     'canup.subscription.unpaidTitle':
       'Je abonnement op {appName} is opgeschort omdat een betaling achterstallig is.',
+    'canup.subscription.restore':
+      'Betaal het achterstallige bedrag om je abonnement weer te activeren.',
     'canup.subscription.subscribe': 'Abonneren op {appName}',
     'canup.subscription.subscribedAs': 'Geabonneerd als {email}.',
     'canup.billing.openFailed': 'Kan de betaalpagina niet openen. Probeer het opnieuw.',
@@ -388,6 +405,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Twoja subskrypcja {appName} jest wstrzymana.',
     'canup.subscription.unpaidTitle':
       'Twoja subskrypcja {appName} jest zawieszona z powodu zaległej płatności.',
+    'canup.subscription.restore': 'Opłać zaległą płatność, aby przywrócić subskrypcję.',
     'canup.subscription.subscribe': 'Subskrybuj {appName}',
     'canup.subscription.subscribedAs': 'Subskrypcja przypisana do {email}.',
     'canup.billing.openFailed': 'Nie można otworzyć strony płatności. Spróbuj ponownie.',
@@ -421,6 +439,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Sua assinatura do {appName} está pausada.',
     'canup.subscription.unpaidTitle':
       'Sua assinatura do {appName} está suspensa porque há um pagamento em atraso.',
+    'canup.subscription.restore': 'Pague o valor em atraso para reativar sua assinatura.',
     'canup.subscription.subscribe': 'Assinar o {appName}',
     'canup.subscription.subscribedAs': 'Assinatura em nome de {email}.',
     'canup.billing.openFailed': 'Não foi possível abrir a página de pagamento. Tente novamente.',
@@ -453,6 +472,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Abonamentul tău {appName} este întrerupt temporar.',
     'canup.subscription.unpaidTitle':
       'Abonamentul tău {appName} este suspendat din cauza unei plăți restante.',
+    'canup.subscription.restore': 'Plătește suma restantă ca să-ți reactivezi abonamentul.',
     'canup.subscription.subscribe': 'Abonează-te la {appName}',
     'canup.subscription.subscribedAs': 'Abonament asociat cu {email}.',
     'canup.billing.openFailed': 'Pagina de plată nu a putut fi deschisă. Încearcă din nou.',
@@ -486,6 +506,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Ditt {appName}-abonnemang är pausat.',
     'canup.subscription.unpaidTitle':
       'Ditt {appName}-abonnemang är spärrat eftersom en betalning är försenad.',
+    'canup.subscription.restore':
+      'Betala det försenade beloppet för att återaktivera ditt abonnemang.',
     'canup.subscription.subscribe': 'Prenumerera på {appName}',
     'canup.subscription.subscribedAs': 'Prenumererar som {email}.',
     'canup.billing.openFailed': 'Det gick inte att öppna betalsidan. Försök igen.',
@@ -518,6 +540,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'การสมัครสมาชิก {appName} ของคุณถูกหยุดไว้ชั่วคราว',
     'canup.subscription.unpaidTitle':
       'การสมัครสมาชิก {appName} ของคุณถูกระงับเนื่องจากมียอดชำระที่เลยกำหนด',
+    'canup.subscription.restore': 'ชำระยอดที่เลยกำหนดเพื่อใช้การสมัครสมาชิกได้อีกครั้ง',
     'canup.subscription.subscribe': 'สมัครสมาชิก {appName}',
     'canup.subscription.subscribedAs': 'สมัครสมาชิกในชื่อ {email}',
     'canup.billing.openFailed': 'ไม่สามารถเปิดหน้าการชำระเงินได้ โปรดลองอีกครั้ง',
@@ -550,6 +573,8 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': '{appName} aboneliğiniz duraklatıldı.',
     'canup.subscription.unpaidTitle':
       'Gecikmiş bir ödeme nedeniyle {appName} aboneliğiniz askıya alındı.',
+    'canup.subscription.restore':
+      'Aboneliğinizi yeniden etkinleştirmek için gecikmiş tutarı ödeyin.',
     'canup.subscription.subscribe': '{appName} aboneliği başlatın',
     'canup.subscription.subscribedAs': 'Abonelik hesabı: {email}.',
     'canup.billing.openFailed': 'Ödeme sayfası açılamadı. Lütfen tekrar deneyin.',
@@ -583,6 +608,7 @@ const translations: Record<string, Record<string, string>> = {
     'canup.subscription.pausedTitle': 'Gói đăng ký {appName} của bạn đang tạm dừng.',
     'canup.subscription.unpaidTitle':
       'Gói đăng ký {appName} của bạn đang bị tạm ngưng do có khoản thanh toán quá hạn.',
+    'canup.subscription.restore': 'Hãy thanh toán khoản quá hạn để kích hoạt lại gói đăng ký.',
     'canup.subscription.subscribe': 'Đăng ký {appName}',
     'canup.subscription.subscribedAs': 'Đã đăng ký bằng {email}.',
     'canup.billing.openFailed': 'Không thể mở trang thanh toán. Vui lòng thử lại.',

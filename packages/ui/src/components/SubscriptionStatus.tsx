@@ -14,11 +14,13 @@ import { useIsOnScreen } from '../internal/on-screen.js';
  *  - `active`    → "subscribed" (naming the plan when known) + a manage CTA
  *                   (+ a cancel-scheduled line)
  *  - `trialing`  → "on a trial" + trial-end date + a manage CTA
- *  - `past_due`  → a critical Alert, the date to update the card by + a
- *                   manage CTA
+ *  - `past_due`  → while its grace runs, a critical Alert, the date to update
+ *                   the card by + a manage CTA; once the grace has ended, the
+ *                   same as `unpaid`, which it then is for the user
  *  - `paused`    → a warning Alert naming the plan the user is on meanwhile
  *                   + a manage CTA to resume
- *  - `unpaid`    → the same, for a subscription on hold over an overdue payment
+ *  - `unpaid`    → the same, for a subscription on hold over an overdue payment,
+ *                   + that paying it brings the subscription back
  *  - `none`      → the plan the user is on (the free one) + a subscribe CTA,
  *                   only while the app's Stripe connection works
  *
@@ -51,6 +53,10 @@ export function SubscriptionStatus() {
     customer;
 
   const m = subscriptionMessages;
+  // Once a past-due subscription's grace has ended the user is on the free
+  // plan until the payment succeeds: on hold, as an unpaid one.
+  const status =
+    subscriptionStatus === 'past_due' && !graceRuns(graceEndsAt) ? 'unpaid' : subscriptionStatus;
   const route = billingRoute(customer);
   // One link on screen: an out-of-credits alert that carries it wins.
   const manageLink =
@@ -68,7 +74,7 @@ export function SubscriptionStatus() {
       </Text>
     ) : null;
 
-  switch (subscriptionStatus) {
+  switch (status) {
     case 'active': {
       const cancelDate = formatDate(cancelAt, intl.locale);
       return (
@@ -134,11 +140,21 @@ export function SubscriptionStatus() {
     case 'unpaid': {
       // The paid plan is suspended: the user is on the free plan until they
       // resume the subscription (or pay what is overdue) in the billing portal.
-      const title = subscriptionStatus === 'paused' ? m.pausedTitle : m.unpaidTitle;
+      // Paying what is overdue always brings the plan back, as Stripe makes the
+      // subscription active again; whether paying resumes a paused one depends
+      // on the app's Stripe settings, so only an unpaid one says how.
+      const unpaid = status === 'unpaid';
       return (
-        <Alert tone="warn" title={intl.formatMessage(title, { appName })}>
+        <Alert
+          tone="warn"
+          title={intl.formatMessage(unpaid ? m.unpaidTitle : m.pausedTitle, { appName })}
+        >
           <Rows spacing="1u">
-            <Text size="small">{planLine}</Text>
+            {/* The plan meanwhile and the way back read as one status. */}
+            <Rows spacing="0">
+              <Text size="small">{planLine}</Text>
+              {unpaid ? <Text size="small">{intl.formatMessage(m.restore)}</Text> : null}
+            </Rows>
             {manageLink}
             {emailLine}
           </Rows>
@@ -159,4 +175,12 @@ export function SubscriptionStatus() {
         </Rows>
       );
   }
+}
+
+/**
+ * True while a past-due subscription's grace runs, so the user keeps the paid
+ * plan. Without a grace end there is none: the plan is already gone.
+ */
+function graceRuns(graceEndsAt: string | null): boolean {
+  return graceEndsAt != null && Date.now() < Date.parse(graceEndsAt);
 }

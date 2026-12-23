@@ -6,9 +6,10 @@ export interface UseSubscriptionResult {
   /** Your app's name, to name it in every line about credits and plans, as Canva asks. */
   appName: string | null;
   /**
-   * The user's subscription: `active`, `trialing`, `past_due` (the paid plan
-   * stays while Stripe retries the payment), `paused` or `unpaid` (on the free
-   * plan until they resume or pay), or `none`. `null` until it loads.
+   * The user's subscription: `active`, `trialing`, `past_due` (a payment
+   * failed: the paid plan stays until `graceEndsAt`, then the user is on the
+   * free plan until the payment goes through), `paused` or `unpaid` (on the
+   * free plan until they resume or pay), or `none`. `null` until it loads.
    */
   status: CustomerSubscriptionStatus | null;
   /**
@@ -20,7 +21,10 @@ export interface UseSubscriptionResult {
   endsAt: string | null;
   /** When the trial ends, while `status` is `trialing`. */
   trialEndsAt: string | null;
-  /** The date by which a past-due payment must succeed to keep the plan, while `status` is `past_due`. */
+  /**
+   * When the paid plan goes unless the failed payment goes through, while
+   * `status` is `past_due`. Once it has passed, `planName` is the free plan's.
+   */
   graceEndsAt: string | null;
   /** The email the subscription is under, the same for every member of the team; `null` without a subscription. */
   billingEmail: string | null;
