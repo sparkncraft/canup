@@ -1,6 +1,6 @@
 {
   "name": "@canup/cli",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Credits, payments, backend code and analytics for Canva apps: the command line tool.",
   "license": "MIT",
   "author": "Spark N Craft",

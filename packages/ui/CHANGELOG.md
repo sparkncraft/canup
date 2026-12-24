@@ -1,5 +1,11 @@
 # @canup/ui
 
+## 0.3.1
+
+Released with `@canup/cli` 0.3.1. No change to the API.
+
+- The docs of canup.link come in the package, as Markdown, in `docs/`: start from `docs/llms.txt`. They describe the version installed, so a coding agent reads the right ones without going online. They are not part of the code: nothing from `docs/` reaches your app's bundle.
+
 ## 0.3.0
 
 Released with `@canup/cli` 0.3.0. The hooks now say what they return in plain names, and a button of your own can open billing.

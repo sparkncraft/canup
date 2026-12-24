@@ -807,6 +807,7 @@ describe('init command', () => {
       for (const [file, before] of Object.entries(added)) {
         const text = await readIn(projectDir, file);
         expect(text.startsWith(`${before}${NOTE_START}`)).toBe(true);
+        expect(text).toContain('node_modules/@canup/ui/docs/');
         expect(text).toContain('https://canup.link/llms.txt');
         expect(text.endsWith('<!-- END:canup -->\n')).toBe(true);
       }

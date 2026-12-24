@@ -1,6 +1,6 @@
 {
   "name": "@canup/ui",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Credits, payments, backend code and analytics for Canva apps: the React components and hooks.",
   "license": "MIT",
   "author": "Spark N Craft",
@@ -44,7 +44,8 @@
   },
   "files": [
     "dist",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "docs"
   ],
   "imports": {
     "#test/*": "./test/*"

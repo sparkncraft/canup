@@ -341,11 +341,7 @@ describe('actions run command', () => {
       expect(processMocks.log).toHaveBeenCalledWith(expect.stringContaining('2.5s'));
     });
 
-    test('errors when the action has no deployed code (track-only)', async ({
-      client,
-      output,
-      processMocks,
-    }) => {
+    test('a track-only action has no code to run', async ({ client, output, processMocks }) => {
       client.listActionsWithScript.mockResolvedValue([trackOnlyAction('observe')]);
 
       const { Command } = await import('commander');
@@ -357,9 +353,33 @@ describe('actions run command', () => {
 
       await program.parseAsync(['actions', 'run', 'observe'], { from: 'user' });
 
-      expect(output.error).toHaveBeenCalledWith("Action 'observe' has no deployed code to run.");
+      expect(output.error).toHaveBeenCalledWith(
+        'observe is track only: your Canva app runs it, so it has no code to run.',
+      );
       expect(processMocks.exit).toHaveBeenCalledWith(1);
       expect(client.testCode).not.toHaveBeenCalled();
+    });
+
+    test('an action with no code deployed yet says to deploy it', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      client.listActionsWithScript.mockResolvedValue([
+        { ...deployedAction('resize'), script: undefined, contentHash: null, deployed: false },
+      ]);
+
+      const { Command } = await import('commander');
+      const { registerActionsRunAction } = await import('../../commands/actions/run.js');
+
+      const program = new Command();
+      registerActionsRunAction(program.command('actions'));
+
+      await program.parseAsync(['actions', 'run', 'resize'], { from: 'user' });
+
+      expect(output.error).toHaveBeenCalledWith("Action 'resize' has no deployed code to run.");
+      expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('deploy resize'));
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
 
     test('errors when the action name is not in the app', async ({

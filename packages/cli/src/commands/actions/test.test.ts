@@ -165,6 +165,14 @@ function wrapperContext(wrapper: string): Record<string, unknown> {
   return JSON.parse(JSON.parse(literal ?? 'null') as string) as Record<string, unknown>;
 }
 
+const REMOTE_ACTION = {
+  id: 'act_1',
+  slug: 'nonexistent',
+  deployed: true,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+};
+
 describe('actions test command', () => {
   describe('remote test (--remote)', () => {
     test('sends code to API and displays success result', async ({
@@ -1226,13 +1234,48 @@ describe('actions test command', () => {
       expect(processMocks.exit).toHaveBeenNthCalledWith(1, 2);
     });
 
-    test('exits when action file is not found', async ({ output, processMocks }) => {
+    // With no file, what CanUp has under that name says what to do.
+    test.for([
+      [
+        'a track-only action',
+        [{ ...REMOTE_ACTION, language: null, contentHash: null }],
+        'nonexistent is track only: your Canva app runs it, so it has no code to test.',
+        'To run its code on CanUp instead',
+      ],
+      [
+        'an action with code on CanUp',
+        [{ ...REMOTE_ACTION, language: 'python', contentHash: 'abc' }],
+        'nonexistent has code on CanUp but no file in canup/actions/.',
+        'pull nonexistent',
+      ],
+      ['no action', [], 'No file for nonexistent in canup/actions/.', 'actions new nonexistent'],
+    ] as const)(
+      'with no file, names what to do for %s',
+      async ([, remote, message, next], { client, output, processMocks }) => {
+        mockExistsSync.mockReturnValue(false);
+        actionsDiscovery.resolveActionByName.mockReturnValue(null);
+        client.listActions.mockResolvedValue([...remote]);
+
+        await runTest('nonexistent');
+
+        expect(output.error).toHaveBeenCalledWith(message);
+        expect(output.hint).toHaveBeenCalledWith(expect.stringContaining(next));
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+      },
+    );
+
+    test('with no file and CanUp out of reach, says only the file is missing', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
       mockExistsSync.mockReturnValue(false);
       actionsDiscovery.resolveActionByName.mockReturnValue(null);
+      client.listActions.mockRejectedValue(new Error('fetch failed'));
 
       await runTest('nonexistent');
 
-      expect(output.error).toHaveBeenCalledWith(expect.stringContaining('Action not found'));
+      expect(output.error).toHaveBeenCalledWith('No file for nonexistent in canup/actions/.');
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
 
