@@ -1,7 +1,5 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, parse, resolve } from 'node:path';
-import { hint } from '../ui/output.js';
-import { CLI_COMMAND } from '../lib/command.js';
 
 /**
  * Project configuration file: canup/canup.json
@@ -84,14 +82,10 @@ export interface LoadedProject {
  * is the full path to the canup/ directory. The first canup/canup.json
  * found must be valid: a broken one throws {@link InvalidProjectConfigError}
  * instead of being skipped.
- *
- * If canup/canup.json is NOT found but a legacy root-level canup.json
- * is found, returns null and prints a migration hint.
  */
 export function loadProjectConfig(): LoadedProject | null {
   let dir = process.cwd();
   const root = parse(dir).root;
-  let legacyFound = false;
 
   while (true) {
     const canupDir = join(dir, CANUP_DIR);
@@ -101,18 +95,8 @@ export function loadProjectConfig(): LoadedProject | null {
       return { config: readProjectConfig(configPath), projectRoot: dir, canupDir };
     }
 
-    // Check for legacy canup.json at this level
-    const legacyPath = join(dir, CONFIG_FILE);
-    if (!legacyFound && existsSync(legacyPath)) {
-      legacyFound = true;
-    }
-
     if (dir === root) break;
     dir = resolve(dir, '..');
-  }
-
-  if (legacyFound) {
-    hint(`Found legacy canup.json. Run '${CLI_COMMAND} init' to migrate to canup/ folder.`);
   }
 
   return null;

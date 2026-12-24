@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { Option, type Command } from 'commander';
-import { assertLanguage } from '../../lib/options.js';
+import { LANGUAGE_CHOICES, type SourceLanguage, parseSourceLanguage } from '../../lib/options.js';
 import { requireClient, requireProject } from '../../config/require-project.js';
 import { getActionsDir } from '../../config/project-config.js';
 import { resolveActionByName } from '../../config/actions-discovery.js';
@@ -37,7 +37,7 @@ const PYTHON_TEMPLATE = (name: string) => `def handler(params, context):
 
     Args:
         params: JSON data from your app
-        context: Platform context (userId, brandId, appId, invocationId)
+        context: Platform context (userId, brandId, appId, runId)
 
     Returns:
         Any JSON-serializable value
@@ -45,17 +45,51 @@ const PYTHON_TEMPLATE = (name: string) => `def handler(params, context):
     return {"message": "Hello from ${name}!"}
 `;
 
-const NODEJS_TEMPLATE = (name: string) => `export async function handler(params, context) {
-  /**
-   * Process request from Canva App.
-   *
-   * @param {Object} params - JSON data from your app
-   * @param {Object} context - Platform context (userId, brandId, appId, invocationId)
-   * @returns {any} JSON-serializable value
-   */
+const JAVASCRIPT_TEMPLATE = (name: string) => `/**
+ * Runs when your app calls this action.
+ *
+ * @param {Record<string, unknown>} params What your app sent: the \`params\` of <ActionButton> or of run().
+ * @param {{ userId: string, brandId: string, appId: string, runId: string }} context Who ran it: the Canva user, their team and your app, and this run's ID, as \`npx @canup/cli actions logs\` lists it.
+ * @returns {Promise<unknown>} Any JSON value, which your app gets in onSuccess or from run().
+ */
+export async function handler(params, context) {
+  // A secret set with \`npx @canup/cli secrets set NAME\` is process.env.NAME,
+  // once this file starts with: import process from "node:process";
   return { message: "Hello from ${name}!" };
 }
 `;
+
+const TYPESCRIPT_TEMPLATE = (
+  name: string,
+) => `/** What your app sent: the \`params\` of <ActionButton> or of run(). */
+type Params = Record<string, unknown>;
+
+/** Who ran the action, and which run this is. */
+interface Context {
+  /** The Canva user who clicked. */
+  userId: string;
+  /** Their Canva team. Credits and plans belong to the team. */
+  brandId: string;
+  /** Your Canva app's ID. */
+  appId: string;
+  /** This run's ID, as \`npx @canup/cli actions logs\` lists it. */
+  runId: string;
+}
+
+/** Returns any JSON value, which your app gets in onSuccess or from run(). */
+export async function handler(params: Params, context: Context) {
+  // A secret set with \`npx @canup/cli secrets set NAME\` is process.env.NAME.
+  return { message: "Hello from ${name}!" };
+}
+`;
+
+/** Each language's file: its extension and what it starts with. */
+const NEW_FILES: Record<SourceLanguage, { extension: string; template: (name: string) => string }> =
+  {
+    typescript: { extension: '.ts', template: TYPESCRIPT_TEMPLATE },
+    javascript: { extension: '.js', template: JAVASCRIPT_TEMPLATE },
+    python: { extension: '.py', template: PYTHON_TEMPLATE },
+  };
 
 /**
  * Create a track-only action on CanUp: it has no file here, the Canva app runs
@@ -92,7 +126,7 @@ async function createTrackOnly(name: string): Promise<void> {
     reportAddedToPlans(name, result);
     hint(`Add <ActionButton action="${name}"> to your app; each click uses one credit.`);
     hint(
-      `To run its code on CanUp instead: \`${CLI_COMMAND} actions new ${name} --language nodejs\` (or python), then deploy it.`,
+      `To run its code on CanUp instead: \`${CLI_COMMAND} actions new ${name} --language typescript\` (or javascript, or python), then deploy it.`,
     );
   } catch (err) {
     spin.fail(creating);
@@ -111,7 +145,7 @@ export function registerActionsNewAction(actionsCommand: Command): void {
     )
     .option(
       '-l, --language <language>',
-      'Give it code on CanUp: a file to deploy, in nodejs or python',
+      `Give it code on CanUp: a file to deploy, in ${LANGUAGE_CHOICES}`,
     )
     // Track only is the default; the option stays for scripts written when it wasn't.
     .addOption(new Option('--track-only').conflicts('language').hideHelp())
@@ -134,15 +168,14 @@ export function registerActionsNewAction(actionsCommand: Command): void {
         return;
       }
 
-      assertLanguage(language);
+      const newFile = NEW_FILES[parseSourceLanguage(language)];
 
       const { canupDir, config } = requireProject();
       const actionsDir = getActionsDir(canupDir, config);
 
       mkdirSync(actionsDir, { recursive: true });
 
-      const extension = language === 'python' ? '.py' : '.js';
-      const filePath = join(actionsDir, name + extension);
+      const filePath = join(actionsDir, name + newFile.extension);
 
       if (existsSync(filePath)) {
         error(`Action file already exists: ${filePath}`);
@@ -150,13 +183,14 @@ export function registerActionsNewAction(actionsCommand: Command): void {
         process.exit(1);
       }
 
-      const template = language === 'python' ? PYTHON_TEMPLATE(name) : NODEJS_TEMPLATE(name);
-      writeFileSync(filePath, template);
+      writeFileSync(filePath, newFile.template(name));
       // A new file starts a new action, whatever an earlier one of that name was.
       forgetSynced(canupDir, name);
 
       success(`Created ${name}`);
       label('File', filePath);
-      hint(`Edit the handler, then run: ${CLI_COMMAND} actions test ${name}`);
+      hint(
+        `Edit the handler, test it with \`${CLI_COMMAND} actions test ${name}\`, then deploy it with \`${CLI_COMMAND} deploy ${name}\`.`,
+      );
     });
 }

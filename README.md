@@ -24,7 +24,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
 
    You can also create it in the [CanUp dashboard](https://canup.link/apps): your app's **Actions**, **New action**, type **Track only**.
 
-3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
+3. Put the components in your app. Each click uses one credit, then `onSuccess` runs your feature.
 
    ```tsx
    import { ActionButton, SubscriptionStatus } from '@canup/ui';
@@ -32,7 +32,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    function CaptionPanel() {
      return (
        <>
-         <ActionButton action="add-caption" onResult={() => addCaption()} variant="primary">
+         <ActionButton action="add-caption" onSuccess={() => addCaption()} variant="primary">
            Add caption
          </ActionButton>
          <SubscriptionStatus />
@@ -55,22 +55,22 @@ The [full quickstart](https://canup.link/docs/quickstart) has every screen and a
 
 ## Run code on CanUp
 
-An action can also run Python or Node.js code on CanUp, so the app needs no server of its own. Create it with the CLI, with `--language nodejs` or `--language python`:
+An action can also run TypeScript, JavaScript or Python code on CanUp, so the app needs no server of its own. Create it with the CLI, with `--language typescript`, `javascript` or `python`:
 
 ```sh
-npx @canup/cli actions new generate-text --language nodejs   # Creates canup/actions/generate-text.js
-npx @canup/cli actions test generate-text                     # Runs it on your machine
-npx @canup/cli deploy generate-text                           # Deploys it
+npx @canup/cli actions new generate-text --language typescript   # Creates canup/actions/generate-text.ts
+npx @canup/cli actions test generate-text                         # Runs it on your machine
+npx @canup/cli deploy generate-text                               # Deploys it
 ```
 
-`<ActionButton action="generate-text" params={{ prompt }} onResult={…}>` then runs it and hands you what it returned. [Run backend code](https://canup.link/docs/guides/run-backend-code) covers secrets and packages.
+`<ActionButton action="generate-text" params={{ prompt }} onSuccess={…}>` then runs it and hands you what it returned. [Run backend code](https://canup.link/docs/guides/run-backend-code) covers secrets and packages.
 
 ## Components and hooks
 
 | Export                 | What it does                                                                                                     |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `<ActionButton>`       | Runs an action on click, shows the credits used under it, and disables itself when they run out                  |
-| `<ActionCredits>`      | The credits used of one action's quota, when they refresh, and a link to get more once they run out              |
+| `<ActionCredits>`      | The credits used of one action's limit, when they refresh, and a link to get more once they run out              |
 | `<SubscriptionStatus>` | The user's plan: free, on trial, subscribed, past due, paused or unpaid, with the link to subscribe or manage it |
 | `useAction`            | Runs an action from your own UI, with its result, loading and error state                                        |
 | `useCredits`           | The live credits of one action                                                                                   |

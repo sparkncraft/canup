@@ -13,13 +13,16 @@ import { initTestEnvironment as initPlatform } from '@canva/platform/test';
 initUser();
 initPlatform();
 
+/** `ui` inside the full Canva provider stack: i18n + UI. Pass it to `rerender` too. */
+export function withCanva(ui: ReactElement): ReactElement {
+  return createElement(
+    TestAppI18nProvider,
+    null,
+    createElement(TestAppUiProvider, { enableAnimations: false, children: ui }),
+  );
+}
+
 /** Render with full Canva provider stack: i18n + UI. */
 export function renderWithCanva(ui: ReactElement) {
-  return render(
-    createElement(
-      TestAppI18nProvider,
-      null,
-      createElement(TestAppUiProvider, { enableAnimations: false, children: ui }),
-    ),
-  );
+  return render(withCanva(ui));
 }

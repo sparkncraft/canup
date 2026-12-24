@@ -1,7 +1,7 @@
 import { Button, Rows, Text } from '@canva/app-ui-kit';
-import type { CanupError } from '@canup/contracts';
+import type { CanupError } from '../errors.js';
 import { useIntl } from './i18n/use-intl.js';
-import { appMessages, loadMessages } from './i18n/messages.js';
+import { actionMessages, appMessages, loadMessages } from './i18n/messages.js';
 import { retryFailedQueries } from './query.js';
 import { useReportOnScreen } from './on-screen.js';
 
@@ -11,22 +11,48 @@ export function isAppUnavailable(error: CanupError): boolean {
 }
 
 /**
+ * The app has no action by this name: CanUp doesn't know it, or it isn't a
+ * valid name at all. Usually a typo in the app's code, so retrying can't help.
+ */
+export function isActionMissing(error: CanupError): boolean {
+  return error.code === 'ACTION_NOT_FOUND' || error.code === 'VALIDATION_ERROR';
+}
+
+/**
+ * A failure no retry can mend: the app or the action is gone, such as one
+ * deleted or renamed while the panel is open. It replaces what was loaded
+ * before, which would mislead, while any other failure keeps it.
+ */
+export function isLasting(error: CanupError | null | undefined): error is CanupError {
+  return error != null && (isAppUnavailable(error) || isActionMissing(error));
+}
+
+/**
  * What a monetization component shows when the status it needs failed to load:
- * that the app is gone, or a short failure line with a control that loads every
+ * that the app or the action is gone, or a short failure line with a control that loads every
  * failed status again. Placeholders return while the retry runs. When several
  * components fail at once, only the first shows its line: they share the cause,
  * and one retry covers them all.
  */
-export function LoadFailure({ error }: { error: CanupError }) {
+export function LoadFailure({
+  subject,
+  error,
+}: {
+  /** What failed to load, named in the failure line. */
+  subject: 'credits' | 'billing';
+  error: CanupError;
+}) {
   const intl = useIntl();
   const isFirst = useReportOnScreen('loadFailure');
 
   if (!isFirst) return null;
 
-  if (isAppUnavailable(error)) {
+  if (isAppUnavailable(error) || isActionMissing(error)) {
     return (
       <Text alignment="center" tone="secondary" size="small">
-        {intl.formatMessage(appMessages.unavailable)}
+        {intl.formatMessage(
+          isAppUnavailable(error) ? appMessages.unavailable : actionMessages.unavailable,
+        )}
       </Text>
     );
   }
@@ -34,7 +60,9 @@ export function LoadFailure({ error }: { error: CanupError }) {
   return (
     <Rows spacing="0" align="center">
       <Text alignment="center" tone="secondary" size="small">
-        {intl.formatMessage(loadMessages.failed)}
+        {intl.formatMessage(
+          subject === 'credits' ? loadMessages.creditsFailed : loadMessages.failed,
+        )}
       </Text>
       <Button
         variant="tertiary"

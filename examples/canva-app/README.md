@@ -10,6 +10,8 @@ A reference Canva app that demonstrates CanUp components in a realistic project 
 - [pnpm](https://pnpm.io/installation): the example uses `@canup/ui` from this repository (`packages/ui`), so it installs from the repository root as a pnpm workspace
 - A [Canva developer account](https://www.canva.dev/) and app created via `canva apps create`
 
+To start your own app from this one, copy the folder out of the repository: there `@canup/ui` installs from npm, with any package manager.
+
 ### Steps
 
 Run every command from the root of this repository.
@@ -73,7 +75,7 @@ import { ActionButton, SubscriptionStatus } from '@canup/ui';
 <ActionButton
   action="generate-text"
   params={{ prompt }}
-  onResult={async (result) => {
+  onSuccess={async (result) => {
     const { text } = result as { text: string };
     await addElement({ type: 'text', children: [text] });
   }}
@@ -86,31 +88,34 @@ import { ActionButton, SubscriptionStatus } from '@canup/ui';
 <SubscriptionStatus />
 ```
 
-`ActionButton` handles loading states and credit exhaustion automatically, shows the live credit balance directly below itself (it renders nothing when no credit limit is configured), and shows a short error alert when a run fails or `onResult` throws; pass `onError` to handle failed runs yourself instead, and catch inside `onResult` to handle your feature's own failures. `SubscriptionStatus` adds the account-level subscription and manage/subscribe surface.
+`ActionButton` handles loading states and credit exhaustion automatically, shows the live credit balance directly below itself (it renders nothing when no credit limit is configured), and shows a short error alert when a run fails or `onSuccess` throws; pass `onError` to handle failed runs yourself instead, and catch inside `onSuccess` to handle your feature's own failures. `SubscriptionStatus` adds the account-level subscription and manage/subscribe surface.
 
 Credit limits are set per plan in the [CanUp dashboard](https://canup.link): open your app, then **Plans**, edit a plan, and set its `generate-text` credits under **Action quotas**.
 
 ### Using hooks directly
 
 ```tsx
+import { Button } from '@canva/app-ui-kit';
 import { useAction, useCredits } from '@canup/ui';
 
-function MyComponent() {
-  const { execute, loading, error } = useAction('generate-text');
-  const { data, exhausted, refresh } = useCredits('generate-text');
+function GenerateButton() {
+  const { run, loading } = useAction<{ text: string }>('generate-text');
+  const { exhausted } = useCredits('generate-text');
 
-  const handleClick = async () => {
-    const result = await execute({ prompt: 'Hello' });
-    console.log(result);
+  const generate = async () => {
+    const { text } = await run({ prompt: 'Hello' });
+    await addElement({ type: 'text', children: [text] });
   };
 
   return (
-    <button onClick={handleClick} disabled={loading || exhausted}>
-      {loading ? 'Running...' : 'Execute Action'}
-    </button>
+    <Button variant="primary" onClick={generate} loading={loading} disabled={loading || exhausted}>
+      Generate Text
+    </Button>
   );
 }
 ```
+
+Each call to `run` runs the action and spends a credit, so keep your button disabled while `loading` is true, as above: a double click then runs it once. `run` rejects with a `CanupError` when the run fails; `ActionButton` shows that failure for you, a button of your own has to.
 
 ## Links
 

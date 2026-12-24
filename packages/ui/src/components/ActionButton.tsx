@@ -4,9 +4,10 @@ import { useAction } from '../hooks/use-action.js';
 import { useCredits } from '../hooks/use-credits.js';
 import { useIntl } from '../internal/i18n/use-intl.js';
 import { actionMessages, appMessages } from '../internal/i18n/messages.js';
-import { isAppUnavailable } from '../internal/load-failure.js';
+import { isAppUnavailable, isLasting } from '../internal/load-failure.js';
 import { ActionCredits } from './ActionCredits.js';
-import { type CanupError, toCanupError } from '@canup/contracts';
+import { toCanupError } from '@canup/contracts';
+import type { CanupError } from '../errors.js';
 
 type CanvaButtonProps = ComponentProps<typeof Button>;
 
@@ -17,44 +18,68 @@ export type ActionButtonProps<TResult = unknown> = DistributiveOmit<
   CanvaButtonProps,
   'onClick' | 'loading' | 'pressed'
 > & {
+  /** The action to run, by the name you deployed it with. */
   action: string;
+  /** What the action's code gets as `params`. */
   params?: Record<string, unknown>;
-  /** Fires synchronously when the user clicks, before the action runs. Useful for starting an external timer or progress UI. */
+  /** Called when the user clicks, before the action runs, such as to start a progress line of your own. */
   onStart?: () => void;
   /**
-   * Receives what the action's handler returned, and runs your feature. It can be async: the button stays busy until it
-   * ends, and if it throws or rejects, shows the failure alert and logs the cause. Type the result with `<ActionButton<MyResult> …>`; the SDK
-   * does not check it at run time.
+   * Called once a click has worked, with what the action's code returned (`null` for a track-only action), to run
+   * your feature. It can be async: the button stays busy until it ends, and if it throws or rejects, shows the
+   * failure alert and logs the cause. Type the result with `<ActionButton<MyResult> …>`; the SDK does not check it
+   * at run time.
    */
-  onResult?: (result: TResult) => unknown;
-  /** Replaces the default inline error alert and its console warning for a failed run. Not called when `onResult` fails. */
+  onSuccess?: (result: TResult) => unknown;
+  /**
+   * Called when a run fails, in place of the button's own error alert and console warning: show your
+   * own message. Not called when `onSuccess` fails. Out of credits needs none: the credits line says why.
+   */
   onError?: (error: CanupError) => void;
-  /** Fires after the action settles (success or error), once `onResult` has finished. Pair with `onStart` to bracket consumer-side loading state. */
+  /** Called after every run, whether it worked or failed, once `onSuccess` has finished. */
   onSettled?: () => void;
-  /** Renders `<ActionCredits action={action}>` directly below the button — the common action-panel layout as one drop-in, and the path that keeps the blocked-credits state compliant (status + a resolution CTA). On by default; pass `showCredits={false}` to render the button alone (the credit status still appears after a run is refused for lack of credits). */
+  /**
+   * Shows the action's credits under the button, as `<ActionCredits>` does, with the link to get more when
+   * they run out, as Canva's monetization guidelines ask. On by default. With `false`, the line still
+   * appears once a run is refused for lack of credits.
+   */
   showCredits?: boolean;
 };
 
-/** The request never reached the server: no HTTP status came back. */
-function isConnectionFailure(error: CanupError): boolean {
+/** No HTTP answer came back: no connection, a server or CDN that is down, or the time limit. */
+function isNoAnswer(error: CanupError): boolean {
   return error.code === 'TRANSPORT_ERROR' && error.httpStatus === undefined;
 }
 
 /**
- * What went wrong on the last click: the run, or the app's own `onResult` after
- * a run that worked.
+ * What went wrong on the last click: the run, the run while the browser was
+ * offline, or the app's own `onSuccess` after a run that worked.
  */
-type Failure = CanupError | typeof ON_RESULT_FAILED;
-const ON_RESULT_FAILED = 'onResult';
+type Failure = CanupError | typeof OFFLINE | typeof ON_SUCCESS_FAILED;
+const OFFLINE = 'offline';
+const ON_SUCCESS_FAILED = 'onSuccess';
+
+/**
+ * The run's failure as the user will read it. A request that got no answer is
+ * blamed on the user's connection only when the browser says it is offline:
+ * a server or CDN that is down fails the same way in the browser, and then the
+ * fault is not theirs. Decided once, when the run fails, so the sentence does
+ * not change under the user when the connection comes back.
+ */
+function failureOf(error: CanupError): Failure {
+  return isNoAnswer(error) && !navigator.onLine ? OFFLINE : error;
+}
 
 /** What the end-user reads for a failed click. */
 function failureMessage(failure: Failure) {
   // The feature didn't happen, whoever's code failed: the user can only retry.
-  if (failure === ON_RESULT_FAILED) return actionMessages.failed;
+  if (failure === ON_SUCCESS_FAILED) return actionMessages.failed;
+  if (failure === OFFLINE) return actionMessages.offline;
   if (isAppUnavailable(failure)) return appMessages.unavailable;
+  if (failure.code === 'ACTION_NOT_FOUND') return actionMessages.unavailable;
   // The app has used its runs of code for the month: a retry gets the same answer.
   if (failure.code === 'APP_MONTHLY_CAP_EXCEEDED') return appMessages.temporarilyUnavailable;
-  if (isConnectionFailure(failure)) return actionMessages.offline;
+  if (isNoAnswer(failure)) return actionMessages.unreachable;
   return actionMessages.failed;
 }
 
@@ -77,11 +102,28 @@ function warnActionFailed(action: string, error: CanupError): void {
   console.warn(`[canup] action "${action}" failed: ${error.code}: ${error.message}`);
 }
 
+/** Runs one of the app's callbacks; a failure goes to the console, so a bug in it never breaks the button. */
+function callSafely(name: string, action: string, callback: () => void): boolean {
+  try {
+    callback();
+    return true;
+  } catch (err) {
+    console.error(`[canup] ${name} for action "${action}" failed:`, err);
+    return false;
+  }
+}
+
+/**
+ * A Canva button that runs an action and spends one of the user's credits.
+ * It shows the run in progress, turns off when the credits run out, shows the
+ * credits under it, and says what went wrong in the user's language.
+ * https://canup.link/docs/reference/components
+ */
 export function ActionButton<TResult = unknown>({
   action,
   params,
   onStart,
-  onResult,
+  onSuccess,
   onError,
   onSettled,
   showCredits = true,
@@ -91,37 +133,47 @@ export function ActionButton<TResult = unknown>({
   ...rest
 }: ActionButtonProps<TResult>) {
   const { run, loading } = useAction<TResult>(action);
-  const { exhausted } = useCredits(action);
+  const { exhausted, error: creditsError } = useCredits(action);
+  // An action the app doesn't have, or an app CanUp no longer knows, can't run:
+  // the credit line says so, shown for it even when `showCredits` is off, and
+  // an earlier failure's alert gives way to it.
+  const gone = isLasting(creditsError);
   const [failure, setFailure] = useState<Failure | null>(null);
-  // An async `onResult` is part of the click: the button stays busy until the
+  // An async `onSuccess` is part of the click: the button stays busy until the
   // feature is done, so the user sees it working and can't spend a second credit.
   const [resultPending, setResultPending] = useState(false);
 
-  const latest = useRef({ params, onStart, onResult, onError, onSettled });
-  latest.current = { params, onStart, onResult, onError, onSettled };
+  const latest = useRef({ params, onStart, onSuccess, onError, onSettled });
+  latest.current = { params, onStart, onSuccess, onError, onSettled };
 
-  /** The run, then the app's `onResult`: each failure is reported as its own. */
+  /** The run, then the app's `onSuccess`: each failure is reported as its own. */
   const runAndHandle = useCallback(async () => {
     let result: TResult;
     try {
       result = await run(latest.current.params);
     } catch (err) {
       const error = toCanupError(err);
-      if (latest.current.onError) {
-        latest.current.onError(error);
+      const { onError } = latest.current;
+      // When the app's onError fails, the user still learns the run failed.
+      if (
+        onError &&
+        callSafely('onError', action, () => {
+          onError(error);
+        })
+      ) {
         return;
       }
       warnActionFailed(action, error);
-      setFailure(error);
+      setFailure(failureOf(error));
       return;
     }
     setResultPending(true);
     try {
-      await latest.current.onResult?.(result);
+      await latest.current.onSuccess?.(result);
     } catch (err) {
       // The run worked and its credit is spent, but the feature didn't happen.
-      console.error(`[canup] onResult for action "${action}" failed:`, err);
-      setFailure(ON_RESULT_FAILED);
+      console.error(`[canup] onSuccess for action "${action}" failed:`, err);
+      setFailure(ON_SUCCESS_FAILED);
     } finally {
       setResultPending(false);
     }
@@ -129,13 +181,21 @@ export function ActionButton<TResult = unknown>({
 
   // Sync handler (returns void) so it matches Canva's `Button.onClick` signature.
   // `onStart` fires synchronously; the run settles asynchronously after.
+  // A click while one is in flight is dropped: two clicks can land before the
+  // busy state renders, and each would spend a credit.
+  const inFlight = useRef(false);
   const handleClick = useCallback(() => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setFailure(null);
-    latest.current.onStart?.();
+    const { onStart } = latest.current;
+    if (onStart) callSafely('onStart', action, onStart);
     void runAndHandle().finally(() => {
-      latest.current.onSettled?.();
+      inFlight.current = false;
+      const { onSettled } = latest.current;
+      if (onSettled) callSafely('onSettled', action, onSettled);
     });
-  }, [runAndHandle]);
+  }, [action, runAndHandle]);
 
   // Canva's Button uses nested discriminated unions (pressed × size × variant)
   // that TypeScript cannot narrow through a variable (TS #41184). We reassemble
@@ -146,15 +206,15 @@ export function ActionButton<TResult = unknown>({
     onClick: handleClick,
     loading: loading || resultPending,
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- disabled=false should not override exhausted=true
-    disabled: disabled || exhausted,
+    disabled: disabled || exhausted || gone,
     children,
   } as CanvaButtonProps;
 
   // Out of credits is not a failure to retry: the credit status says why and
   // offers the resolution, so it shows even when `showCredits` is off.
-  const outOfCredits = failure !== ON_RESULT_FAILED && failure?.code === 'CREDITS_EXHAUSTED';
+  const outOfCredits = typeof failure !== 'string' && failure?.code === 'CREDITS_EXHAUSTED';
   const failureAlert =
-    failure && !outOfCredits ? (
+    failure && !outOfCredits && !gone ? (
       <ActionFailedAlert
         failure={failure}
         onDismiss={() => {
@@ -173,14 +233,16 @@ export function ActionButton<TResult = unknown>({
     );
   }
 
-  // The button stays the first child whether or not a failure shows below it,
+  // Running out of credits and a missing action are said by the credit line,
+  // which offers the way out; any other failure by its own alert.
+  const below = outOfCredits || gone ? <ActionCredits action={action} /> : failureAlert;
+
+  // The button stays the first child whether or not something shows below it,
   // so it is never remounted and keeps keyboard focus.
   return (
     <>
       <Button {...buttonProps} />
-      {failure ? (
-        <Box paddingTop="1u">{outOfCredits ? <ActionCredits action={action} /> : failureAlert}</Box>
-      ) : null}
+      {below ? <Box paddingTop="1u">{below}</Box> : null}
     </>
   );
 }

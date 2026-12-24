@@ -5,6 +5,7 @@ import type { CreditInterval, DeployActionResult, PlanStartingQuota } from '@can
 import { requireClient } from '../../config/require-project.js';
 import { getActionsDir } from '../../config/project-config.js';
 import {
+  DuplicateActionFilesError,
   discoverActions,
   resolveActionByName,
   type DiscoveredAction,
@@ -17,12 +18,14 @@ import {
   recordSynced,
   type SyncState,
 } from '../../config/sync-record.js';
+import { projectImportProblems } from '../../config/project-imports.js';
 import type { CanupClient } from '../../api-client.js';
 import { languageLabel, plural } from '../../lib/format.js';
 import { error, hint, label, success, info } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { withSpinner } from '../../ui/spinner.js';
 import { CLI_COMMAND } from '../../lib/command.js';
+import { installedPythonPackages } from './_shared.js';
 
 /** How a quota reads after its number: "3 in total", "10 a month". */
 const QUOTA_INTERVAL_WORDS: Record<CreditInterval, string> = {
@@ -50,7 +53,7 @@ export function reportAddedToPlans(slug: string, result: DeployActionResult): vo
   if (!result.addedToPlans?.length) return;
   info(
     `Added to your plans: ${result.addedToPlans.map(describeStartingQuota).join(', ')}. ` +
-      `Change it in the dashboard under Actions → ${slug} → Quotas.`,
+      `Change it in the dashboard under Actions → ${slug} → Credits.`,
   );
 }
 
@@ -68,6 +71,28 @@ function duplicateActionFiles(actions: DiscoveredAction[]): Map<string, string[]
     filesByName.set(name, [...(filesByName.get(name) ?? []), basename(filePath)]);
   }
   return new Map([...filesByName].filter(([, files]) => files.length > 1));
+}
+
+/**
+ * Say why each action that imports another file of the project can't be
+ * deployed: on CanUp it would run without that file. True when one does.
+ */
+async function reportProjectImports(
+  actions: DiscoveredAction[],
+  ctx: DeployContext,
+): Promise<boolean> {
+  const pythonPackages = actions.some((action) => action.language === 'python')
+    ? await installedPythonPackages(ctx.client, ctx.appId)
+    : undefined;
+  const problems: string[] = [];
+  for (const { filePath } of actions) {
+    const code = readFileSync(filePath, 'utf-8');
+    problems.push(...(await projectImportProblems(filePath, code, pythonPackages)));
+  }
+  problems.forEach((problem) => {
+    error(problem);
+  });
+  return problems.length > 0;
 }
 
 /**
@@ -164,7 +189,13 @@ async function deploySingle(name: string, actionsDir: string, ctx: DeployContext
   if (!action) {
     error(`Action not found in ${actionsDir}: ${name}`);
     hint('Available extensions: .py, .js, .ts, .mjs, .mts');
-    hint(`Create one with: ${CLI_COMMAND} actions new ${name} --language nodejs (or python)`);
+    hint(
+      `Create one with: ${CLI_COMMAND} actions new ${name} --language typescript (or javascript, or python)`,
+    );
+    process.exit(1);
+    return;
+  }
+  if (await reportProjectImports([action], ctx)) {
     process.exit(1);
     return;
   }
@@ -194,7 +225,9 @@ async function deployAll(actionsDir: string, ctx: DeployContext): Promise<void> 
 
   if (localActions.length === 0) {
     error('No action files found in ' + actionsDir);
-    hint(`Create one with: ${CLI_COMMAND} actions new <name> --language nodejs (or python)`);
+    hint(
+      `Create one with: ${CLI_COMMAND} actions new <name> --language typescript (or javascript, or python)`,
+    );
     process.exit(1);
     return;
   }
@@ -202,8 +235,12 @@ async function deployAll(actionsDir: string, ctx: DeployContext): Promise<void> 
   const duplicates = duplicateActionFiles(localActions);
   if (duplicates.size > 0) {
     for (const [name, files] of duplicates) {
-      error(`Found ${files.length} files for the action "${name}": ${files.join(', ')}. Keep one.`);
+      error(new DuplicateActionFilesError(name, files).message);
     }
+    process.exit(1);
+    return;
+  }
+  if (await reportProjectImports(localActions, ctx)) {
     process.exit(1);
     return;
   }

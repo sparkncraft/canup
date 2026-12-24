@@ -1,5 +1,7 @@
 import type { Command } from 'commander';
 import { requireClient } from '../../config/require-project.js';
+import { getActionsDir } from '../../config/project-config.js';
+import { discoverActions } from '../../config/actions-discovery.js';
 import { formatDate, languageLabel } from '../../lib/format.js';
 import { error, info, hint, formatTable } from '../../ui/output.js';
 import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
@@ -12,16 +14,34 @@ const TRACK_ONLY_LABEL = 'track only';
 export function registerActionsListAction(actionsCommand: Command): void {
   actionsCommand
     .command('list')
+    .alias('ls')
     .description('List all actions')
     .option('--json', JSON_OPTION_DESCRIPTION)
     .action(async (options: { json?: boolean }) => {
-      const { config, client } = requireClient();
+      const { config, canupDir, client } = requireClient();
 
       try {
-        const actions = await client.listActions(config.appId);
+        // An action holds no code on CanUp until its first deploy: its language
+        // is then its file's, as `status` says, and only one with neither is track only.
+        const localLanguage = new Map(
+          discoverActions(getActionsDir(canupDir, config)).map((a) => [a.name, a.language]),
+        );
+        const actions = (await client.listActions(config.appId)).map((action) => ({
+          ...action,
+          language: action.language ?? localLanguage.get(action.slug) ?? null,
+        }));
 
         if (options.json) {
-          printJson(actions);
+          printJson(
+            actions.map((action) => ({
+              name: action.slug,
+              // CanUp stores one runtime for JavaScript and TypeScript: `nodejs`.
+              runtime: action.language,
+              deployed: action.deployed,
+              createdAt: action.createdAt,
+              updatedAt: action.updatedAt,
+            })),
+          );
           return;
         }
 

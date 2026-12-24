@@ -6,9 +6,10 @@ import {
 } from './project-config.js';
 import { loadApiKey, loadCredentials } from '../auth/token-store.js';
 import { CanupClient } from '../api-client.js';
-import { UNAUTHENTICATED_HINTS } from '../ui/api-errors.js';
 import { error, hint } from '../ui/output.js';
 import { CLI_COMMAND } from '../lib/command.js';
+import { stripePageUrl } from '../lib/payments.js';
+import { API_KEY_ENV, APP_KEYS_PAGE, apiKeyFromEnv } from './api-key-env.js';
 
 /** The project config, or null when there is none; a broken one is reported and exits 1. */
 export function loadValidProjectConfig(): LoadedProject | null {
@@ -27,8 +28,8 @@ function requireProjectConfig(): LoadedProject {
   const project = loadValidProjectConfig();
 
   if (!project) {
-    error('No CanUp project found.');
-    hint(`Run \`${CLI_COMMAND} init\` to link this directory to a Canva App.`);
+    error('No CanUp app found in this folder.');
+    hint(`Run \`${CLI_COMMAND} init\` in your Canva app's folder to link it to CanUp.`);
     process.exit(1);
   }
 
@@ -38,8 +39,9 @@ function requireProjectConfig(): LoadedProject {
 /**
  * Guard function for commands that require an initialized project.
  *
- * Loads canup/canup.json and the stored API key. If either is missing or the
- * config is broken, prints a helpful error message and exits.
+ * Loads canup/canup.json and the API key: {@link API_KEY_ENV} when set, as in
+ * CI, else the one `init` stored. If either is missing or the config is
+ * broken, prints a helpful error message and exits.
  *
  * Returns the project config, API key, projectRoot, and canupDir on success.
  */
@@ -51,11 +53,13 @@ export function requireProject(): {
 } {
   const { config, projectRoot, canupDir } = requireProjectConfig();
 
-  const apiKey = loadApiKey(config.appId);
+  const apiKey = apiKeyFromEnv() ?? loadApiKey(config.appId);
 
   if (!apiKey) {
-    error('No API key found for this project.');
-    hint(`Run \`${CLI_COMMAND} init\` to set up authentication.`);
+    error('No API key found for this app.');
+    hint(
+      `Run \`${CLI_COMMAND} init\` to set up authentication. In CI, set ${API_KEY_ENV} to an API key from ${APP_KEYS_PAGE}.`,
+    );
     process.exit(1);
   }
 
@@ -88,9 +92,15 @@ export function requireAccountClient(): { config: ProjectConfig; client: CanupCl
   const { config } = requireProjectConfig();
   const credentials = loadCredentials();
 
+  // Said up front: in CI, a login would only send the developer back to the
+  // app's API key, which the API refuses here on purpose.
   if (!credentials) {
-    error('Not logged in.');
-    hint(UNAUTHENTICATED_HINTS.user);
+    error(
+      "Changing the Stripe connection needs you, logged in: an app's API key can't, so it doesn't run in CI.",
+    );
+    hint(
+      `Run \`${CLI_COMMAND} login\` first, or use your app's Stripe page in the dashboard: ${stripePageUrl(config.appId)}`,
+    );
     process.exit(1);
   }
 

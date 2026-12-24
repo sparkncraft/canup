@@ -49,7 +49,7 @@ describe('deps clear command', () => {
     await program.parseAsync(['deps', 'clear', '--language', 'ruby', '--yes'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith(
-      'Invalid language: "ruby". Must be "python" or "nodejs".',
+      'Invalid language: "ruby". Use typescript, javascript or python.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(2);
   });
@@ -90,7 +90,7 @@ describe('deps clear command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
     expect(output.hint).toHaveBeenCalledWith(
-      'Run `npx @canup/cli init` to create a new key for this project.',
+      'Run `npx @canup/cli init` to create a new key for this app.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });

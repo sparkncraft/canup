@@ -4,6 +4,7 @@ import { useCredits } from './use-credits.js';
 import { fetchCredits } from '../internal/api-client.js';
 import { queryClient, creditKey } from '../internal/query.js';
 import { acquire } from '../internal/realtime.js';
+import { CanupError } from '@canup/contracts';
 import type { CreditBalance } from '@canup/contracts';
 
 vi.mock('../internal/api-client.js', () => ({
@@ -46,7 +47,20 @@ describe('useCredits', () => {
     expect(result.current.loading).toBe(true);
     expect(result.current.exhausted).toBe(false);
     expect(result.current.error).toBeNull();
-    expect(typeof result.current.refresh).toBe('function');
+    expect(typeof result.current.refetch).toBe('function');
+    expect(result.current).not.toHaveProperty('refresh');
+  });
+
+  // An app may list it in a useEffect's dependencies: a new function on every
+  // render would run that effect, and load again, in a loop.
+  test('refetch is the same function on every render', async () => {
+    const { result, rerender } = renderHook(() => useCredits('my-action'));
+    const first = result.current.refetch;
+    await waitFor(() => {
+      expect(result.current.credits).not.toBeNull();
+    });
+    rerender();
+    expect(result.current.refetch).toBe(first);
   });
 
   test('fetches credits from server on mount and names their refresh date resetsAt', async () => {
@@ -54,7 +68,7 @@ describe('useCredits', () => {
 
     await waitFor(() => {
       expect(result.current.credits).toEqual({
-        quota: 100,
+        limit: 100,
         used: 10,
         remaining: 90,
         resetsAt: '2026-04-01T00:00:00Z',
@@ -66,7 +80,7 @@ describe('useCredits', () => {
     expect(result.current.loading).toBe(false);
   });
 
-  test('exhausted is true when remaining <= 0 and quota !== null', async () => {
+  test('exhausted is true when remaining <= 0 and limit !== null', async () => {
     const exhausted: CreditBalance = { ...mockBalance, remaining: 0, used: 100 };
     mockFetchCredits.mockResolvedValue(exhausted);
 
@@ -79,7 +93,7 @@ describe('useCredits', () => {
     expect(result.current.exhausted).toBe(true);
   });
 
-  test('exhausted is false when quota is null (free/unlimited action)', async () => {
+  test('exhausted is false when limit is null (free/unlimited action)', async () => {
     const freeAction: CreditBalance = { ...mockBalance, quota: null, remaining: 0 };
     mockFetchCredits.mockResolvedValue(freeAction);
 
@@ -92,7 +106,35 @@ describe('useCredits', () => {
     expect(result.current.exhausted).toBe(false);
   });
 
-  test('exhausted is true when remaining is negative (race condition safety)', async () => {
+  // A UI that shows "{remaining} left" or disables at 0 must not read an
+  // unlimited action as one with nothing left: the server reports 0 for it.
+  test('an action with no credit limit has no remaining count', async () => {
+    mockFetchCredits.mockResolvedValue({
+      ...mockBalance,
+      quota: null,
+      used: 0,
+      remaining: 0,
+      interval: null,
+      resetAt: null,
+    });
+
+    const { result } = renderHook(() => useCredits('my-action'));
+
+    await waitFor(() => {
+      expect(result.current.credits).toEqual({
+        used: 0,
+        limit: null,
+        remaining: null,
+        interval: null,
+        resetsAt: null,
+      });
+    });
+    expect(result.current.exhausted).toBe(false);
+  });
+
+  // Two runs that pass the check together can spend one credit more than the
+  // quota; the count a UI shows still stops at 0.
+  test('a balance spent past the quota counts 0 left and is exhausted', async () => {
     const negative: CreditBalance = { ...mockBalance, remaining: -1, used: 101 };
     mockFetchCredits.mockResolvedValue(negative);
 
@@ -102,10 +144,11 @@ describe('useCredits', () => {
       expect(result.current.credits).toBeTruthy();
     });
 
+    expect(result.current.credits!.remaining).toBe(0);
     expect(result.current.exhausted).toBe(true);
   });
 
-  test('refresh() triggers a refetch from server', async () => {
+  test('refetch() loads the balance again', async () => {
     const { result } = renderHook(() => useCredits('my-action'));
 
     await waitFor(() => {
@@ -117,7 +160,7 @@ describe('useCredits', () => {
     const refreshed: CreditBalance = { ...mockBalance, used: 20, remaining: 80 };
     mockFetchCredits.mockResolvedValue(refreshed);
 
-    result.current.refresh();
+    result.current.refetch();
 
     await waitFor(() => {
       expect(mockFetchCredits.mock.calls.length).toBeGreaterThan(callsBefore);
@@ -145,6 +188,34 @@ describe('useCredits', () => {
     expect(result.current.error).not.toBeNull();
     expect(result.current.error!.code).toBe('TRANSPORT_ERROR');
     expect(result.current.error!.message).toBe('Network error');
+  });
+
+  // A failed load must reach the developer: a mistyped action name otherwise
+  // shows nothing but a disabled button. Once per action and cause, not on
+  // every retry or every mounted counter.
+  test('a failed load is logged once per action, naming the action and the cause', async () => {
+    using warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockFetchCredits.mockRejectedValue(
+      new CanupError('ACTION_NOT_FOUND', "Action 'genrate' not found", 404),
+    );
+
+    const first = renderHook(() => useCredits('genrate'));
+    renderHook(() => useCredits('genrate'));
+    // The query retries once before it fails.
+    await waitFor(
+      () => {
+        expect(first.result.current.error).not.toBeNull();
+      },
+      { timeout: 5000 },
+    );
+    first.result.current.refetch();
+    await waitFor(() => {
+      expect(mockFetchCredits.mock.calls.length).toBeGreaterThan(1);
+    });
+
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      `[canup] couldn't load the credits of action "genrate": ACTION_NOT_FOUND: Action 'genrate' not found`,
+    );
   });
 
   test('live updates land via the credit cache (realtime.ts writes it, the hook reads it)', async () => {

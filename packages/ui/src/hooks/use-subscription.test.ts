@@ -1,10 +1,11 @@
 import { describe, expect, test as baseTest, vi } from 'vitest';
-import { renderHook, waitFor, cleanup } from '@testing-library/react';
+import { renderHook, waitFor, cleanup, act } from '@testing-library/react';
 import { getPlatformInfo } from '@canva/platform';
 import { useSubscription } from './use-subscription.js';
+import { GRACE_END_RELOAD_DELAY_MS } from '../internal/subscription-state.js';
 import { fetchCustomer } from '../internal/api-client.js';
 import { openBilling } from '../internal/billing.js';
-import { queryClient, customerKey } from '../internal/query.js';
+import { queryClient, customerKey, allCreditsKey } from '../internal/query.js';
 import { acquire } from '../internal/realtime.js';
 import type { Customer } from '@canup/contracts';
 
@@ -68,7 +69,21 @@ describe('useSubscription', () => {
     expect(result.current.openBilling).toBe(openBilling);
     expect(result.current.loading).toBe(true);
     expect(result.current.error).toBeNull();
-    expect(typeof result.current.refresh).toBe('function');
+    expect(typeof result.current.refetch).toBe('function');
+    expect(result.current).not.toHaveProperty('refresh');
+  });
+
+  // An app may list it in a useEffect's dependencies: a new function on every
+  // render would run that effect, and load again, in a loop.
+  test('refetch and openBilling are the same functions on every render', async () => {
+    const { result, rerender } = renderHook(() => useSubscription());
+    const { refetch, openBilling } = result.current;
+    await waitFor(() => {
+      expect(result.current.appName).toBe('Acme');
+    });
+    rerender();
+    expect(result.current.refetch).toBe(refetch);
+    expect(result.current.openBilling).toBe(openBilling);
   });
 
   test('fetches the subscription on mount and exposes its fields', async () => {
@@ -149,7 +164,7 @@ describe('useSubscription', () => {
     mockFetchCustomer.mockResolvedValue({
       ...mockCustomer,
       subscriptionStatus: 'past_due',
-      graceEndsAt: '2026-07-08T00:00:00Z',
+      graceEndsAt: '2099-07-08T00:00:00Z',
     });
 
     const { result } = renderHook(() => useSubscription());
@@ -157,10 +172,131 @@ describe('useSubscription', () => {
     await waitFor(() => {
       expect(result.current.status).toBe('past_due');
     });
-    expect(result.current.graceEndsAt).toBe('2026-07-08T00:00:00Z');
+    expect(result.current.graceEndsAt).toBe('2099-07-08T00:00:00Z');
   });
 
-  test('refresh() triggers a refetch from server', async () => {
+  test.for([
+    ['active', null, true],
+    ['trialing', null, true],
+    ['past_due', 'in its grace', true],
+    ['past_due', 'after its grace', false],
+    ['paused', null, false],
+    ['unpaid', null, false],
+    ['none', null, false],
+  ] as const)('hasPaidPlan for %s %s is %s', async ([subscriptionStatus, grace, paid]) => {
+    const graceEndsAt =
+      grace == null
+        ? null
+        : new Date(
+            Date.now() + (grace === 'in its grace' ? 86_400_000 : -86_400_000),
+          ).toISOString();
+    mockFetchCustomer.mockResolvedValue({ ...mockCustomer, subscriptionStatus, graceEndsAt });
+
+    const { result } = renderHook(() => useSubscription());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.hasPaidPlan).toBe(paid);
+  });
+
+  test('a past-due subscription whose grace has ended is unpaid', async () => {
+    mockFetchCustomer.mockResolvedValue({
+      ...mockCustomer,
+      subscriptionStatus: 'past_due',
+      graceEndsAt: new Date(Date.now() - 1000).toISOString(),
+    });
+
+    const { result } = renderHook(() => useSubscription());
+
+    await waitFor(() => {
+      expect(result.current.status).toBe('unpaid');
+    });
+    expect(result.current.hasPaidPlan).toBe(false);
+  });
+
+  // CanUp sends no event when a grace period runs out, so the hook turns to
+  // unpaid by itself at that moment.
+  test('the grace running out while the app is open turns the status to unpaid', async () => {
+    mockFetchCustomer.mockResolvedValue({
+      ...mockCustomer,
+      subscriptionStatus: 'past_due',
+      graceEndsAt: new Date(Date.now() + 300).toISOString(),
+    });
+
+    const { result } = renderHook(() => useSubscription());
+
+    await waitFor(() => {
+      expect(result.current.status).toBe('past_due');
+    });
+    expect(result.current.hasPaidPlan).toBe(true);
+    const callsBefore = mockFetchCustomer.mock.calls.length;
+    await waitFor(
+      () => {
+        expect(result.current.status).toBe('unpaid');
+      },
+      { timeout: 2000 },
+    );
+    expect(result.current.hasPaidPlan).toBe(false);
+    expect(mockFetchCustomer.mock.calls.length).toBe(callsBefore);
+  });
+
+  // The credits an action gives depend on the plan, so they load again with
+  // the subscription once the grace is over. The reload waits a moment past
+  // graceEndsAt: a device clock a few seconds ahead of CanUp's would otherwise
+  // ask while CanUp still grants the paid plan, and keep its credits.
+  test('the subscription and the credits load again a moment after the grace ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      mockFetchCustomer.mockResolvedValue({
+        ...mockCustomer,
+        subscriptionStatus: 'past_due',
+        graceEndsAt: new Date(Date.now() + 1000).toISOString(),
+      });
+      using invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+      const { result } = renderHook(() => useSubscription());
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(result.current.status).toBe('past_due');
+
+      await act(() => vi.advanceTimersByTimeAsync(1001));
+      expect(result.current.status).toBe('unpaid');
+      expect(invalidate).not.toHaveBeenCalled();
+
+      await act(() => vi.advanceTimersByTimeAsync(GRACE_END_RELOAD_DELAY_MS));
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: customerKey() });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: allCreditsKey() });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a subscription whose grace ended before it loaded is not loaded again', async () => {
+    mockFetchCustomer.mockResolvedValue({
+      ...mockCustomer,
+      subscriptionStatus: 'past_due',
+      graceEndsAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    using invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => {
+      expect(result.current.status).toBe('unpaid');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(mockFetchCustomer).toHaveBeenCalledOnce();
+  });
+
+  test('hasPaidPlan is false until the subscription loads', () => {
+    mockFetchCustomer.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useSubscription());
+
+    expect(result.current.hasPaidPlan).toBe(false);
+  });
+
+  test('refetch() loads the subscription again', async () => {
     const { result } = renderHook(() => useSubscription());
 
     await waitFor(() => {
@@ -168,15 +304,15 @@ describe('useSubscription', () => {
     });
 
     const callsBefore = mockFetchCustomer.mock.calls.length;
-    mockFetchCustomer.mockResolvedValue({ ...mockCustomer, subscriptionStatus: 'past_due' });
+    mockFetchCustomer.mockResolvedValue({ ...mockCustomer, subscriptionStatus: 'trialing' });
 
-    result.current.refresh();
+    result.current.refetch();
 
     await waitFor(() => {
       expect(mockFetchCustomer.mock.calls.length).toBeGreaterThan(callsBefore);
     });
     await waitFor(() => {
-      expect(result.current.status).toBe('past_due');
+      expect(result.current.status).toBe('trialing');
     });
   });
 

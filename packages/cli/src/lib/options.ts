@@ -14,10 +14,24 @@ export function parsePositiveInteger(value: string): number {
   return parsed;
 }
 
-/** Validate the `--language` option, exiting with a message on anything else. */
-export function assertLanguage(language: string): asserts language is Language {
-  if (language !== 'python' && language !== 'nodejs') {
-    error(`Invalid language: "${language}". Must be "python" or "nodejs".`);
-    process.exit(USAGE_ERROR_EXIT_CODE);
-  }
+/** The language of an action's file, as `--language` takes it. */
+export type SourceLanguage = 'typescript' | 'javascript' | 'python';
+
+/** The values `--language` takes, for help texts and messages. */
+export const LANGUAGE_CHOICES = 'typescript, javascript or python';
+
+/**
+ * Reads the `--language` option, exiting with a message on anything else.
+ * `nodejs`, the runtime's name, still means JavaScript.
+ */
+export function parseSourceLanguage(value: string): SourceLanguage {
+  if (value === 'nodejs') return 'javascript';
+  if (value === 'typescript' || value === 'javascript' || value === 'python') return value;
+  error(`Invalid language: "${value}". Use ${LANGUAGE_CHOICES}.`);
+  process.exit(USAGE_ERROR_EXIT_CODE);
+}
+
+/** The runtime CanUp runs a file of this language on: TypeScript and JavaScript share Node.js. */
+export function runtimeOf(language: SourceLanguage): Language {
+  return language === 'python' ? 'python' : 'nodejs';
 }

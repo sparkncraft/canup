@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import open from 'open';
 import {
   LOGIN_TIMEOUT_MINUTES,
+  LoginNeedsBrowserError,
   startCallbackServer,
   type AuthorizationCallback,
 } from './oauth-server.js';
@@ -14,6 +15,15 @@ import { DEFAULT_CANUP_URL } from '@canup/contracts';
 import { info, success, warn } from '../ui/output.js';
 
 const STATE_NONCE_BYTES = 16;
+
+/** Values of `CI` that say it isn't a CI run, as some setups write it. */
+const NOT_CI_VALUES: ReadonlySet<string> = new Set(['', 'false', '0']);
+
+/** True on a CI runner: every common one sets `CI`. */
+const isCiRun = (): boolean => {
+  const ci = process.env.CI;
+  return ci !== undefined && !NOT_CI_VALUES.has(ci.toLowerCase());
+};
 
 /**
  * Perform the full OAuth login flow (authorization code with PKCE):
@@ -28,9 +38,12 @@ const STATE_NONCE_BYTES = 16;
  * 5. Save credentials and print "Logged in as <email>."
  * 6. Revoke the key this login replaces on this machine, best effort.
  *
- * Returns the saved credentials for callers/tests that want them.
+ * Returns the saved credentials for callers/tests that want them. In a CI run
+ * it throws {@link LoginNeedsBrowserError} at once, rather than wait for a
+ * browser nobody will open.
  */
 export async function performLogin(): Promise<UserCredentials> {
+  if (isCiRun()) throw new LoginNeedsBrowserError();
   const apiUrl = process.env.CANUP_URL ?? DEFAULT_CANUP_URL;
   const previous = loadCredentials();
   const host = osHostname();

@@ -157,16 +157,17 @@ describe('resolveActionByName', () => {
     });
   });
 
-  test('respects search order (.py before .js when both exist)', ({ tempDir }) => {
+  // Two files for one action: picking one silently could deploy, test or
+  // delete the wrong code, so every command that resolves a name refuses.
+  test('two files for one action name throw, naming both', ({ tempDir }) => {
     const actionsDir = join(tempDir, 'actions');
     mkdirSync(actionsDir);
-    writeFileSync(join(actionsDir, 'dual.py'), '');
     writeFileSync(join(actionsDir, 'dual.js'), '');
+    writeFileSync(join(actionsDir, 'dual.ts'), '');
 
-    const result = resolveActionByName(actionsDir, 'dual');
-    expect(result).not.toBeNull();
-    expect(result!.filePath).toBe(join(actionsDir, 'dual.py'));
-    expect(result!.language).toBe('python');
+    expect(() => resolveActionByName(actionsDir, 'dual')).toThrow(
+      'Found 2 files for the action "dual": dual.js, dual.ts. Keep one.',
+    );
   });
 
   test('resolves .ts, .mjs, .mts correctly', ({ tempDir }) => {

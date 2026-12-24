@@ -1,41 +1,47 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isActionFailureType, type TestErrorDetail, type TestResult } from '@canup/contracts';
+import type { CanupClient } from '../../api-client.js';
 import { USAGE_ERROR_EXIT_CODE } from '../../lib/exit-codes.js';
 import { error, dim } from '../../ui/output.js';
 import { createSpinner } from '../../ui/spinner.js';
 import { formatDuration } from '../../lib/format.js';
 
+/** The params the messages about `--params` show as an example. */
+const EXAMPLE_PARAMS = '{"prompt":"hello"}';
+
 /**
- * Parse the `--params` option: an inline JSON string, a path to a JSON file,
- * or empty (`{}`). Exits with a helpful message on malformed input.
+ * Parse the `--params` option: an inline JSON object, a path to a file holding
+ * one, or empty (`{}`). A run's params reach the action as an object, and CanUp
+ * refuses anything else, so any other JSON is refused here too. Exits with a
+ * usage error on malformed input.
  */
-export function parseParams(paramsArg?: string): unknown {
+export function parseParams(paramsArg?: string): Record<string, unknown> {
   if (!paramsArg) return {};
 
   const trimmed = paramsArg.trim();
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    try {
-      return JSON.parse(trimmed);
-    } catch {
-      error('Invalid --params: failed to parse JSON string.');
-      process.exit(USAGE_ERROR_EXIT_CODE);
-    }
-  }
-
-  // Try as file path
+  const looksLikeJson = trimmed.startsWith('{') || trimmed.startsWith('[');
   const filePath = resolve(trimmed);
-  if (existsSync(filePath)) {
-    try {
-      const content = readFileSync(filePath, 'utf-8');
-      return JSON.parse(content);
-    } catch {
-      error(`Invalid --params: failed to parse JSON from file ${trimmed}`);
-      process.exit(USAGE_ERROR_EXIT_CODE);
-    }
+  const fromFile = !looksLikeJson && existsSync(filePath);
+  let value: unknown;
+  try {
+    value = JSON.parse(fromFile ? readFileSync(filePath, 'utf-8') : trimmed);
+  } catch {
+    if (fromFile) return refuseParams(`failed to parse JSON from file ${trimmed}`);
+    if (looksLikeJson) return refuseParams('failed to parse JSON string.');
+    return refuseParams(
+      `there is no file ${trimmed}. Give a JSON object, such as '${EXAMPLE_PARAMS}', or the path of a file holding one.`,
+    );
   }
 
-  error('Invalid --params: must be a JSON string or path to a JSON file.');
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return refuseParams(`must be a JSON object, like '${EXAMPLE_PARAMS}'.`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function refuseParams(problem: string): never {
+  error(`Invalid --params: ${problem}`);
   process.exit(USAGE_ERROR_EXIT_CODE);
 }
 
@@ -126,4 +132,21 @@ function stackWithoutHeader(stackTrace: string, header: string): string {
   if (stack.startsWith(`${header}\n`)) return stack.slice(header.length + 1);
   if (stack.endsWith(`\n${header}`)) return stack.slice(0, -(header.length + 1));
   return stack;
+}
+
+/**
+ * The Python packages the app installs on CanUp, which an action's
+ * `import` gets even when another action has the same name; none when they
+ * can't be read.
+ */
+export async function installedPythonPackages(
+  client: CanupClient,
+  appId: string,
+): Promise<Set<string>> {
+  try {
+    const { packages } = await client.listDeps(appId, 'python');
+    return new Set(packages.map((pkg) => pkg.name));
+  } catch {
+    return new Set();
+  }
 }

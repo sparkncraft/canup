@@ -1,5 +1,7 @@
 import { describe, expect, test as baseTest, vi } from 'vitest';
-import { screen, cleanup } from '@testing-library/react';
+import { screen, cleanup, render } from '@testing-library/react';
+import { IntlProvider } from 'react-intl';
+import { TestAppUiProvider } from '@canva/app-ui-kit';
 import { renderWithCanva } from '#test/setup/ui.js';
 import { ActionCredits } from './ActionCredits.js';
 import { useCredits } from '../hooks/use-credits.js';
@@ -38,7 +40,7 @@ const LOGIN_URL = 'https://billing.example.com/p/login/abc';
 
 function credits(over: Partial<Credits> = {}): ReturnType<typeof useCredits> {
   const balance: Credits = {
-    quota: 100,
+    limit: 100,
     used: 88,
     remaining: 12,
     resetsAt: null,
@@ -49,9 +51,9 @@ function credits(over: Partial<Credits> = {}): ReturnType<typeof useCredits> {
     credits: balance,
     loading: false,
     // Mirror the real hook's derivation so the stub stays faithful.
-    exhausted: balance.quota !== null && balance.remaining <= 0,
+    exhausted: balance.remaining === 0,
     error: null,
-    refresh: vi.fn(),
+    refetch: vi.fn(),
   };
 }
 
@@ -84,7 +86,7 @@ function customer({
       : null,
     loading,
     error,
-    refresh: vi.fn(),
+    refetch: vi.fn(),
   };
 }
 
@@ -124,6 +126,57 @@ describe('ActionCredits', () => {
       expect(screen.queryByText(/daily|weekly|monthly|lifetime/)).toBeNull();
     },
   );
+
+  test.for([
+    ['monthly', 'Used 0 of 1 Acme monthly credit'],
+    ['lifetime', 'Used 0 of 1 Acme credit'],
+  ] as const)('a quota of one credit says credit, not credits (%s)', ([interval, text]) => {
+    mockUseCredits.mockReturnValue(credits({ limit: 1, used: 0, remaining: 1, interval }));
+    renderWithCanva(<ActionCredits action="generate" />);
+    expect(screen.getByText(/^Used /).textContent).toBe(text);
+  });
+
+  test('large counts are grouped as the locale writes them', () => {
+    mockUseCredits.mockReturnValue(credits({ limit: 1_000_000, used: 1234, remaining: 998_766 }));
+    renderWithCanva(<ActionCredits action="generate" />);
+    expect(screen.getByText(/^Used /).textContent).toBe(
+      'Used 1,234 of 1,000,000 Acme monthly credits',
+    );
+  });
+
+  // Canva's locales, as Canva sends them. The noun agrees with the number next
+  // to it, by each language's plural rules: the quota in most languages, the
+  // credits used in Italian and French ("3 crediti su 10"). Polish and Romanian
+  // have more than two forms.
+  test.for([
+    ['pl-PL', 0, 1, 'Wykorzystano 0 z 1 miesięcznego kredytu Acme'],
+    ['pl-PL', 0, 3, 'Wykorzystano 0 z 3 miesięcznych kredytów Acme'],
+    ['pl-PL', 0, 5, 'Wykorzystano 0 z 5 miesięcznych kredytów Acme'],
+    ['ro-RO', 0, 1, 'Ai folosit 0 din 1 credit Acme lunar'],
+    ['ro-RO', 0, 2, 'Ai folosit 0 din 2 credite Acme lunare'],
+    ['ro-RO', 0, 20, 'Ai folosit 0 din 20 de credite Acme lunare'],
+    ['fr-FR', 0, 1, 'Vous avez utilisé 0 crédit Acme mensuel sur 1'],
+    ['fr-FR', 3, 10, 'Vous avez utilisé 3 crédits Acme mensuels sur 10'],
+    ['it-IT', 1, 10, 'Hai usato 1 credito mensile Acme su 10'],
+    ['it-IT', 3, 10, 'Hai usato 3 crediti mensili Acme su 10'],
+    ['it-IT', 0, 1, 'Hai usato 0 crediti mensili Acme su 1'],
+    ['es-ES', 0, 1, 'Has usado 0 de 1 crédito mensual de Acme'],
+    ['es-ES', 0, 1_000_000, 'Has usado 0 de 1.000.000 de créditos mensuales de Acme'],
+    ['pt-BR', 0, 1, 'Você usou 0 de 1 crédito mensal do Acme'],
+    ['de-DE', 0, 1_000_000, '0 von 1.000.000 monatlichen Acme-Credits verbraucht'],
+    ['nl-NL', 0, 1, '0 van 1 maandelijkse Acme-credit gebruikt'],
+    ['sv-SE', 0, 1, 'Du har använt 0 av 1 månatlig Acme-kredit'],
+  ] as const)('in %s, %i of %i reads "%s"', ([locale, used, quota, text]) => {
+    mockUseCredits.mockReturnValue(credits({ limit: quota, used, remaining: quota - used }));
+    const { container } = render(
+      <IntlProvider locale={locale}>
+        <TestAppUiProvider>
+          <ActionCredits action="generate" />
+        </TestAppUiProvider>
+      </IntlProvider>,
+    );
+    expect(container.textContent).toBe(text);
+  });
 
   test('exhausted and unsubscribed still shows Get more credits', () => {
     mockUseCredits.mockReturnValue(
@@ -237,7 +290,7 @@ describe('ActionCredits', () => {
   });
 
   test('renders nothing for a pure-subscription action (quota null)', () => {
-    mockUseCredits.mockReturnValue(credits({ quota: null }));
+    mockUseCredits.mockReturnValue(credits({ limit: null }));
     renderWithCanva(<ActionCredits action="generate" />);
     expect(screen.queryByText(/credits/)).toBeNull();
   });
@@ -262,7 +315,7 @@ describe('ActionCredits', () => {
       error: new CanupError('INTERNAL_ERROR', 'boom', 500),
     });
     renderWithCanva(<ActionCredits action="generate" />);
-    expect(screen.getByText("Couldn't load billing details.")).toBeTruthy();
+    expect(screen.getByText("Couldn't load your credits.")).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
@@ -272,7 +325,7 @@ describe('ActionCredits', () => {
       customer({ loaded: false, error: new CanupError('TRANSPORT_ERROR', 'Failed to fetch') }),
     );
     renderWithCanva(<ActionCredits action="generate" />);
-    expect(screen.getByText("Couldn't load billing details.")).toBeTruthy();
+    expect(screen.getByText("Couldn't load your credits.")).toBeTruthy();
   });
 
   test('an app CanUp no longer knows says so', () => {
@@ -288,12 +341,41 @@ describe('ActionCredits', () => {
   });
 
   test('an action without a credit limit renders nothing, even if the customer failed', () => {
-    mockUseCredits.mockReturnValue(credits({ quota: null }));
+    mockUseCredits.mockReturnValue(credits({ limit: null }));
     mockUseCustomer.mockReturnValue(
       customer({ loaded: false, error: new CanupError('INTERNAL_ERROR', 'boom', 500) }),
     );
     renderWithCanva(<ActionCredits action="generate" />);
-    expect(screen.queryByText("Couldn't load billing details.")).toBeNull();
+    expect(screen.queryByText("Couldn't load your credits.")).toBeNull();
+  });
+
+  // Deleted or renamed while the panel is open: the next refresh says so, and
+  // no retry can bring it back, so the last balance would mislead.
+  test.for([
+    [
+      'the action',
+      new CanupError('ACTION_NOT_FOUND', "Action 'generate' not found", 404),
+      "This feature isn't available.",
+    ],
+    [
+      'the app',
+      new CanupError('APP_NOT_FOUND', 'App not found', 404),
+      'This app is no longer available.',
+    ],
+  ] as const)('%s gone at a refresh replaces the last balance', ([, error, text]) => {
+    mockUseCredits.mockReturnValue({ ...credits(), error });
+    renderWithCanva(<ActionCredits action="generate" />);
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText(/^Used /)).toBeNull();
+  });
+
+  test('the app gone at a refresh of the customer replaces the last balance', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({ error: new CanupError('APP_NOT_FOUND', 'App not found', 404) }),
+    );
+    renderWithCanva(<ActionCredits action="generate" />);
+    expect(screen.getByText('This app is no longer available.')).toBeTruthy();
+    expect(screen.queryByText(/^Used /)).toBeNull();
   });
 
   test('a failed background refresh keeps the last balance', () => {
@@ -306,6 +388,6 @@ describe('ActionCredits', () => {
     );
     renderWithCanva(<ActionCredits action="generate" />);
     expect(screen.getByText(/^Used /)).toBeTruthy();
-    expect(screen.queryByText("Couldn't load billing details.")).toBeNull();
+    expect(screen.queryByText("Couldn't load your credits.")).toBeNull();
   });
 });

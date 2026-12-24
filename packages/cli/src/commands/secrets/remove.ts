@@ -5,24 +5,25 @@ import { success, error, warn } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { confirmDestructive, YES_OPTION_DESCRIPTION } from '../../ui/prompts.js';
 
-export function registerSecretsDeleteAction(secretsCommand: Command): void {
+export function registerSecretsRemoveAction(secretsCommand: Command): void {
   secretsCommand
-    .command('delete <name>')
-    .description('Delete a secret')
-    .option('--yes', YES_OPTION_DESCRIPTION)
+    .command('remove <name>')
+    .aliases(['rm', 'delete'])
+    .description('Remove a secret')
+    .option('-y, --yes', YES_OPTION_DESCRIPTION)
     .action(async (name: string, options: { yes?: boolean }) => {
       const { config, client } = requireClient();
 
-      if (!(await confirmDestructive(`Delete the secret "${name}"?`, options))) return;
+      if (!(await confirmDestructive(`Remove the secret "${name}"?`, options))) return;
 
       try {
         const result = await client.deleteSecret(config.appId, name);
 
-        success(`Deleted ${name}`);
+        success(`Removed ${name}`);
 
         if (!result.synced) {
           warn(
-            'Deleted, but running actions have not picked up the change yet. It applies with your next secrets change.',
+            'Removed, but running actions have not picked up the change yet. It applies with your next secrets change.',
           );
         }
       } catch (err) {

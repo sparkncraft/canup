@@ -2,7 +2,7 @@ import { describe, expect, vi } from 'vitest';
 import { CanupError } from '@canup/contracts';
 import { test } from '#test/fixtures.js';
 import { readmeCommandDescription } from '#test/workspace.js';
-import { LoginCancelledError } from '../auth/oauth-server.js';
+import { LoginCancelledError, LoginNeedsBrowserError } from '../auth/oauth-server.js';
 
 const { mockPerformLogin } = vi.hoisted(() => ({
   mockPerformLogin: vi.fn(),
@@ -61,6 +61,23 @@ describe('login command', () => {
     await program.parseAsync(['login'], { from: 'user' });
 
     expect(processMocks.error).toHaveBeenCalledWith('Login cancelled.');
+    expect(processMocks.exit).toHaveBeenCalledWith(1);
+  });
+
+  test('in a CI run, prints only why it stopped and what works there', async ({ processMocks }) => {
+    mockPerformLogin.mockRejectedValue(new LoginNeedsBrowserError());
+
+    const { Command } = await import('commander');
+    const { registerLoginCommand } = await import('../commands/login.js');
+
+    const program = new Command();
+    registerLoginCommand(program);
+
+    await program.parseAsync(['login'], { from: 'user' });
+
+    expect(processMocks.error).toHaveBeenCalledExactlyOnceWith(
+      new LoginNeedsBrowserError().message,
+    );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 

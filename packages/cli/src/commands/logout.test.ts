@@ -139,7 +139,7 @@ describe('logout command', () => {
       }
       expect(tokenStore.clearApiKeys).toHaveBeenCalledOnce();
       expect(loggedOutLines()).toEqual([
-        `Logged out. Revoked the project keys for ${apps} and removed them from this machine.`,
+        `Logged out. Revoked the app keys for ${apps} and removed them from this machine.`,
       ]);
       expect(o.warn).not.toHaveBeenCalled();
     },
@@ -164,7 +164,7 @@ describe('logout command', () => {
     await runLogout();
 
     expect(loggedOutLines()).toEqual([
-      'Logged out. Revoked the project keys for 2 apps and removed them from this machine.',
+      'Logged out. Revoked the app keys for 2 apps and removed them from this machine.',
     ]);
     expect(o.warn).not.toHaveBeenCalled();
   });
@@ -186,10 +186,10 @@ describe('logout command', () => {
 
     expect(tokenStore.clearApiKeys).toHaveBeenCalledOnce();
     expect(loggedOutLines()).toEqual([
-      'Logged out. Removed the project keys for 1 app from this machine.',
+      'Logged out. Removed the app keys for 1 app from this machine.',
     ]);
     expect(o.warn).toHaveBeenCalledExactlyOnceWith(
-      "Could not revoke the project key for app app-a: Couldn't reach localhost:59999 (ECONNREFUSED).",
+      "Could not revoke the key for app app-a: Couldn't reach localhost:59999 (ECONNREFUSED).",
     );
     expect(o.hint).toHaveBeenCalledExactlyOnceWith(
       'Revoke it in the dashboard under Config, API keys.',
@@ -211,7 +211,7 @@ describe('logout command', () => {
     expect(c.revokeAppKey).not.toHaveBeenCalled();
     expect(tokenStore.clearApiKeys).toHaveBeenCalledOnce();
     expect(o.warn).toHaveBeenCalledExactlyOnceWith(
-      'Could not revoke the project key for app app-old: it was saved without its id by an older CLI.',
+      'Could not revoke the key for app app-old: it was saved without its id by an older CLI.',
     );
   });
 
@@ -332,10 +332,10 @@ describe('logout command', () => {
     expect(c.revokeAppKey).toHaveBeenCalledOnce();
     expect(tokenStore.clearApiKeys).toHaveBeenCalledOnce();
     expect(loggedOutLines()).toEqual([
-      'Logged out. Removed the project keys for 2 apps from this machine.',
+      'Logged out. Removed the app keys for 2 apps from this machine.',
     ]);
     expect(o.warn).toHaveBeenCalledExactlyOnceWith(
-      'Could not read the project key stored for app app-broken, so it was not revoked.',
+      'Could not read the key stored for app app-broken, so it was not revoked.',
     );
     expect(o.hint).toHaveBeenCalledExactlyOnceWith(
       'Revoke it in the dashboard under Config, API keys.',

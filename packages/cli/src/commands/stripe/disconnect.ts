@@ -29,7 +29,7 @@ export function registerStripeDisconnectAction(stripeCommand: Command): void {
       '--cancel-subscriptions',
       'Also set every renewing subscription to end at the end of its current period',
     )
-    .option('--yes', YES_OPTION_DESCRIPTION)
+    .option('-y, --yes', YES_OPTION_DESCRIPTION)
     .action(async (options: DisconnectOptions) => {
       const { config, client } = requireAccountClient();
       const cancelSubscriptionsAtPeriodEnd = options.cancelSubscriptions === true;

@@ -1,11 +1,12 @@
 import type { Command } from 'commander';
-import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
-import { resolve, parse as pathParse, extname } from 'node:path';
-import { tmpdir } from 'node:os';
-import { spawn } from 'node:child_process';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { join, resolve, parse as pathParse, extname } from 'node:path';
+import { constants as osConstants, tmpdir } from 'node:os';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { requireProject } from '../../config/require-project.js';
 import { getActionsDir, type ProjectConfig } from '../../config/project-config.js';
-import { resolveActionByName } from '../../config/actions-discovery.js';
+import { DuplicateActionFilesError, resolveActionByName } from '../../config/actions-discovery.js';
+import { projectImportMessage, projectImportProblems } from '../../config/project-imports.js';
 import { isCanupError } from '@canup/contracts';
 import { CanupClient } from '../../api-client.js';
 import { USAGE_ERROR_EXIT_CODE } from '../../lib/exit-codes.js';
@@ -17,8 +18,10 @@ import {
   printFailure,
   printReturned,
   runRemote,
+  installedPythonPackages,
 } from './_shared.js';
-import { CLI_COMMAND } from '../../lib/command.js';
+import { CLI_COMMAND, helpExamples } from '../../lib/command.js';
+import { findPython } from '../../lib/python.js';
 
 /**
  * Detect language from file extension.
@@ -91,7 +94,7 @@ function resolveActionFile(action: string, canupDir?: string, config?: ProjectCo
 
   error(`Action not found: ${action}`);
   hint(
-    `Check the name or create one with: ${CLI_COMMAND} actions new ${action} --language nodejs (or python)`,
+    `Check the name or create one with: ${CLI_COMMAND} actions new ${action} --language typescript (or javascript, or python)`,
   );
   process.exit(1);
 }
@@ -116,6 +119,18 @@ const NODE_MISSING_PACKAGE = /^Cannot find package '([^']+)' imported from /;
 /** Python's message for an import of a module that is not installed; the top-level name is captured. */
 const PYTHON_MISSING_MODULE = /^No module named '([^'.]+)/;
 
+/** The package a failed import names, if the error is one. */
+function missingPackageName(
+  message: string,
+  language: 'python' | 'nodejs-js' | 'nodejs-ts',
+): string | undefined {
+  const pattern = language === 'python' ? PYTHON_MISSING_MODULE : NODE_MISSING_PACKAGE;
+  return pattern.exec(message)?.[1];
+}
+
+/** Whether a package is added to the app's actions on CanUp; false when CanUp can't say. */
+type AddedOnCanUp = (packageName: string) => Promise<boolean>;
+
 /**
  * When a local run failed because the action imports a package that is not
  * installed, the line that says how to add it, as a run on CanUp says it;
@@ -125,11 +140,24 @@ export function missingPackageMessage(
   message: string,
   language: 'python' | 'nodejs-js' | 'nodejs-ts',
 ): string | null {
-  const pattern = language === 'python' ? PYTHON_MISSING_MODULE : NODE_MISSING_PACKAGE;
-  const packageName = pattern.exec(message)?.[1];
+  const packageName = missingPackageName(message, language);
   if (!packageName) return null;
-  const flag = language === 'python' ? 'python' : 'nodejs';
+  const flag =
+    language === 'python' ? 'python' : language === 'nodejs-ts' ? 'typescript' : 'javascript';
   return `Package '${packageName}' isn't installed. Add it with \`${CLI_COMMAND} deps add ${packageName} -l ${flag}\`.`;
+}
+
+/**
+ * When a local Python run failed because the action imports a file that sits
+ * next to it in a way the check before the run can't see, such as
+ * `importlib.import_module`, the line that says why. Otherwise null.
+ */
+function nextFileMessage(message: string, scriptPath: string): string | null {
+  const name = PYTHON_MISSING_MODULE.exec(message)?.[1];
+  if (!name) return null;
+  const { dir, base } = pathParse(scriptPath);
+  if (!existsSync(join(dir, `${name}.py`)) && !existsSync(join(dir, name))) return null;
+  return projectImportMessage(base, name);
 }
 
 /** Local test result shape (extracted from subprocess __CANUP_RESULT__ marker) */
@@ -153,7 +181,7 @@ interface LocalTestContext {
   userId: string;
   brandId: string;
   appId: string;
-  invocationId: string;
+  runId: string;
 }
 
 /** The `context` a local run passes to the handler, with `--context` values merged over it. */
@@ -165,7 +193,7 @@ function localTestContext(
     userId: 'test-user',
     brandId: 'test-brand',
     appId,
-    invocationId: `test-${Date.now()}`,
+    runId: `test-${Date.now()}`,
   };
   return { ...defaults, ...overrides };
 }
@@ -181,13 +209,20 @@ function parseContextOverrides(contextArg?: string): Record<string, unknown> | u
   }
 }
 
+const PYTHON_MISSING_MESSAGE =
+  "Python 3 isn't on this computer. Install Python 3, or test on CanUp with --remote.";
+
+/** Why a test could not start: nothing ran, so it is said as it is, not as a failed test. */
+class TestNotStartedError extends Error {}
+
 /**
  * Generate a Python wrapper script that loads the action file and calls its handler.
  * The file is loaded by path because a slug may contain hyphens, which a Python
- * import statement cannot name.
+ * import statement cannot name. The action's folder is not on the import path:
+ * on CanUp the action is one file, so the files next to it can't be imported,
+ * and one named like a Python module, such as `random.py`, can't replace it.
  */
 function buildPythonWrapper(
-  scriptDir: string,
   scriptPath: string,
   context: Record<string, unknown>,
   params: unknown,
@@ -195,7 +230,6 @@ function buildPythonWrapper(
   return `import sys
 sys.dont_write_bytecode = True
 import importlib.util, json, time, traceback
-sys.path.insert(0, ${JSON.stringify(scriptDir)})
 context = json.loads(${JSON.stringify(JSON.stringify(context))})
 params = json.loads(${JSON.stringify(JSON.stringify(params))})
 start = time.time()
@@ -292,6 +326,12 @@ try {
 `;
 }
 
+/** A process stopped by a signal exits with 128 plus the signal's number, as shells report it. */
+const SIGNAL_EXIT_BASE = 128;
+
+/** What stops a local run: Ctrl+C, a plain kill, and a closed terminal. */
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+
 /**
  * Run local test via subprocess.
  *
@@ -305,47 +345,76 @@ async function runLocalTest(
   language: 'python' | 'nodejs-js' | 'nodejs-ts',
   params: unknown,
   context: Record<string, unknown>,
+  addedOnCanUp: AddedOnCanUp,
 ): Promise<void> {
-  const timestamp = Date.now();
+  const python = language === 'python' ? findPython() : undefined;
+  if (python === null) throw new TestNotStartedError(PYTHON_MISSING_MESSAGE);
   const scriptDir = resolve(scriptPath, '..');
-  let wrapperPath: string;
-  let command: string;
-  let args: string[];
-  let env: NodeJS.ProcessEnv;
-
-  if (language === 'python') {
-    const wrapper = buildPythonWrapper(scriptDir, scriptPath, context, params);
-    wrapperPath = resolve(tmpdir(), `canup-test-${timestamp}.py`);
-    writeFileSync(wrapperPath, wrapper);
-    command = 'python3';
-    args = [wrapperPath];
-    env = { ...process.env, PYTHONDONTWRITEBYTECODE: '1' };
-  } else {
-    const wrapper = buildNodeWrapper(
-      scriptPath,
-      language === 'nodejs-ts' ? 'module-typescript' : 'module',
-      context,
-      params,
-    );
-    wrapperPath = resolve(tmpdir(), `canup-test-${timestamp}.mjs`);
-    writeFileSync(wrapperPath, wrapper);
-    command = process.execPath;
-    args = [...NODE_ARGS, wrapperPath];
-    env = process.env;
-  }
+  // The wrapper gets a folder of its own: Python imports from the folder of
+  // the script it runs before its own modules, and the shared temp folder may
+  // hold anything. The action's folder stays off the import path, as on CanUp.
+  const wrapperDir = mkdtempSync(join(tmpdir(), 'canup-test-'));
+  const removeWrapperDir = (): void => {
+    try {
+      rmSync(wrapperDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  };
+  // A failed test ends with `process.exit`, and a signal stops the process:
+  // neither runs the `finally` below, so the folder also goes on exit.
+  let child: ChildProcess | undefined;
+  // Stopping the run stops the action at once, even one that ignores signals,
+  // such as a loop calling a paid API: it would go on after the CLI is gone.
+  // The listeners stay until the end, as a second signal, such as `npm run`
+  // forwards on top of the terminal's own, would otherwise kill the CLI
+  // before it cleans up. Node passes a signal's listener the signal's name.
+  const stop = (signal: NodeJS.Signals): void => {
+    child?.kill('SIGKILL');
+    process.exit(SIGNAL_EXIT_BASE + osConstants.signals[signal]);
+  };
+  process.once('exit', removeWrapperDir);
+  for (const signal of STOP_SIGNALS) process.on(signal, stop);
 
   try {
+    let wrapperPath: string;
+    let command: string;
+    let args: string[];
+    let env: NodeJS.ProcessEnv;
+
+    if (python) {
+      const wrapper = buildPythonWrapper(scriptPath, context, params);
+      wrapperPath = join(wrapperDir, 'wrapper.py');
+      writeFileSync(wrapperPath, wrapper);
+      command = python.command;
+      args = [...python.args, wrapperPath];
+      env = { ...process.env, PYTHONDONTWRITEBYTECODE: '1' };
+    } else {
+      const wrapper = buildNodeWrapper(
+        scriptPath,
+        language === 'nodejs-ts' ? 'module-typescript' : 'module',
+        context,
+        params,
+      );
+      wrapperPath = join(wrapperDir, 'wrapper.mjs');
+      writeFileSync(wrapperPath, wrapper);
+      command = process.execPath;
+      args = [...NODE_ARGS, wrapperPath];
+      env = process.env;
+    }
+
     const output = await new Promise<LocalTestOutput>((resolvePromise, reject) => {
-      const child = spawn(command, args, {
+      const proc = spawn(command, args, {
         stdio: ['ignore', 'pipe', 'pipe'],
         cwd: scriptDir,
         env,
       });
+      child = proc;
 
       let stdout = '';
       let stderr = '';
 
-      child.stdout.on('data', (chunk: Buffer) => {
+      proc.stdout.on('data', (chunk: Buffer) => {
         const text = chunk.toString();
         stdout += text;
         // Stream non-result lines to terminal in real time
@@ -357,7 +426,7 @@ async function runLocalTest(
         }
       });
 
-      child.stderr.on('data', (chunk: Buffer) => {
+      proc.stderr.on('data', (chunk: Buffer) => {
         const text = chunk.toString();
         stderr += text;
         // Stream non-result lines to terminal in real time
@@ -369,35 +438,32 @@ async function runLocalTest(
         }
       });
 
-      child.on('error', (err: NodeJS.ErrnoException) => {
+      proc.on('error', (err: NodeJS.ErrnoException) => {
         reject(
-          new Error(
+          new TestNotStartedError(
             err.code === 'ENOENT' && language === 'python'
-              ? `${command} isn't on this computer. Install Python 3, or test on CanUp with --remote.`
+              ? PYTHON_MISSING_MESSAGE
               : `Failed to start ${command}: ${err.message}`,
           ),
         );
       });
 
-      child.on('close', (exitCode: number | null, signal: NodeJS.Signals | null) => {
+      proc.on('close', (exitCode: number | null, signal: NodeJS.Signals | null) => {
         resolvePromise({ stdout, stderr, exitCode, signal });
       });
     });
 
     const result = readLocalTestResult(output.stdout + output.stderr);
     if (result) {
-      displayLocalTestResult(result, language, pathParse(scriptPath).name);
+      await displayLocalTestResult(result, language, scriptPath, addedOnCanUp);
     } else {
       error(`No test result received: the action exited${describeExit(output)} before returning.`);
       process.exit(1);
     }
   } finally {
-    // Clean up temp wrapper
-    try {
-      unlinkSync(wrapperPath);
-    } catch {
-      // Ignore cleanup errors
-    }
+    process.off('exit', removeWrapperDir);
+    for (const signal of STOP_SIGNALS) process.off(signal, stop);
+    removeWrapperDir();
   }
 }
 
@@ -460,19 +526,32 @@ function describeExit({ exitCode, signal }: LocalTestOutput): string {
  * Display local test result in the layout of a remote test: the outcome, then
  * what the handler returned or why it failed.
  */
-function displayLocalTestResult(
+async function displayLocalTestResult(
   result: LocalTestResult,
   language: 'python' | 'nodejs-js' | 'nodejs-ts',
-  slug: string,
-): void {
+  scriptPath: string,
+  addedOnCanUp: AddedOnCanUp,
+): Promise<void> {
+  const slug = pathParse(scriptPath).name;
   if (result.ok) {
     success('Test passed');
     printReturned(result.data, result.duration_ms);
   } else if (result.error) {
     const { type, message, stack_trace } = result.error;
     error('Test failed');
+    const nextFile = language === 'python' ? nextFileMessage(message, scriptPath) : null;
     const missingPackage = missingPackageMessage(message, language);
-    if (missingPackage) {
+    const missingName = missingPackage ? missingPackageName(message, language) : undefined;
+    if (nextFile) {
+      error(nextFile);
+    } else if (missingName && (await addedOnCanUp(missingName))) {
+      // On CanUp it is there: what is missing is the install on this computer.
+      const install = language === 'python' ? 'pip install' : 'npm install';
+      error(`Package '${missingName}' is added on CanUp but isn't installed on your computer.`);
+      hint(
+        `Install it in this project to test here, as with \`${install} ${missingName}\`, or test on CanUp with \`${CLI_COMMAND} actions test ${slug} --remote\`.`,
+      );
+    } else if (missingPackage) {
       error(missingPackage);
       hint(
         `Then test it on CanUp with \`${CLI_COMMAND} actions test ${slug} --remote\`, or install it in this project too to test it here.`,
@@ -495,8 +574,16 @@ function displayLocalTestResult(
  */
 export function registerActionsTestAction(actionsCommand: Command): void {
   actionsCommand
-    .command('test <action>')
+    .command('test <name>')
     .description('Run an action on your computer, or on CanUp with --remote')
+    .addHelpText(
+      'after',
+      helpExamples([
+        [`actions test resize --params '{"width":800}'`, 'Run canup/actions/resize.* here'],
+        ['actions test resize --params params.json', 'Take the params from a file'],
+        ['actions test resize --remote', 'Run your local code on CanUp'],
+      ]),
+    )
     .option('--params <json>', 'Parameters as JSON string or path to JSON file')
     .option('--context <json>', 'Override mock context values (JSON string)')
     .option('--remote', 'Run it on CanUp instead of your computer (deployed code is not changed)')
@@ -511,11 +598,44 @@ export function registerActionsTestAction(actionsCommand: Command): void {
           const slug = pathParse(actionPath).name;
           const params = parseParams(opts.params);
 
+          // On CanUp the action is deployed on its own, so an import of
+          // another file of the project would fail there: refuse it here too.
+          // A Python import named like a file next to the action is fine when
+          // the app installs that package: only then is CanUp asked, so a
+          // local test otherwise runs offline.
+          const code = readFileSync(actionPath, 'utf-8');
+          let problems = await projectImportProblems(actionPath, code);
+          if (problems.length > 0 && language === 'python') {
+            const packages = await installedPythonPackages(
+              new CanupClient({ token: apiKey }),
+              config.appId,
+            );
+            problems = await projectImportProblems(actionPath, code, packages);
+          }
+          if (problems.length > 0) {
+            problems.forEach((problem) => {
+              error(problem);
+            });
+            process.exit(1);
+            return;
+          }
+
           if (opts.remote) {
             await runRemoteTest(actionPath, slug, language, params, config.appId, apiKey);
           } else {
             const context = localTestContext(config.appId, parseContextOverrides(opts.context));
-            await runLocalTest(actionPath, language, params, context);
+            const client = new CanupClient({ token: apiKey });
+            const runtime = language === 'python' ? 'python' : 'nodejs';
+            // Asked only when a package is missing, so a test otherwise runs offline.
+            const addedOnCanUp: AddedOnCanUp = async (name) => {
+              try {
+                const { packages } = await client.listDeps(config.appId, runtime);
+                return packages.some((pkg) => pkg.name === name);
+              } catch {
+                return false;
+              }
+            };
+            await runLocalTest(actionPath, language, params, context, addedOnCanUp);
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
@@ -526,8 +646,16 @@ export function registerActionsTestAction(actionsCommand: Command): void {
 
           if (isCanupError(err) && err.code === 'APP_NOT_FOUND') {
             error('App not found on server.');
-            hint('Check your project config or use local mode (without --remote).');
+            hint(
+              `Check the app ID in canup/canup.json, or test on your computer without --remote.`,
+            );
             process.exit(1);
+          }
+
+          if (err instanceof TestNotStartedError || err instanceof DuplicateActionFilesError) {
+            error(message);
+            process.exit(1);
+            return;
           }
 
           error(`Test failed: ${message}`);

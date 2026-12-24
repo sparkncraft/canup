@@ -2,9 +2,9 @@ import { describe, expect, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
-  test,
+  test as baseTest,
   output,
   client,
   spinner,
@@ -15,14 +15,17 @@ import {
 } from '#test/fixtures.js';
 import { CanupError } from '@canup/contracts';
 
-const { mockReadFileSync, mockWriteFileSync, mockUnlinkSync, mockExistsSync } = vi.hoisted(() => ({
+const { mockReadFileSync, mockWriteFileSync, mockRmSync, mockExistsSync } = vi.hoisted(() => ({
   mockReadFileSync: vi.fn(),
   mockWriteFileSync: vi.fn(),
-  mockUnlinkSync: vi.fn(),
+  mockRmSync: vi.fn(),
   mockExistsSync: vi.fn(),
 }));
 
-const { mockSpawn } = vi.hoisted(() => ({ mockSpawn: vi.fn() }));
+const { mockSpawn, mockSpawnSync } = vi.hoisted(() => ({
+  mockSpawn: vi.fn(),
+  mockSpawnSync: vi.fn(),
+}));
 
 vi.mock('../../config/require-project.js', () => ({
   requireProject: vi.fn(() => project),
@@ -30,7 +33,10 @@ vi.mock('../../config/require-project.js', () => ({
 
 vi.mock('../../config/project-config.js', () => projectConfig);
 
-vi.mock('../../config/actions-discovery.js', () => actionsDiscovery);
+vi.mock('../../config/actions-discovery.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../config/actions-discovery.js')>()),
+  ...actionsDiscovery,
+}));
 
 vi.mock('../../api-client.js', () => ({
   CanupClient: vi.fn(function () {
@@ -47,14 +53,23 @@ vi.mock('node:fs', async (importOriginal) => {
     ...original,
     readFileSync: mockReadFileSync,
     writeFileSync: mockWriteFileSync,
-    unlinkSync: mockUnlinkSync,
+    rmSync: mockRmSync,
     existsSync: mockExistsSync,
   };
 });
 
 vi.mock('node:child_process', () => ({
   spawn: mockSpawn,
+  spawnSync: mockSpawnSync,
 }));
+
+/** Each local run's wrapper folder is really removed, so no test leaves one behind. */
+const test = baseTest.extend('wrapperCleanup', { auto: true }, async () => {
+  const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+  mockRmSync.mockImplementation(fs.rmSync);
+  // An action with no imports, unless a test gives it code of its own.
+  mockReadFileSync.mockReturnValue('');
+});
 
 function createMockProcess(
   stdoutData: string,
@@ -81,9 +96,11 @@ const testWithRealRunner = test.extend('actionDir', async ({}, { onCleanup }) =>
   const childProcess =
     await vi.importActual<typeof import('node:child_process')>('node:child_process');
   mockExistsSync.mockImplementation(fs.existsSync);
+  mockReadFileSync.mockImplementation(fs.readFileSync);
   mockWriteFileSync.mockImplementation(fs.writeFileSync);
-  mockUnlinkSync.mockImplementation(fs.unlinkSync);
+  mockRmSync.mockImplementation(fs.rmSync);
   mockSpawn.mockImplementation(childProcess.spawn);
+  mockSpawnSync.mockImplementation(childProcess.spawnSync);
 
   const dir = fs.mkdtempSync(join(tmpdir(), 'canup-local-test-'));
   onCleanup(() => {
@@ -101,6 +118,35 @@ async function runTest(...extraArgs: string[]) {
   registerActionsTestAction(actions);
 
   await program.parseAsync(['actions', 'test', ...extraArgs], { from: 'user' });
+}
+
+const realFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+
+/** How the CLI exits when stopped by a signal: 128 plus the signal's number. */
+const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 } as const;
+
+/** A temp folder of the test's own, which os.tmpdir() returns while the test runs. */
+function sharedTempFolder() {
+  const path = realFs.mkdtempSync(join(tmpdir(), 'canup-shared-temp-'));
+  vi.stubEnv('TMPDIR', path);
+  return { path, [Symbol.dispose]: () => realFs.rmSync(path, { recursive: true, force: true }) };
+}
+
+/**
+ * Make the mocked `process.exit` do what the real one does to a run's folder:
+ * run the `exit` listeners added since, and nothing after it, such as a
+ * `finally`, has a say. Returns what `tempDir` held at each exit.
+ */
+function exitForReal(processMocks: { exit: Mock }, tempDir: string): string[][] {
+  const listenersBefore = new Set(process.listeners('exit'));
+  const atExit: string[][] = [];
+  processMocks.exit.mockImplementation((code?: number) => {
+    for (const listener of process.listeners('exit')) {
+      if (!listenersBefore.has(listener)) listener(code ?? 0);
+    }
+    atExit.push(realFs.readdirSync(tempDir));
+  });
+  return atExit;
 }
 
 /** The spinner double the command started. */
@@ -345,8 +391,9 @@ describe('actions test command', () => {
 
       await runTest('my-script.py');
 
-      expect(output.error).toHaveBeenCalledWith(
-        "Test failed: python3 isn't on this computer. Install Python 3, or test on CanUp with --remote.",
+      // Nothing ran, so it is not a failed test.
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(
+        "Python 3 isn't on this computer. Install Python 3, or test on CanUp with --remote.",
       );
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
@@ -363,7 +410,7 @@ describe('actions test command', () => {
         process.execPath,
         expect.arrayContaining([
           '--disable-warning=ExperimentalWarning',
-          expect.stringMatching(/canup-test-\d+\.mjs$/),
+          expect.stringMatching(/canup-test-\w+[\\/]wrapper\.mjs$/),
         ]),
         expect.objectContaining({ stdio: ['ignore', 'pipe', 'pipe'] }),
       );
@@ -423,7 +470,11 @@ describe('actions test command', () => {
 
       await runTest('my-script.py');
 
-      expect(mockUnlinkSync).toHaveBeenCalled();
+      const wrapperPath = mockWriteFileSync.mock.calls[0]?.[0] as string;
+      expect(mockRmSync).toHaveBeenCalledExactlyOnceWith(dirname(wrapperPath), {
+        recursive: true,
+        force: true,
+      });
     });
 
     test('reads params from a JSON file path', async ({ processMocks }) => {
@@ -438,6 +489,23 @@ describe('actions test command', () => {
       expect(mockReadFileSync).toHaveBeenCalledWith('/tmp/test-params.json', 'utf-8');
       const wrapperContent = mockWriteFileSync.mock.calls[0]?.[1] as string;
       expect(wrapperContent).toContain('fromFile');
+    });
+
+    test('an action name with two files says to keep one, as nothing ran', async ({
+      output,
+      processMocks,
+    }) => {
+      const { DuplicateActionFilesError } = await import('../../config/actions-discovery.js');
+      actionsDiscovery.resolveActionByName.mockImplementation(() => {
+        throw new DuplicateActionFilesError('resize', ['resize.py', 'resize.ts']);
+      });
+
+      await runTest('resize');
+
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(
+        'Found 2 files for the action "resize": resize.py, resize.ts. Keep one.',
+      );
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
 
     test('resolves bare action name via CWD fallback', async ({ output, processMocks }) => {
@@ -457,7 +525,7 @@ describe('actions test command', () => {
       processMocks,
     }) => {
       mockExistsSync.mockReturnValue(true);
-      mockUnlinkSync.mockImplementation(() => {
+      mockRmSync.mockImplementation(() => {
         throw new Error('EACCES');
       });
 
@@ -466,8 +534,10 @@ describe('actions test command', () => {
 
       await runTest('my-script.py');
 
-      expect(mockUnlinkSync).toHaveBeenCalled();
+      expect(mockRmSync).toHaveBeenCalled();
       expect(output.success).toHaveBeenCalledWith('Test passed');
+      const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+      fs.rmSync(dirname(mockWriteFileSync.mock.calls[0]?.[0] as string), { recursive: true });
     });
 
     test('streams non-marker stdout and stderr to terminal', async ({ output, processMocks }) => {
@@ -517,7 +587,7 @@ describe('actions test command', () => {
     });
 
     test.for(['my-script.py', 'handler.mjs'])(
-      'the local context has userId, brandId, appId and invocationId and no snake_case key (%s)',
+      'the local context has userId, brandId, appId and runId and no snake_case key (%s)',
       async (file, { processMocks }) => {
         mockExistsSync.mockReturnValue(true);
         const resultJson = JSON.stringify({ ok: true, data: null, duration_ms: 5 });
@@ -529,7 +599,7 @@ describe('actions test command', () => {
           userId: 'test-user',
           brandId: 'test-brand',
           appId: 'test-app-id',
-          invocationId: expect.stringMatching(/^test-\d+$/),
+          runId: expect.stringMatching(/^test-\d+$/),
         });
       },
     );
@@ -640,6 +710,255 @@ describe('actions test command', () => {
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
 
+    // Python puts the folder of the script it runs first on its import path. A
+    // wrapper written straight into the temp folder would import any json.py
+    // or time.py lying there instead of Python's own.
+    testWithRealRunner(
+      "a Python action runs even when the temp folder holds a file named like Python's own modules",
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        const sharedTemp = fs.mkdtempSync(join(tmpdir(), 'canup-shared-temp-'));
+        using _rm = { [Symbol.dispose]: () => fs.rmSync(sharedTemp, { recursive: true }) };
+        fs.writeFileSync(join(sharedTemp, 'json.py'), 'raise SystemExit("planted json.py ran")\n');
+        vi.stubEnv('TMPDIR', sharedTemp);
+        const actionPath = join(actionDir, 'hello.py');
+        fs.writeFileSync(actionPath, 'def handler(params, context):\n    return {"ok": True}\n');
+
+        await runTest(actionPath);
+
+        expect(output.success).toHaveBeenCalledWith('Test passed');
+        expect(processMocks.exit).not.toHaveBeenCalled();
+        expect(fs.readdirSync(sharedTemp)).toEqual(['json.py']);
+      },
+    );
+
+    // A failed test ends with `process.exit`, and Ctrl+C stops the process:
+    // neither runs a `finally`, so the run's folder must go some other way.
+    describe("each run's own folder is removed", () => {
+      testWithRealRunner(
+        'when the test fails and the CLI exits',
+        async ({ actionDir, processMocks }) => {
+          const tempDir = sharedTempFolder();
+          using _rm = tempDir;
+          const atExit = exitForReal(processMocks, tempDir.path);
+          const actionPath = join(actionDir, 'broken.mjs');
+          realFs.writeFileSync(
+            actionPath,
+            "export const handler = () => { throw new Error('no'); };\n",
+          );
+
+          await runTest(actionPath);
+
+          expect(processMocks.exit).toHaveBeenCalledWith(1);
+          expect(atExit[0]).toEqual([]);
+        },
+      );
+
+      // An action may ignore the signal, as a loop calling a paid API might:
+      // stopping the run must still stop it. A second signal, as `npm run`
+      // forwards on top of the terminal's own, must not kill the CLI before
+      // it has cleaned up.
+      testWithRealRunner.for(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
+        'when the run is stopped with %s, which stops the action even if it ignores signals',
+        async (signal, { actionDir, processMocks }) => {
+          const tempDir = sharedTempFolder();
+          using _rm = tempDir;
+          const atExit = exitForReal(processMocks, tempDir.path);
+          using stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+          const listenersBefore = new Set(process.listeners(signal));
+          const added = () => process.listeners(signal).filter((l) => !listenersBefore.has(l));
+          const actionPath = join(actionDir, 'stubborn.mjs');
+          realFs.writeFileSync(
+            actionPath,
+            "for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => {});\nexport const handler = async () => { console.log('working'); await new Promise((r) => setTimeout(r, 60_000)); };\n",
+          );
+
+          const run = runTest(actionPath);
+          await vi.waitFor(() => expect(stdout).toHaveBeenCalledWith('working\n'), {
+            timeout: 10_000,
+          });
+          const child = mockSpawn.mock.results[0]?.value as { pid: number };
+          for (const listener of added()) listener(signal);
+          const stillHandled = added().length;
+          await run;
+
+          expect(processMocks.exit.mock.calls[0]).toEqual([SIGNAL_EXIT_CODES[signal]]);
+          expect(atExit[0]).toEqual([]);
+          expect(stillHandled).toBeGreaterThan(0);
+          expect(added()).toEqual([]);
+          await vi.waitFor(() => expect(() => process.kill(child.pid, 0)).toThrow(), {
+            timeout: 5_000,
+          });
+        },
+      );
+    });
+
+    // On CanUp an action is one file, loaded with Python's own modules and the
+    // app's packages only, so a file next to it can't stand in for a module.
+    // `random` is not loaded before the action runs, unlike `json`.
+    testWithRealRunner(
+      "a file in the actions folder named like one of Python's modules doesn't replace it",
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        fs.writeFileSync(
+          join(actionDir, 'random.py'),
+          'raise SystemExit("random.py from the actions folder ran")\n',
+        );
+        const actionPath = join(actionDir, 'dice.py');
+        fs.writeFileSync(
+          actionPath,
+          'import random\n\ndef handler(params, context):\n    return {"roll": random.randint(1, 6)}\n',
+        );
+
+        await runTest(actionPath);
+
+        expect(output.error).not.toHaveBeenCalled();
+        expect(output.success).toHaveBeenCalledWith('Test passed');
+        expect(processMocks.exit).not.toHaveBeenCalled();
+      },
+    );
+
+    testWithRealRunner(
+      'a Python action that imports another file of the actions folder fails, as it would on CanUp, and says why',
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        fs.writeFileSync(
+          join(actionDir, 'helpers.py'),
+          'def shout(text):\n    return text.upper()\n',
+        );
+        const actionPath = join(actionDir, 'caption.py');
+        fs.writeFileSync(
+          actionPath,
+          'from helpers import shout\n\ndef handler(params, context):\n    return {"text": shout("hi")}\n',
+        );
+
+        await runTest(actionPath);
+
+        expect(output.error.mock.calls).toEqual([
+          [
+            "caption.py imports 'helpers', another file of your project. On CanUp each action is deployed on its own, so move that code into caption.py.",
+          ],
+        ]);
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+        expect(output.success).not.toHaveBeenCalled();
+      },
+    );
+
+    // A local test runs offline: CanUp is asked for the app's packages only
+    // when they decide, for an import named like a file next to the action.
+    testWithRealRunner(
+      'a local Python test with no such import asks CanUp nothing',
+      async ({ actionDir, client, output }) => {
+        const actionPath = join(actionDir, 'hello.py');
+        realFs.writeFileSync(
+          actionPath,
+          'import json\n\ndef handler(params, context):\n    return {"ok": True}\n',
+        );
+
+        await runTest(actionPath);
+
+        expect(client.listDeps).not.toHaveBeenCalled();
+        expect(output.success).toHaveBeenCalledWith('Test passed');
+      },
+    );
+
+    testWithRealRunner(
+      "an import named like a file next to the action passes when it's one of the app's packages",
+      async ({ actionDir, client, output }) => {
+        client.listDeps.mockResolvedValue({
+          packages: [{ name: 'shoutlib', version: '1.0.0' }],
+          layerSize: null,
+          layerArn: null,
+        });
+        realFs.writeFileSync(join(actionDir, 'shoutlib.py'), 'def shout(text):\n    return text\n');
+        const actionPath = join(actionDir, 'caption.py');
+        realFs.writeFileSync(
+          actionPath,
+          'def handler(params, context):\n    return {"ok": True}\n\ndef later():\n    import shoutlib\n',
+        );
+
+        await runTest(actionPath);
+
+        expect(client.listDeps).toHaveBeenCalledExactlyOnceWith('test-app-id', 'python');
+        expect(output.error).not.toHaveBeenCalled();
+      },
+    );
+
+    testWithRealRunner(
+      'a Python action that loads another file of the actions folder by name fails, as it would on CanUp, and says why',
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        fs.writeFileSync(
+          join(actionDir, 'helpers.py'),
+          'def shout(text):\n    return text.upper()\n',
+        );
+        const actionPath = join(actionDir, 'caption.py');
+        fs.writeFileSync(
+          actionPath,
+          'import importlib\n\ndef handler(params, context):\n    return {"text": importlib.import_module("helpers").shout("hi")}\n',
+        );
+
+        await runTest(actionPath);
+
+        expect(output.error.mock.calls).toEqual([
+          ['Test failed'],
+          [
+            "caption.py imports 'helpers', another file of your project. On CanUp each action is deployed on its own, so move that code into caption.py.",
+          ],
+        ]);
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+      },
+    );
+
+    testWithRealRunner(
+      'a TypeScript action that imports only types, and writes an import inside a prompt, runs',
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        const actionPath = join(actionDir, 'caption.mts');
+        fs.writeFileSync(
+          actionPath,
+          [
+            "import type { Params } from './types.ts';",
+            "const PROMPT = `Explain this line: import { shout } from './helpers.js'`;",
+            'export const handler = (params: Params) => ({ prompt: PROMPT });',
+            '',
+          ].join('\n'),
+        );
+
+        await runTest(actionPath);
+
+        expect(output.error).not.toHaveBeenCalled();
+        expect(output.success).toHaveBeenCalledWith('Test passed');
+        expect(processMocks.exit).not.toHaveBeenCalled();
+      },
+    );
+
+    testWithRealRunner(
+      'a JavaScript action that imports another file of the actions folder is refused before it runs',
+      async ({ actionDir, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        fs.writeFileSync(
+          join(actionDir, 'helpers.mjs'),
+          'export const shout = (t) => t.toUpperCase();\n',
+        );
+        const actionPath = join(actionDir, 'caption.mjs');
+        fs.writeFileSync(
+          actionPath,
+          "import { shout } from './helpers.mjs';\nexport const handler = () => ({ text: shout('hi') });\n",
+        );
+
+        await runTest(actionPath);
+
+        expect(output.error.mock.calls).toEqual([
+          [
+            "caption.mjs imports './helpers.mjs', another file of your project. On CanUp each action is deployed on its own, so move that code into caption.mjs.",
+          ],
+        ]);
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+        expect(output.success).not.toHaveBeenCalled();
+      },
+    );
+
     testWithRealRunner(
       'an .mjs action that fails to parse names its file in the failure message',
       async ({ actionDir, output, processMocks }) => {
@@ -732,13 +1051,44 @@ describe('actions test command', () => {
         expect(output.error.mock.calls).toEqual([
           ['Test failed'],
           [
-            "Package 'not-installed' isn't installed. Add it with `npx @canup/cli deps add not-installed -l nodejs`.",
+            "Package 'not-installed' isn't installed. Add it with `npx @canup/cli deps add not-installed -l javascript`.",
           ],
         ]);
         expect(output.hint).toHaveBeenCalledExactlyOnceWith(
           'Then test it on CanUp with `npx @canup/cli actions test missing --remote`, or install it in this project too to test it here.',
         );
         expect(processMocks.error).not.toHaveBeenCalled();
+        expect(processMocks.exit).toHaveBeenCalledWith(1);
+      },
+    );
+
+    // Added on CanUp, the package is still missing on this computer: that is
+    // the step to name, not `deps add` again.
+    testWithRealRunner(
+      'a package added on CanUp but not installed here says to install it here',
+      async ({ actionDir, client, output, processMocks }) => {
+        const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+        const actionPath = join(actionDir, 'missing.js');
+        fs.writeFileSync(
+          actionPath,
+          "import { a } from 'not-installed';\nexport const handler = () => a;\n",
+        );
+        client.listDeps.mockResolvedValue({
+          packages: [{ name: 'not-installed', version: '1.0.0' }],
+          layerSize: 1,
+          layerArn: 'arn',
+        });
+
+        await runTest(actionPath);
+
+        expect(client.listDeps).toHaveBeenCalledWith('test-app-id', 'nodejs');
+        expect(output.error.mock.calls).toEqual([
+          ['Test failed'],
+          ["Package 'not-installed' is added on CanUp but isn't installed on your computer."],
+        ]);
+        expect(output.hint).toHaveBeenCalledExactlyOnceWith(
+          'Install it in this project to test here, as with `npm install not-installed`, or test on CanUp with `npx @canup/cli actions test missing --remote`.',
+        );
         expect(processMocks.exit).toHaveBeenCalledWith(1);
       },
     );
@@ -833,7 +1183,7 @@ describe('actions test command', () => {
 
       expect(output.error).toHaveBeenCalledWith('Not authenticated.');
       expect(output.hint).toHaveBeenCalledWith(
-        'Run `npx @canup/cli init` to create a new key for this project.',
+        'Run `npx @canup/cli init` to create a new key for this app.',
       );
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
@@ -1030,13 +1380,13 @@ describe('actions test command', () => {
         language: 'nodejs-js',
         message: "Cannot find package 'slugify' imported from /app/canup/actions/add-border.js",
         expected:
-          "Package 'slugify' isn't installed. Add it with `npx @canup/cli deps add slugify -l nodejs`.",
+          "Package 'slugify' isn't installed. Add it with `npx @canup/cli deps add slugify -l javascript`.",
       },
       {
         language: 'nodejs-ts',
         message: "Cannot find package '@scope/pkg' imported from /app/canup/actions/a.ts",
         expected:
-          "Package '@scope/pkg' isn't installed. Add it with `npx @canup/cli deps add @scope/pkg -l nodejs`.",
+          "Package '@scope/pkg' isn't installed. Add it with `npx @canup/cli deps add @scope/pkg -l typescript`.",
       },
       {
         language: 'python',

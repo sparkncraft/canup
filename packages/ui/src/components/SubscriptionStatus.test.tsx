@@ -1,6 +1,6 @@
 import { describe, expect, test as baseTest, vi } from 'vitest';
 import { useState } from 'react';
-import { screen, cleanup, fireEvent } from '@testing-library/react';
+import { screen, cleanup, fireEvent, act } from '@testing-library/react';
 import { renderWithCanva } from '#test/setup/ui.js';
 import { SubscriptionStatus } from './SubscriptionStatus.js';
 import { useCustomer, type CustomerState } from '../internal/customer.js';
@@ -66,7 +66,7 @@ function customer({
       : null,
     loading,
     error,
-    refresh: vi.fn(),
+    refetch: vi.fn(),
   };
 }
 
@@ -78,7 +78,12 @@ const test = baseTest
   })
   .extend('_rtl', { auto: true }, async ({}, { onCleanup }) => {
     mockUseCustomer.mockReturnValue(customer());
-    onCleanup(cleanup);
+    onCleanup(() => {
+      cleanup();
+      // Canva's alerts announce through live regions they add to the page and
+      // keep: an announcement must not leak into the next test's queries.
+      document.body.replaceChildren();
+    });
   });
 
 describe('SubscriptionStatus', () => {
@@ -104,6 +109,15 @@ describe('SubscriptionStatus', () => {
     ['Caf\u00e9', 'Cafe\u0301 Pro', 'Cafe\u0301 Pro'],
     // A combining mark after the name makes a longer word.
     ['\u0915\u0932', '\u0915\u0932\u093e Pro', '\u0915\u0932 \u0915\u0932\u093e Pro'],
+    // Japanese, Chinese and Thai write words without spaces between them.
+    ['写真ラボ', '写真ラボプロ', '写真ラボプロ'],
+    ['照片实验室', '照片实验室专业版', '照片实验室专业版'],
+    ['แล็บ', 'แล็บโปร', 'แล็บโปร'],
+    // A name joined to the next word with a capital still names the app.
+    ['Lab', 'LabPro', 'LabPro'],
+    ['Lab', 'Labyrinth', 'Lab Labyrinth'],
+    // Spaces are compared, not counted.
+    ['My  App', 'My App Pro', 'My App Pro'],
   ] as const)(
     'app %s on plan %s reads "You\'re subscribed to %s."',
     ([appName, planName, named]) => {
@@ -200,6 +214,58 @@ describe('SubscriptionStatus', () => {
     expect(screen.getByText("You're on a trial of Acme.")).toBeTruthy();
     expect(screen.getByText(/Trial ends .*2026/)).toBeTruthy();
     expect(screen.getByTestId('manage').textContent).toBe('Acme');
+  });
+
+  // A cancelled trial (Stripe sets cancel_at_period_end, so cancelAt is the
+  // trial's end) doesn't turn into a paid subscription: the user must know.
+  test('a cancelled trial says the subscription will not start', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({
+        subscriptionStatus: 'trialing',
+        trialEnd: '2026-07-01T00:00:00.000Z',
+        cancelAt: '2026-07-01T00:00:00.000Z',
+      }),
+    );
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getByText(/Trial ends .*2026/)).toBeTruthy();
+    expect(screen.getByText("Your subscription won't start after the trial.")).toBeTruthy();
+  });
+
+  test('a trial cancelled to end early shows the earlier date', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({
+        subscriptionStatus: 'trialing',
+        trialEnd: '2026-07-01T12:00:00.000Z',
+        cancelAt: '2026-06-20T12:00:00.000Z',
+      }),
+    );
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getByText(/Trial ends Jun 20, 2026/)).toBeTruthy();
+  });
+
+  test('a trial that will convert says nothing about not starting', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({ subscriptionStatus: 'trialing', trialEnd: '2026-07-01T00:00:00.000Z' }),
+    );
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.queryByText(/won't start/)).toBeNull();
+  });
+
+  // CanUp computes the grace end and sends no event when it passes: the panel
+  // turns to the on-hold state by itself, at that moment.
+  test('a grace that ends while the panel is open turns it to on hold', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW);
+    const graceEndsAt = new Date(Date.parse(NOW) + 60_000).toISOString();
+    mockUseCustomer.mockReturnValue(customer({ subscriptionStatus: 'past_due', graceEndsAt }));
+
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getByText("There's a problem with your Acme payment.")).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_001);
+    });
+
+    expect(screen.getByText(/on hold/)).toBeTruthy();
   });
 
   test('past_due in its grace period: renders a critical alert with a manage CTA', () => {
@@ -417,6 +483,41 @@ describe('SubscriptionStatus', () => {
     expect(screen.getByText("You're on the Acme free plan.")).toBeTruthy();
   });
 
+  // A subscription Stripe ended over a failed payment: the user learns why the
+  // paid plan is gone, above the way back.
+  test('none after a failed payment ended the subscription says why, above the way back', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({
+        subscriptionStatus: 'none',
+        planName: 'Free',
+        billingAvailable: true,
+        endedAfterFailedPayment: true,
+      } as Partial<Customer>),
+    );
+    renderWithCanva(<SubscriptionStatus />);
+    const text = document.body.textContent;
+    const why = text.indexOf("Your Acme subscription ended because a payment didn't go through.");
+    expect(why).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf("You're on Acme Free.")).toBeGreaterThan(why);
+    expect(screen.getByTestId('subscribe').textContent).toBe('Acme');
+  });
+
+  test('none after a failed payment, with billing unavailable, still says why', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({
+        subscriptionStatus: 'none',
+        planName: 'Free',
+        billingAvailable: false,
+        endedAfterFailedPayment: true,
+      } as Partial<Customer>),
+    );
+    renderWithCanva(<SubscriptionStatus />);
+    expect(
+      screen.getByText("Your Acme subscription ended because a payment didn't go through."),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('subscribe')).toBeNull();
+  });
+
   test('none + billing unavailable: renders nothing', () => {
     mockUseCustomer.mockReturnValue(
       customer({ subscriptionStatus: 'none', billingAvailable: false }),
@@ -453,6 +554,15 @@ describe('SubscriptionStatus', () => {
     );
     renderWithCanva(<SubscriptionStatus />);
     expect(screen.getByText('This app is no longer available.')).toBeTruthy();
+  });
+
+  test('the app gone at a refresh replaces the last status', () => {
+    mockUseCustomer.mockReturnValue(
+      customer({ error: new CanupError('APP_NOT_FOUND', 'App not found', 404) }),
+    );
+    renderWithCanva(<SubscriptionStatus />);
+    expect(screen.getByText('This app is no longer available.')).toBeTruthy();
+    expect(screen.queryByText("You're subscribed to Acme.")).toBeNull();
   });
 
   test('a failed background refresh keeps the last status', () => {
