@@ -3,7 +3,7 @@ import { describe, expect, vi, type Mock } from 'vitest';
 import { CanupError, type CliTokenRequest } from '@canup/contracts';
 import { test as baseTest, output, client, tokenStore } from '#test/fixtures.js';
 import { CanupClient } from '../api-client.js';
-import { LoginCancelledError } from './oauth-server.js';
+import { LoginCancelledError, LoginNeedsBrowserError } from './oauth-server.js';
 import { challengeFor } from './pkce.js';
 
 const { mockStartCallbackServer, mockOpen } = vi.hoisted(() => ({
@@ -39,6 +39,8 @@ vi.mock('open', () => ({
 const test = baseTest.extend<{ sharedMocks: void; opener: EventEmitter }>({
   sharedMocks: [
     async ({ client: _, processMocks: _processMocks }, use) => {
+      // These tests sign in; a CI runner sets CI, which stops a login at once.
+      vi.stubEnv('CI', undefined);
       await use();
     },
     { auto: true },
@@ -82,6 +84,32 @@ function exchangedRequest(exchange: Mock): CliTokenRequest {
 }
 
 describe('performLogin', () => {
+  // Nobody can sign in from a CI run: say what works there instead of waiting
+  // for a browser that never comes.
+  test.for(['true', '1'])('with CI=%s it stops at once and names CANUP_API_KEY', async (ci) => {
+    vi.stubEnv('CI', ci);
+    const { performLogin } = await import('./perform-login.js');
+
+    const login = performLogin();
+
+    await expect(login).rejects.toThrow(LoginNeedsBrowserError);
+    await expect(login).rejects.toThrow(
+      "Logging in needs a browser, and this is a CI run. Commands that use your app, such as deploy, work there with CANUP_API_KEY set to an API key from your app's Config, API keys in the dashboard.",
+    );
+    expect(mockStartCallbackServer).not.toHaveBeenCalled();
+    expect(mockOpen).not.toHaveBeenCalled();
+  });
+
+  test.for(['false', '0', ''])('CI=%s is not a CI run', async (ci) => {
+    vi.stubEnv('CI', ci);
+    mockStartCallbackServer.mockResolvedValue(approvingCallbackServer());
+    const { performLogin } = await import('./perform-login.js');
+
+    await performLogin();
+
+    expect(mockOpen).toHaveBeenCalledOnce();
+  });
+
   test('opens browser at <apiUrl>/cli/login with port, host, and state', async () => {
     vi.stubEnv('CANUP_URL', 'https://test.api');
     mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());

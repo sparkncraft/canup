@@ -1,5 +1,6 @@
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import { URL } from 'node:url';
+import { API_KEY_ENV, APP_KEYS_PAGE } from '../config/api-key-env.js';
 
 /** The `error` the login page redirects with when the user cancels instead of approving. */
 const ACCESS_DENIED_ERROR = 'access_denied';
@@ -22,6 +23,16 @@ export class LoginCancelledError extends Error {
   constructor() {
     super('Login cancelled.');
     this.name = 'LoginCancelledError';
+  }
+}
+
+/** Signing in needs a person at a browser, which a CI run doesn't have. */
+export class LoginNeedsBrowserError extends Error {
+  constructor() {
+    super(
+      `Logging in needs a browser, and this is a CI run. Commands that use your app, such as deploy, work there with ${API_KEY_ENV} set to an API key from ${APP_KEYS_PAGE}.`,
+    );
+    this.name = 'LoginNeedsBrowserError';
   }
 }
 

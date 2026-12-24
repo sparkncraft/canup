@@ -12,10 +12,11 @@ import {
   type SyncRecord,
 } from '../config/sync-record.js';
 import { languageLabel } from '../lib/format.js';
-import { error, dim } from '../ui/output.js';
+import { error, dim, hint } from '../ui/output.js';
 import { JSON_OPTION_DESCRIPTION, printJson } from '../ui/json.js';
 import { reportApiError } from '../ui/api-errors.js';
 import { CLI_COMMAND } from '../lib/command.js';
+import { paymentsOf, paymentsReport } from '../lib/payments.js';
 
 /**
  * Relative timestamp helper for status dashboard.
@@ -134,7 +135,7 @@ function mergeActionState(
 export function registerStatusCommand(program: Command): void {
   program
     .command('status')
-    .description('Show project status dashboard')
+    .description("Show your app's actions, secrets, packages and payments")
     .option('--json', JSON_OPTION_DESCRIPTION)
     .action(async (options: { json?: boolean }) => {
       try {
@@ -161,13 +162,20 @@ export function registerStatusCommand(program: Command): void {
         if (options.json) {
           printJson({
             app: { id: appInfo.id, name: appInfo.name },
-            actions: merged,
+            // CanUp stores one runtime for JavaScript and TypeScript: `nodejs`.
+            actions: merged.map(({ name, language, state, updatedAt }) => ({
+              name,
+              runtime: language,
+              state,
+              updatedAt,
+            })),
             secrets: secrets.map((s) => s.name),
             packages: {
               python: pythonDepsResult?.packages ?? null,
               nodejs: nodejsDepsResult?.packages ?? null,
             },
             stripe: stripe?.state ?? null,
+            payments: paymentsOf(stripe),
           });
           return;
         }
@@ -239,6 +247,9 @@ export function registerStatusCommand(program: Command): void {
           stripeLine = dim('not connected');
         }
         console.log(`  Stripe: ${stripeLine}`);
+        const payments = paymentsReport(stripe, config.appId);
+        if (payments) console.log(`  ${payments.line}`);
+        if (payments?.hint) hint(payments.hint);
 
         console.log();
       } catch (err) {

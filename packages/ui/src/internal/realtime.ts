@@ -1,6 +1,6 @@
 import { EventSource } from 'eventsource';
 import type { RealtimeEvent } from '@canup/contracts';
-import { getJwt } from './jwt-cache.js';
+import { dropJwt, getJwt } from './jwt-cache.js';
 import { getBaseUrl } from './api-client.js';
 import { queryClient, allCreditsKey, creditKey, customerKey } from './query.js';
 
@@ -22,7 +22,9 @@ import { queryClient, allCreditsKey, creditKey, customerKey } from './query.js';
  */
 
 const REOPEN_DELAY_MS = 5_000;
-const NO_RETRY_STATUSES = new Set([401, 403]);
+/** A refused token: tried again with a fresh one, slowly, so a refusal that lasts doesn't loop. */
+const AUTH_REFUSED_STATUSES = new Set([401, 403]);
+const AUTH_REOPEN_DELAY_MS = 60_000;
 
 /**
  * Last accepted publish timestamp per stream, to reject out-of-order SSE
@@ -113,10 +115,14 @@ function open(): void {
     const code = (ev as ErrorEvent & { code?: number }).code;
     if (connection?.readyState === EventSource.CLOSED) {
       connection = null;
-      if (code && NO_RETRY_STATUSES.has(code)) return; // auth fail — don't loop
-      reopenTimer = setTimeout(() => {
-        if (subscribers > 0) open();
-      }, REOPEN_DELAY_MS);
+      const refused = code != null && AUTH_REFUSED_STATUSES.has(code);
+      if (refused) dropJwt();
+      reopenTimer = setTimeout(
+        () => {
+          if (subscribers > 0) open();
+        },
+        refused ? AUTH_REOPEN_DELAY_MS : REOPEN_DELAY_MS,
+      );
     }
     // readyState === CONNECTING: the library is already retrying; do nothing.
   });

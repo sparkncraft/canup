@@ -19,7 +19,7 @@
     "@canva/intents": "^2.9.0",
     "@canva/platform": "^2.2.3",
     "@canva/user": "^2.3.0",
-    "@canup/ui": "workspace:^",
+    "@canup/ui": "^0.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-intl": "^7.1.14"

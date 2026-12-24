@@ -49,8 +49,10 @@ vi.mock('eventsource', () => ({
     CLOSED: 2,
   }),
 }));
+const { mockDropJwt } = vi.hoisted(() => ({ mockDropJwt: vi.fn() }));
 vi.mock('./jwt-cache.js', () => ({
   getJwt: vi.fn().mockResolvedValue('mock-jwt'),
+  dropJwt: mockDropJwt,
 }));
 
 async function load() {
@@ -350,20 +352,28 @@ describe('realtime — error recovery', () => {
     expect(mockEventSourceCtor).toHaveBeenCalledTimes(2);
   });
 
-  test('401 error does NOT trigger manual reopen', async () => {
-    vi.useFakeTimers();
-    const { acquire } = await load();
-    acquire();
+  // A refused token is usually one Canva has replaced: the stream tries again
+  // with a fresh one, slowly, so a refusal that lasts doesn't loop.
+  test.for([401, 403])(
+    'a %i drops the token and reopens after a minute, not after 5 seconds',
+    async (code) => {
+      vi.useFakeTimers();
+      const { acquire } = await load();
+      acquire();
 
-    const instance = lastInstance()!;
-    instance.readyState = 2;
-    const err = new Event('error') as Event & { code?: number };
-    err.code = 401;
-    instance._emit('error', err);
+      const instance = lastInstance()!;
+      instance.readyState = 2;
+      const err = new Event('error') as Event & { code?: number };
+      err.code = code;
+      instance._emit('error', err);
 
-    vi.advanceTimersByTime(60_000);
-    expect(mockEventSourceCtor).toHaveBeenCalledOnce();
-  });
+      expect(mockDropJwt).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(59_999);
+      expect(mockEventSourceCtor).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(1);
+      expect(mockEventSourceCtor).toHaveBeenCalledTimes(2);
+    },
+  );
 
   test('transient error (readyState=CONNECTING) does not schedule manual reopen', async () => {
     vi.useFakeTimers();

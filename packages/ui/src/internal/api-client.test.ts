@@ -1,5 +1,14 @@
-import { describe, test as baseTest, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
-import { http, HttpResponse } from 'msw';
+import {
+  describe,
+  test as baseTest,
+  expect,
+  vi,
+  beforeAll,
+  afterAll,
+  afterEach,
+  onTestFinished,
+} from 'vitest';
+import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { CanupError } from '@canup/contracts';
 
@@ -12,11 +21,13 @@ function createMockJwt(exp: number): string {
 const TEST_TOKEN = createMockJwt(Math.floor(Date.now() / 1000) + 3600);
 const BASE_URL = 'http://test-canup.local';
 
-const { mockGetJwt } = vi.hoisted(() => ({
+const { mockGetJwt, mockDropJwt } = vi.hoisted(() => ({
   mockGetJwt: vi.fn(),
+  mockDropJwt: vi.fn(),
 }));
 vi.mock('../internal/jwt-cache.js', () => ({
   getJwt: mockGetJwt,
+  dropJwt: mockDropJwt,
 }));
 const server = setupServer();
 
@@ -352,6 +363,164 @@ describe('api-client', () => {
 
       expect(capturedHeaders!.has('X-CanUp-Build')).toBe(false);
       expect(capturedHeaders!.get('Authorization')).toBe(`Bearer ${TEST_TOKEN}`);
+    });
+  });
+
+  describe('a refused token', () => {
+    // Canva's token can be refused before the expiry it states: the SDK drops
+    // it and asks Canva for a fresh one, once.
+    test('a 401 drops the cached token and retries once with a fresh one', async () => {
+      const FRESH_TOKEN = createMockJwt(Math.floor(Date.now() / 1000) + 7200);
+      mockGetJwt.mockResolvedValueOnce(TEST_TOKEN).mockResolvedValueOnce(FRESH_TOKEN);
+      const seen: (string | null)[] = [];
+      server.use(
+        http.get(`${BASE_URL}/run/my-action/credits`, ({ request }) => {
+          seen.push(request.headers.get('Authorization'));
+          return seen.length === 1
+            ? HttpResponse.json(
+                { ok: false, error: { code: 'INVALID_JWT', message: 'Token rejected' } },
+                { status: 401 },
+              )
+            : HttpResponse.json({ ok: true, data: { used: 0 } });
+        }),
+      );
+
+      const { fetchCredits } = await getModule();
+
+      await expect(fetchCredits('my-action')).resolves.toEqual({ used: 0 });
+      expect(seen).toEqual([`Bearer ${TEST_TOKEN}`, `Bearer ${FRESH_TOKEN}`]);
+      expect(mockDropJwt).toHaveBeenCalledTimes(1);
+    });
+
+    test('a second 401 is the answer', async () => {
+      let requests = 0;
+      server.use(
+        http.get(`${BASE_URL}/run/my-action/credits`, () => {
+          requests += 1;
+          return HttpResponse.json(
+            { ok: false, error: { code: 'INVALID_JWT', message: 'Token rejected' } },
+            { status: 401 },
+          );
+        }),
+      );
+
+      const { fetchCredits } = await getModule();
+
+      await expect(fetchCredits('my-action')).rejects.toMatchObject({
+        code: 'INVALID_JWT',
+        httpStatus: 401,
+      });
+      expect(requests).toBe(2);
+    });
+  });
+
+  // A proxy or gateway in front of CanUp answers in its own format: the error
+  // keeps the HTTP status, so it doesn't read as a lost connection.
+  test.for([
+    [
+      'JSON without the CanUp envelope',
+      () => HttpResponse.json({ message: 'bad gateway' }, { status: 502 }),
+    ],
+    ['an HTML page', () => new HttpResponse('<h1>Bad gateway</h1>', { status: 502 })],
+  ] as const)('a 502 with %s keeps its status', async ([, respond]) => {
+    server.use(http.post(`${BASE_URL}/run/my-action`, respond));
+
+    const { runAction } = await getModule();
+
+    await expect(runAction('my-action')).rejects.toMatchObject({
+      code: 'TRANSPORT_ERROR',
+      httpStatus: 502,
+    });
+  });
+
+  describe('a request that never answers', () => {
+    test.for([
+      ['fetchCustomer', 'get', '/customer'],
+      ['fetchSubscribeLink', 'post', '/subscribe/link'],
+      ['runAction', 'post', '/run/my-action'],
+    ] as const)('%s gives up after its time limit', async ([fn, method, path]) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      server.use(http[method](`${BASE_URL}${path}`, () => delay('infinite')));
+      const mod = await getModule();
+      const limit = fn === 'runAction' ? mod.RUN_TIMEOUT_MS : mod.REQUEST_TIMEOUT_MS;
+
+      let settled = false;
+      const outcome = (fn === 'runAction' ? mod.runAction('my-action') : mod[fn]()).then(
+        () => {
+          settled = true;
+          return null;
+        },
+        (err: unknown) => {
+          settled = true;
+          return err;
+        },
+      );
+      await vi.advanceTimersByTimeAsync(limit - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(await outcome).toMatchObject({ code: 'TRANSPORT_ERROR' });
+    });
+  });
+
+  // A server or proxy can send the headers and then stall mid-body: the time
+  // limit covers reading the answer, not only its arrival.
+  describe('an answer that stalls after its headers', () => {
+    test.for([
+      ['fetchCredits', 'get', '/run/my-action/credits'],
+      ['fetchCustomer', 'get', '/customer'],
+      ['fetchSubscribeLink', 'post', '/subscribe/link'],
+      ['runAction', 'post', '/run/my-action'],
+    ] as const)('%s gives up after its time limit', async ([fn, method, path]) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      server.use(
+        http[method](
+          `${BASE_URL}${path}`,
+          () =>
+            new HttpResponse(
+              new ReadableStream({
+                start(controller) {
+                  controller.enqueue(new TextEncoder().encode('{"ok":true,"data":'));
+                },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+        ),
+      );
+      const mod = await getModule();
+      const limit = fn === 'runAction' ? mod.RUN_TIMEOUT_MS : mod.REQUEST_TIMEOUT_MS;
+
+      let settled = false;
+      const call =
+        fn === 'runAction'
+          ? mod.runAction('my-action')
+          : fn === 'fetchCredits'
+            ? mod.fetchCredits('my-action')
+            : mod[fn]();
+      const outcome = call.then(
+        () => {
+          settled = true;
+          return null;
+        },
+        (err: unknown) => {
+          settled = true;
+          return err;
+        },
+      );
+      await vi.advanceTimersByTimeAsync(limit - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(await outcome).toMatchObject({
+        code: 'TRANSPORT_ERROR',
+        message: `No answer from CanUp within ${limit / 1000} seconds.`,
+      });
     });
   });
 

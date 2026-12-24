@@ -24,7 +24,10 @@ vi.mock('../../config/require-project.js', () => ({
 
 vi.mock('../../config/project-config.js', () => projectConfig);
 
-vi.mock('../../config/actions-discovery.js', () => actionsDiscovery);
+vi.mock('../../config/actions-discovery.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../config/actions-discovery.js')>()),
+  ...actionsDiscovery,
+}));
 
 vi.mock('../../config/sync-record.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../config/sync-record.js')>()),
@@ -172,6 +175,30 @@ describe('actions deploy command', () => {
     expect(client.deployAction).not.toHaveBeenCalled();
   });
 
+  test('deploying one name that has two files stops and uploads nothing', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    const { DuplicateActionFilesError } = await import('../../config/actions-discovery.js');
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    actionsDiscovery.resolveActionByName.mockImplementation(() => {
+      throw new DuplicateActionFilesError('hello', ['hello.js', 'hello.ts']);
+    });
+
+    const { Command } = await import('commander');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
+    const program = new Command();
+    addDeployCommand(program.command('actions'));
+    await program.parseAsync(['actions', 'deploy', 'hello'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      'Found 2 files for the action "hello": hello.js, hello.ts. Keep one.',
+    );
+    expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(client.deployAction).not.toHaveBeenCalled();
+  });
+
   test('three files for one action name name all three and upload nothing', async ({
     client,
     output,
@@ -200,6 +227,105 @@ describe('actions deploy command', () => {
     );
     expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
     expect(client.deployAction).not.toHaveBeenCalled();
+  });
+
+  describe('an action that imports another file of the project', () => {
+    const CODE_BY_FILE: Record<string, string> = {
+      '/project/canup/actions/caption.ts':
+        "import { shout } from './helpers.js';\nexport const handler = () => shout('hi');\n",
+      '/project/canup/actions/summary.py':
+        'from .helpers import shorten\n\ndef handler(params, context):\n    return shorten("hi")\n',
+      '/project/canup/actions/zoom.js': 'export const handler = () => 2;\n',
+      '/project/canup/actions/typed.ts':
+        "import type { Params } from './types.js';\nexport const handler = (p: Params) => p;\n",
+    };
+    const readAction = (path: string) => CODE_BY_FILE[path] ?? '';
+
+    test('deploying every action names each such import, uploads nothing and exits 1', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.discoverActions.mockReturnValue([
+        { name: 'caption', filePath: '/project/canup/actions/caption.ts', language: 'nodejs' },
+        { name: 'summary', filePath: '/project/canup/actions/summary.py', language: 'python' },
+        { name: 'zoom', filePath: '/project/canup/actions/zoom.js', language: 'nodejs' },
+      ]);
+      client.listActions.mockResolvedValue([]);
+      mockReadFileSync.mockImplementation(readAction);
+
+      const { Command } = await import('commander');
+      const { addDeployCommand } = await import('../../commands/actions/deploy.js');
+      const program = new Command();
+      addDeployCommand(program.command('actions'));
+      await program.parseAsync(['actions', 'deploy'], { from: 'user' });
+
+      expect(output.error.mock.calls).toEqual([
+        [
+          "caption.ts imports './helpers.js', another file of your project. On CanUp each action is deployed on its own, so move that code into caption.ts. If it imports only types, write `import type`, which is removed before the code runs.",
+        ],
+        [
+          "summary.py imports '.helpers', another file of your project. On CanUp each action is deployed on its own, so move that code into summary.py.",
+        ],
+      ]);
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+      expect(client.deployAction).not.toHaveBeenCalled();
+      // A Python import may name a package the app installs, so those are read.
+      expect(client.listDeps).toHaveBeenCalledExactlyOnceWith('test-app-id', 'python');
+    });
+
+    test('an import of types alone is removed before the code runs, so it deploys', async ({
+      client,
+      output,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.resolveActionByName.mockReturnValue({
+        name: 'typed',
+        filePath: '/project/canup/actions/typed.ts',
+        language: 'nodejs',
+      });
+      client.listActions.mockResolvedValue([]);
+      client.deployAction.mockResolvedValue({ lambdaReady: true });
+      mockReadFileSync.mockImplementation(readAction);
+
+      const { Command } = await import('commander');
+      const { addDeployCommand } = await import('../../commands/actions/deploy.js');
+      const program = new Command();
+      addDeployCommand(program.command('actions'));
+      await program.parseAsync(['actions', 'deploy', 'typed'], { from: 'user' });
+
+      expect(output.error).not.toHaveBeenCalled();
+      expect(client.deployAction).toHaveBeenCalledOnce();
+      expect(client.listDeps).not.toHaveBeenCalled();
+    });
+
+    test('deploying it by name is refused, even with --force', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.resolveActionByName.mockReturnValue({
+        name: 'caption',
+        filePath: '/project/canup/actions/caption.ts',
+        language: 'nodejs',
+      });
+      client.listActions.mockResolvedValue([]);
+      mockReadFileSync.mockImplementation(readAction);
+
+      const { Command } = await import('commander');
+      const { addDeployCommand } = await import('../../commands/actions/deploy.js');
+      const program = new Command();
+      addDeployCommand(program.command('actions'));
+      await program.parseAsync(['actions', 'deploy', 'caption', '--force'], { from: 'user' });
+
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(
+        "caption.ts imports './helpers.js', another file of your project. On CanUp each action is deployed on its own, so move that code into caption.ts. If it imports only types, write `import type`, which is removed before the code runs.",
+      );
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
+      expect(client.deployAction).not.toHaveBeenCalled();
+    });
   });
 
   test('computes deterministic SHA-256 hash of file content', () => {
@@ -369,7 +495,9 @@ describe('actions deploy command', () => {
       lambdaReady: true,
     });
 
-    mockReadFileSync.mockReturnValueOnce(unchangedCode).mockReturnValueOnce(changedCode);
+    mockReadFileSync.mockImplementation((path: string) =>
+      path.endsWith('/unchanged-action.py') ? unchangedCode : changedCode,
+    );
 
     const { Command } = await import('commander');
     const { addDeployCommand } = await import('../../commands/actions/deploy.js');
@@ -421,7 +549,7 @@ describe('actions deploy command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
     expect(output.hint).toHaveBeenCalledWith(
-      'Run `npx @canup/cli init` to create a new key for this project.',
+      'Run `npx @canup/cli init` to create a new key for this app.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
@@ -546,7 +674,7 @@ describe('actions deploy command', () => {
 
       expect(output.info).toHaveBeenCalledWith(
         'Added to your plans: Free 3 in total, Pro 10 a month, Team unlimited. ' +
-          'Change it in the dashboard under Actions → my-script → Quotas.',
+          'Change it in the dashboard under Actions → my-script → Credits.',
       );
     });
 
@@ -592,7 +720,7 @@ describe('actions deploy command', () => {
       );
       expect(planLines).toEqual([
         [
-          'Added to your plans: Free 3 in total. Change it in the dashboard under Actions → new-one → Quotas.',
+          'Added to your plans: Free 3 in total. Change it in the dashboard under Actions → new-one → Credits.',
         ],
       ]);
     });

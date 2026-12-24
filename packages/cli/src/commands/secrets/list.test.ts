@@ -80,7 +80,7 @@ describe('secrets list command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
     expect(output.hint).toHaveBeenCalledWith(
-      'Run `npx @canup/cli init` to create a new key for this project.',
+      'Run `npx @canup/cli init` to create a new key for this app.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });

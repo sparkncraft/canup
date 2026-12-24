@@ -128,7 +128,8 @@ describe('billing CTAs', () => {
     expect(mockRequestOpen).not.toHaveBeenCalled();
     // The CTA stays put and the user gets a visible, retryable error — never a
     // dead, silent click.
-    expect(screen.getByText("Couldn't open billing. Please try again.")).toBeTruthy();
+    // The error renders after the rejected mint settles, not with the call.
+    expect(await screen.findByText("Couldn't open billing. Please try again.")).toBeTruthy();
     expect(screen.getByText('Get more Acme credits')).toBeTruthy();
   });
 
@@ -216,6 +217,14 @@ describe('openBilling', () => {
 
     expect(mockFetchCustomer).toHaveBeenCalledOnce();
     expect(mockRequestOpen).toHaveBeenCalledWith({ url: 'https://x/subscribe/abc' });
+  });
+
+  test("two calls at once from the app's own button open one page", async () => {
+    await Promise.all([openBilling(), openBilling()]);
+
+    expect(mockFetchCustomer).toHaveBeenCalledOnce();
+    expect(mockFetchSubscribeLink).toHaveBeenCalledOnce();
+    expect(mockRequestOpen).toHaveBeenCalledOnce();
   });
 
   test("opens a teammate's sign-in page as is", async () => {

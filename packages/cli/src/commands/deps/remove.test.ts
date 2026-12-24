@@ -34,6 +34,19 @@ async function loadRemoveCommand() {
 }
 
 describe('deps remove command', () => {
+  // Every command group removes things with `remove`; `delete` is kept as another name.
+  test('delete is another name for remove', async () => {
+    const { Command } = await import('commander');
+    const { registerDepsRemoveAction } = await import('../../commands/deps/remove.js');
+    const deps = new Command('deps');
+
+    registerDepsRemoveAction(deps);
+
+    expect(deps.commands.map((command) => [command.name(), command.aliases()])).toEqual([
+      ['remove', ['rm', 'delete']],
+    ]);
+  });
+
   test('two names: the second removal starts after the first build succeeded', async ({
     client,
     output,
@@ -111,7 +124,8 @@ describe('deps remove command', () => {
     expect(spin.fail).toHaveBeenCalledExactlyOnceWith('Removing express...');
     expect(spin.succeed).not.toHaveBeenCalled();
     expect(output.error).toHaveBeenCalledExactlyOnceWith("Couldn't reach test.api (ECONNREFUSED).");
-    expect(output.hint).toHaveBeenCalledExactlyOnceWith('Not removed: express.');
+    // The one package named is the one the error is about: nothing else to list.
+    expect(output.hint).not.toHaveBeenCalled();
     expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(1);
   });
 
@@ -235,6 +249,30 @@ describe('deps remove command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
+  test.for([
+    ['nodejs', 'sharp@0.34.2', 'sharp'],
+    ['nodejs', '@types/node@20', '@types/node'],
+    ['python', 'requests==2.32.3', 'requests'],
+    ['python', 'requests>=2', 'requests'],
+  ] as const)(
+    'a %s package given with a version (%s) is refused once, saying to leave the version out',
+    async ([language, spec, name], { client, output, processMocks }) => {
+      const { Command } = await import('commander');
+      const { registerDepsRemoveAction } = await import('../../commands/deps/remove.js');
+      const program = new Command();
+      registerDepsRemoveAction(program.command('deps'));
+
+      await program.parseAsync(['deps', 'remove', spec, '--language', language], { from: 'user' });
+
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(
+        `Give only the package's name, without a version: \`npx @canup/cli deps remove ${name} -l ${language}\`.`,
+      );
+      expect(output.hint).not.toHaveBeenCalled();
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
+      expect(client.removeDep).not.toHaveBeenCalled();
+    },
+  );
+
   test('handles package not found (404)', async ({ client, output, processMocks }) => {
     const apiError = new CanupError('PACKAGE_NOT_FOUND', 'Not found', 404);
     client.removeDep.mockRejectedValue(apiError);
@@ -349,7 +387,7 @@ describe('deps remove command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
     expect(output.hint).toHaveBeenCalledWith(
-      'Run `npx @canup/cli init` to create a new key for this project.',
+      'Run `npx @canup/cli init` to create a new key for this app.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });

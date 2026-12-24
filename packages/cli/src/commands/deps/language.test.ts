@@ -50,6 +50,8 @@ describe('the deps language without -l', () => {
     '`deps $command.0` takes the one language every action uses',
     async ({ command, call }, { client, processMocks }) => {
       actionsDiscovery.discoverActions.mockReturnValue([NODE_ACTION, OTHER_NODE_ACTION]);
+      // Packages CanUp already built: nothing to wait for.
+      client.addDeps.mockResolvedValue({ cached: true, packages: [], layerSize: 0 });
       client.removeDep.mockResolvedValue({ deleted: 'slugify', status: 'cleared' });
 
       await runDeps(...command);
@@ -75,7 +77,9 @@ describe('the deps language without -l', () => {
     expect(output.error).toHaveBeenCalledExactlyOnceWith(
       'Your actions use JavaScript/TypeScript and Python.',
     );
-    expect(output.hint).toHaveBeenCalledExactlyOnceWith('Pass `-l nodejs` or `-l python`.');
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith(
+      'Pass `-l typescript`, `-l javascript` or `-l python`.',
+    );
     expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
     expect(client.addDeps).not.toHaveBeenCalled();
   });
@@ -95,7 +99,9 @@ describe('the deps language without -l', () => {
     expect(output.error).toHaveBeenCalledExactlyOnceWith(
       'No action files to tell the language from.',
     );
-    expect(output.hint).toHaveBeenCalledExactlyOnceWith('Pass `-l nodejs` or `-l python`.');
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith(
+      'Pass `-l typescript`, `-l javascript` or `-l python`.',
+    );
     expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
     expect(client.listDeps).not.toHaveBeenCalled();
   });

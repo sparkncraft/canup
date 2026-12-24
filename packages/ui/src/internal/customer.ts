@@ -1,16 +1,17 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { queryClient, customerKey } from './query.js';
 import { fetchCustomer } from './api-client.js';
 import { acquire } from './realtime.js';
-import { type CanupError, toCanupError } from '@canup/contracts';
+import { toCanupError } from '@canup/contracts';
+import type { CanupError } from '../errors.js';
 import type { Customer } from '@canup/contracts';
 
 export interface CustomerState {
   customer: Customer | null;
   loading: boolean;
   error: CanupError | null;
-  refresh: () => void;
+  refetch: () => void;
 }
 
 /**
@@ -46,10 +47,13 @@ export function useCustomer(): CustomerState {
     }
   }, [errorMessage]);
 
+  // The same function on every render, so an app can list it in an effect's dependencies.
+  const refetchCustomer = useCallback(() => void refetch(), [refetch]);
+
   return {
     customer: data ?? null,
     loading: isLoading,
     error,
-    refresh: () => void refetch(),
+    refetch: refetchCustomer,
   };
 }

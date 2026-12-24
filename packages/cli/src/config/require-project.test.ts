@@ -38,7 +38,7 @@ describe('requireProject', () => {
     mockLoadProjectConfig.mockReturnValue(null);
 
     expect(() => requireProject()).toThrow('process.exit');
-    expect(mockError).toHaveBeenCalledWith(expect.stringContaining('No CanUp project'));
+    expect(mockError).toHaveBeenCalledWith(expect.stringContaining('No CanUp app'));
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
@@ -82,8 +82,40 @@ describe('requireProject', () => {
     mockLoadApiKey.mockReturnValue(null);
 
     expect(() => requireProject()).toThrow('process.exit');
-    expect(mockError).toHaveBeenCalledWith(expect.stringContaining('No API key'));
+    expect(mockError).toHaveBeenCalledExactlyOnceWith('No API key found for this app.');
+    expect(mockHint).toHaveBeenCalledExactlyOnceWith(
+      "Run `npx @canup/cli init` to set up authentication. In CI, set CANUP_API_KEY to an API key from your app's Config, API keys in the dashboard.",
+    );
     expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+
+  // CI has no login and no `~/.canup`: the key comes from the environment,
+  // and wins over a stored one, as an environment variable usually does.
+  test.for([
+    ['no stored key', null],
+    ['a stored key', 'cnup_stored'],
+  ] as const)('CANUP_API_KEY is the key, with %s', ([, stored]) => {
+    vi.stubEnv('CANUP_API_KEY', 'cnup_from_env');
+    mockLoadProjectConfig.mockReturnValue({
+      config: { appId: 'app-1' },
+      projectRoot: '/root',
+      canupDir: '/root/canup',
+    });
+    mockLoadApiKey.mockReturnValue(stored);
+
+    expect(requireProject().apiKey).toBe('cnup_from_env');
+  });
+
+  test('an empty CANUP_API_KEY counts as unset', () => {
+    vi.stubEnv('CANUP_API_KEY', '');
+    mockLoadProjectConfig.mockReturnValue({
+      config: { appId: 'app-1' },
+      projectRoot: '/root',
+      canupDir: '/root/canup',
+    });
+    mockLoadApiKey.mockReturnValue('cnup_stored');
+
+    expect(requireProject().apiKey).toBe('cnup_stored');
   });
 
   test('returns config, apiKey, projectRoot, and canupDir when both exist', () => {
@@ -165,8 +197,14 @@ describe('requireAccountClient', () => {
     mockLoadCredentials.mockReturnValue(null);
 
     expect(() => requireAccountClient()).toThrow('process.exit');
-    expect(mockError).toHaveBeenCalledExactlyOnceWith('Not logged in.');
-    expect(mockHint).toHaveBeenCalledExactlyOnceWith('Run `npx @canup/cli login`.');
+    // It says up front that a person must do it, so CI isn't sent to a login
+    // that sends it back to CANUP_API_KEY.
+    expect(mockError).toHaveBeenCalledExactlyOnceWith(
+      "Changing the Stripe connection needs you, logged in: an app's API key can't, so it doesn't run in CI.",
+    );
+    expect(mockHint).toHaveBeenCalledExactlyOnceWith(
+      "Run `npx @canup/cli login` first, or use your app's Stripe page in the dashboard: https://canup.link/apps/app-1/config/stripe",
+    );
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 });

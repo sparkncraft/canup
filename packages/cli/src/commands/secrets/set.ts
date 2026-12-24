@@ -3,7 +3,7 @@ import { requireClient } from '../../config/require-project.js';
 import { readSecretInput } from '../../ui/prompts.js';
 import { success, error, warn } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
-import { CLI_COMMAND } from '../../lib/command.js';
+import { CLI_COMMAND, helpExamples } from '../../lib/command.js';
 
 /** What to do when no value arrived: nothing was entered, piped or passed with `--value`. */
 function emptyValueMessage(name: string): string {
@@ -14,6 +14,13 @@ export function registerSecretsSetAction(secretsCommand: Command): void {
   secretsCommand
     .command('set <name>')
     .description('Set a secret value')
+    .addHelpText(
+      'after',
+      helpExamples([
+        ['secrets set OPENAI_API_KEY', 'Asks for the value'],
+        ['secrets set OPENAI_API_KEY < key.txt', 'Reads it from a file'],
+      ]),
+    )
     .option(
       '--value <value>',
       'Secret value. Piping it through stdin keeps it out of your shell history',

@@ -3,7 +3,20 @@ import { test, client, output, project, spinner, type MockSpinner } from '#test/
 import { CREATE_KEY_URLS, NOT_CONNECTED_STRIPE_STATUS, mockIsTTY } from '#test/mocks/cli.js';
 import { CanupError } from '@canup/contracts';
 
-const { mockReadSecretInput } = vi.hoisted(() => ({ mockReadSecretInput: vi.fn() }));
+const { mockReadSecretInput, mockConfirm } = vi.hoisted(() => ({
+  mockReadSecretInput: vi.fn(),
+  mockConfirm: vi.fn(),
+}));
+
+/** What the API answers a test key from another account, on an app whose teams hold test subscriptions. */
+const otherTestAccount = () =>
+  new CanupError(
+    'STRIPE_OTHER_TEST_ACCOUNT',
+    "CanUp can't find this app's 2 test subscriptions with this key, so it looks like a key from another Stripe account.",
+    409,
+  );
+const OTHER_ACCOUNT_RISK =
+  "This key looks like one from another Stripe account. If you connect it, the teams that hold test subscriptions lose their plan in your app, and you'll have to create your paid plans again. No real money is involved.";
 
 /** What the API answers a live key on an app connected in test mode. */
 const LIVE_KEY_ON_TEST_APP =
@@ -17,15 +30,16 @@ const CHOOSE_KEY =
   "Create a key in Stripe. A test key tries your plans with Stripe's test cards, and nobody is charged. A live key charges real cards. Not sure yet? Start with a test key: you can turn on real payments later in the dashboard.";
 const CREATE_KEY_STEPS =
   "Stripe opens in that key's mode, with the key's name and permissions filled in: only the ones CanUp needs. Using several Stripe accounts? Switch to the one for this app in Stripe first. Click Create key, then paste it here.";
-const TEST_KEY_MEANING = "Test key: payments aren't real. Try your plans with Stripe's test cards.";
+const TEST_KEY_MEANING =
+  "Test payments: use Stripe's test cards, nobody is charged. When your tests are done, turn on real payments: https://canup.link/apps/test-app-id/config/stripe";
 const LIVE_KEY_MEANING = 'Live key: teams pay with real cards as soon as they subscribe.';
 
-/** The spinner double the command started with `text`. */
+/** The last spinner double the command started with `text`. */
 function spinnerStartedWith(
   spinner: MockSpinner,
   text: string,
 ): { succeed: Mock; fail: Mock; stop: Mock } {
-  const index = spinner.createSpinner.mock.calls.findIndex(([started]) => started === text);
+  const index = spinner.createSpinner.mock.calls.findLastIndex(([started]) => started === text);
   return spinner.createSpinner.mock.results[index]?.value as {
     succeed: Mock;
     fail: Mock;
@@ -43,10 +57,35 @@ vi.mock('../../api-client.js', () => ({
 }));
 vi.mock('../../ui/output.js', () => output);
 vi.mock('../../ui/spinner.js', () => spinner);
-vi.mock('../../ui/prompts.js', () => ({ readSecretInput: mockReadSecretInput }));
+vi.mock('../../ui/prompts.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../ui/prompts.js')>()),
+  readSecretInput: mockReadSecretInput,
+}));
+vi.mock('@inquirer/prompts', () => ({ confirm: mockConfirm }));
+
+async function runConnect(...args: string[]) {
+  const { Command } = await import('commander');
+  const { registerStripeConnectAction } = await import('../../commands/stripe/connect.js');
+  const program = new Command();
+  registerStripeConnectAction(program.command('stripe'));
+  await program.parseAsync(['stripe', 'connect', ...args], { from: 'user' });
+}
 
 describe('stripe connect command', () => {
-  test('connects stripe with --value flag', async ({ client, output, spinner }) => {
+  test('--value, the name 0.2 used, still takes the key', async ({ client }) => {
+    mockReadSecretInput.mockImplementation(async (value: string | undefined) => value ?? '');
+    client.connectStripe.mockResolvedValue({ connected: true });
+    const { Command } = await import('commander');
+    const { registerStripeConnectAction } = await import('../../commands/stripe/connect.js');
+    const program = new Command();
+    registerStripeConnectAction(program.command('stripe'));
+
+    await program.parseAsync(['stripe', 'connect', '--value', 'sk_test_old'], { from: 'user' });
+
+    expect(mockReadSecretInput).toHaveBeenCalledWith('sk_test_old', expect.anything());
+  });
+
+  test('connects stripe with --key', async ({ client, output, spinner }) => {
     mockReadSecretInput.mockResolvedValue('sk_test_xxx');
     client.connectStripe.mockResolvedValue({ connected: true });
 
@@ -57,7 +96,7 @@ describe('stripe connect command', () => {
     const stripe = program.command('stripe');
     registerStripeConnectAction(stripe);
 
-    await program.parseAsync(['stripe', 'connect', '--value', 'sk_test_xxx'], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect', '--key', 'sk_test_xxx'], { from: 'user' });
 
     expect(mockReadSecretInput).toHaveBeenCalledWith('sk_test_xxx', {
       prompt: 'Enter Stripe API key: ',
@@ -84,7 +123,7 @@ describe('stripe connect command', () => {
     const stripe = program.command('stripe');
     registerStripeConnectAction(stripe);
 
-    await program.parseAsync(['stripe', 'connect', '--value', 'sk_test_full'], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect', '--key', 'sk_test_full'], { from: 'user' });
 
     expect(output.hint).toHaveBeenCalledWith(
       `This key can do anything in your Stripe account. A secret key with limited access holds only what CanUp needs, and live mode takes only a key with limited access: ${CREATE_KEY_URLS.test}`,
@@ -105,7 +144,7 @@ describe('stripe connect command', () => {
     const stripe = program.command('stripe');
     registerStripeConnectAction(stripe);
 
-    await program.parseAsync(['stripe', 'connect', '--value', 'rk_test_scoped'], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect', '--key', 'rk_test_scoped'], { from: 'user' });
 
     expect(output.hint).toHaveBeenCalledExactlyOnceWith(TEST_KEY_MEANING);
   });
@@ -125,7 +164,7 @@ describe('stripe connect command', () => {
     const program = new Command();
     registerStripeConnectAction(program.command('stripe'));
 
-    await program.parseAsync(['stripe', 'connect', '--value', 'rk_live_scoped'], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect', '--key', 'rk_live_scoped'], { from: 'user' });
 
     expect(
       spinnerStartedWith(spinner, 'Connecting Stripe...').succeed,
@@ -260,7 +299,7 @@ describe('stripe connect command', () => {
     const stripe = program.command('stripe');
     registerStripeConnectAction(stripe);
 
-    await program.parseAsync(['stripe', 'connect', '--value', 'rk_test_passed'], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect', '--key', 'rk_test_passed'], { from: 'user' });
 
     expect(processMocks.log).not.toHaveBeenCalled();
   });
@@ -301,10 +340,95 @@ describe('stripe connect command', () => {
     const stripe = program.command('stripe');
     registerStripeConnectAction(stripe);
 
-    await program.parseAsync(['stripe', 'connect', '--value', 'sk_bad'], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect', '--key', 'sk_bad'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith('Invalid API key');
     expect(processMocks.exit).toHaveBeenCalledWith(1);
+  });
+
+  // Moving an app with only test subscriptions to another Stripe test account
+  // takes their plan from the teams that hold them: CanUp asks first.
+  describe('a test key from another Stripe account', () => {
+    test('in a terminal, asks, then connects leaving the test subscriptions behind', async ({
+      client,
+      spinner,
+    }) => {
+      using _tty = mockIsTTY(true);
+      mockReadSecretInput.mockResolvedValue('rk_test_other');
+      client.connectStripe.mockRejectedValueOnce(otherTestAccount()).mockResolvedValue({});
+      mockConfirm.mockResolvedValue(true);
+
+      await runConnect('--value', 'rk_test_other');
+
+      expect(mockConfirm).toHaveBeenCalledExactlyOnceWith({
+        message: `${OTHER_ACCOUNT_RISK} Connect it anyway?`,
+        default: false,
+      });
+      expect(client.connectStripe.mock.calls).toEqual([
+        ['test-app-id', 'rk_test_other'],
+        ['test-app-id', 'rk_test_other', { leaveTestSubscribers: true }],
+      ]);
+      expect(
+        spinnerStartedWith(spinner, 'Connecting Stripe...').succeed,
+      ).toHaveBeenCalledExactlyOnceWith('Stripe connected in test mode');
+    });
+
+    test('declined, connects nothing', async ({ client, output, processMocks }) => {
+      using _tty = mockIsTTY(true);
+      mockReadSecretInput.mockResolvedValue('rk_test_other');
+      client.connectStripe.mockRejectedValue(otherTestAccount());
+      mockConfirm.mockResolvedValue(false);
+
+      await runConnect('--value', 'rk_test_other');
+
+      expect(client.connectStripe).toHaveBeenCalledOnce();
+      expect(output.info).toHaveBeenCalledWith('Nothing changed.');
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test('--yes answers the question, and only after CanUp asked it', async ({ client }) => {
+      using _tty = mockIsTTY(undefined);
+      mockReadSecretInput.mockResolvedValue('rk_test_other');
+      client.connectStripe.mockRejectedValueOnce(otherTestAccount()).mockResolvedValue({});
+
+      await runConnect('--value', 'rk_test_other', '--yes');
+
+      expect(mockConfirm).not.toHaveBeenCalled();
+      expect(client.connectStripe.mock.calls).toEqual([
+        ['test-app-id', 'rk_test_other'],
+        ['test-app-id', 'rk_test_other', { leaveTestSubscribers: true }],
+      ]);
+    });
+
+    test('without a terminal or --yes, says what it would cost and to pass --yes', async ({
+      client,
+      output,
+      processMocks,
+    }) => {
+      using _tty = mockIsTTY(undefined);
+      mockReadSecretInput.mockResolvedValue('rk_test_other');
+      client.connectStripe.mockRejectedValue(otherTestAccount());
+
+      await runConnect('--value', 'rk_test_other');
+
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(OTHER_ACCOUNT_RISK);
+      expect(output.hint).toHaveBeenCalledWith('To connect it anyway, run it again with `--yes`.');
+      expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
+      expect(client.connectStripe).toHaveBeenCalledOnce();
+    });
+
+    test('--yes leaves any other refusal as it is', async ({ client, output, processMocks }) => {
+      mockReadSecretInput.mockResolvedValue('sk_bad');
+      client.connectStripe.mockRejectedValue(
+        new CanupError('STRIPE_KEY_INVALID', 'Invalid API key', 400),
+      );
+
+      await runConnect('--value', 'sk_bad', '--yes');
+
+      expect(client.connectStripe).toHaveBeenCalledOnce();
+      expect(output.error).toHaveBeenCalledWith('Invalid API key');
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+    });
   });
 
   test('a full-access live key is refused with the link the API gives for one with limited access', async ({
@@ -323,7 +447,7 @@ describe('stripe connect command', () => {
     const stripe = program.command('stripe');
     registerStripeConnectAction(stripe);
 
-    await program.parseAsync(['stripe', 'connect', '--value', 'sk_live_full'], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect', '--key', 'sk_live_full'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledExactlyOnceWith(refusal);
     expect(processMocks.exit).toHaveBeenCalledWith(1);
@@ -353,7 +477,7 @@ describe('stripe connect command', () => {
     const stripe = program.command('stripe');
     registerStripeConnectAction(stripe);
 
-    await program.parseAsync(['stripe', 'connect', '--value', key], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect', '--key', key], { from: 'user' });
   }
 
   test("a live key on an app connected in test mode is refused with the API's sentence alone, which points to Turn on real payments", async ({
@@ -395,7 +519,7 @@ describe('stripe connect command', () => {
     const stripe = program.command('stripe');
     registerStripeConnectAction(stripe);
 
-    await program.parseAsync(['stripe', 'connect', '--value', 'rk_test_xxx'], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect', '--key', 'rk_test_xxx'], { from: 'user' });
 
     expect(
       spinnerStartedWith(spinner, 'Checking Stripe connection...').fail,
@@ -423,7 +547,7 @@ describe('stripe connect command', () => {
     const stripe = program.command('stripe');
     registerStripeConnectAction(stripe);
 
-    await program.parseAsync(['stripe', 'connect', '--value', 'sk_test_limited'], {
+    await program.parseAsync(['stripe', 'connect', '--key', 'sk_test_limited'], {
       from: 'user',
     });
 
@@ -446,7 +570,7 @@ describe('stripe connect command', () => {
     const stripe = program.command('stripe');
     registerStripeConnectAction(stripe);
 
-    await program.parseAsync(['stripe', 'connect', '--value', 'sk_test_xxx'], { from: 'user' });
+    await program.parseAsync(['stripe', 'connect', '--key', 'sk_test_xxx'], { from: 'user' });
 
     expect(output.error).toHaveBeenCalledWith('Network timeout');
     expect(processMocks.exit).toHaveBeenCalledWith(1);

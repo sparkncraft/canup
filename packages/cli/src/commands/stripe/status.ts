@@ -1,17 +1,11 @@
 import type { Command } from 'commander';
-import type { StripeKeyMode } from '@canup/contracts';
 import { requireClient } from '../../config/require-project.js';
 import { formatDateTime } from '../../lib/format.js';
 import { error, hint, warn, label } from '../../ui/output.js';
 import { JSON_OPTION_DESCRIPTION, printJson } from '../../ui/json.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { CLI_COMMAND } from '../../lib/command.js';
-
-/** How each Stripe mode reads, with what it means for payments. */
-const MODE_LABELS: Record<StripeKeyMode, string> = {
-  test: 'Test (no real payments)',
-  live: 'Live (real payments)',
-};
+import { paymentsOf, paymentsReport } from '../../lib/payments.js';
 
 export function registerStripeStatusAction(stripeCommand: Command): void {
   stripeCommand
@@ -25,7 +19,7 @@ export function registerStripeStatusAction(stripeCommand: Command): void {
         const status = await client.stripeStatus(config.appId);
 
         if (options.json) {
-          printJson(status);
+          printJson({ ...status, payments: paymentsOf(status) });
           return;
         }
 
@@ -36,9 +30,9 @@ export function registerStripeStatusAction(stripeCommand: Command): void {
         }
 
         console.log('Stripe: Connected');
-        if (status.mode) {
-          label('Mode', MODE_LABELS[status.mode]);
-        }
+        const payments = paymentsReport(status, config.appId);
+        if (payments) console.log(payments.line);
+        if (payments?.hint) hint(payments.hint);
         if (status.maskedKey) {
           label('API Key', status.maskedKey);
         }
@@ -52,7 +46,6 @@ export function registerStripeStatusAction(stripeCommand: Command): void {
             break;
           case 'key_invalid':
             warn('The stored API key was rejected by Stripe.');
-            hint(`Run \`${CLI_COMMAND} stripe connect\` with a valid key to reconnect.`);
             break;
           case 'permission_missing':
             warn('Your Stripe key is missing permissions:');

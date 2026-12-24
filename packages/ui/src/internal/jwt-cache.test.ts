@@ -14,11 +14,17 @@ vi.mock('@canva/user', () => ({
   auth: { getCanvaUserToken: mockGetCanvaUserToken },
 }));
 
-const test = baseTest.extend<{ getJwt: typeof import('../internal/jwt-cache.js').getJwt }>({
+type JwtCache = typeof import('../internal/jwt-cache.js');
+
+const test = baseTest.extend<{ getJwt: JwtCache['getJwt']; dropJwt: JwtCache['dropJwt'] }>({
   getJwt: async ({}, use) => {
     vi.resetModules();
     const { getJwt } = await import('../internal/jwt-cache.js');
     await use(getJwt);
+  },
+  dropJwt: async ({ getJwt: _loaded }, use) => {
+    const { dropJwt } = await import('../internal/jwt-cache.js');
+    await use(dropJwt);
   },
 });
 
@@ -80,6 +86,20 @@ describe('jwt-cache', () => {
     expect(r2).toBe(refreshToken);
     expect(r3).toBe(refreshToken);
     expect(mockGetCanvaUserToken.mock.calls.length - callsBefore).toBe(1);
+  });
+
+  test('after dropJwt, the next call asks Canva for a fresh token', async ({ getJwt, dropJwt }) => {
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+    mockGetCanvaUserToken
+      .mockResolvedValueOnce(createMockJwt(futureExp))
+      .mockResolvedValueOnce(createMockJwt(futureExp + 1));
+
+    const first = await getJwt();
+    dropJwt();
+    const second = await getJwt();
+
+    expect(second).not.toBe(first);
+    expect(mockGetCanvaUserToken).toHaveBeenCalledTimes(2);
   });
 
   test('throws when auth function rejects', async ({ getJwt }) => {

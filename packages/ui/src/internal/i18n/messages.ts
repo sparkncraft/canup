@@ -16,7 +16,7 @@ export const creditsMessages = defineMessages({
   used: {
     id: 'canup.credits.used',
     defaultMessage:
-      '{interval, select, daily {Used {used} of {quota} {appName} daily credits} weekly {Used {used} of {quota} {appName} weekly credits} monthly {Used {used} of {quota} {appName} monthly credits} other {Used {used} of {quota} {appName} credits}}',
+      '{count, plural, one {{interval, select, daily {Used {used} of {quota} {appName} daily credit} weekly {Used {used} of {quota} {appName} weekly credit} monthly {Used {used} of {quota} {appName} monthly credit} other {Used {used} of {quota} {appName} credit}}} other {{interval, select, daily {Used {used} of {quota} {appName} daily credits} weekly {Used {used} of {quota} {appName} weekly credits} monthly {Used {used} of {quota} {appName} monthly credits} other {Used {used} of {quota} {appName} credits}}}}',
   },
   exhaustedTitle: {
     id: 'canup.credits.exhaustedTitle',
@@ -45,7 +45,7 @@ export const billingMessages = defineMessages({
 });
 
 /**
- * `<ActionButton>`'s default alert for a failed run or a failed `onResult`. The end-user sees what
+ * `<ActionButton>`'s default alert for a failed run or a failed `onSuccess`. The end-user sees what
  * failed and what to do next, never the server's message, which is written
  * for the app's developer.
  */
@@ -54,9 +54,20 @@ export const actionMessages = defineMessages({
     id: 'canup.action.failed',
     defaultMessage: "Couldn't complete that. Please try again.",
   },
+  /** No answer, and the browser says it is offline. */
   offline: {
     id: 'canup.action.offline',
     defaultMessage: "Couldn't connect. Check your internet connection and try again.",
+  },
+  /** No answer while the browser is online: the server or the network between is down. */
+  unreachable: {
+    id: 'canup.action.unreachable',
+    defaultMessage: "Couldn't reach the server. Try again in a moment.",
+  },
+  /** The app has no action by this name, usually a mistyped one: retrying can't help. */
+  unavailable: {
+    id: 'canup.action.unavailable',
+    defaultMessage: "This feature isn't available.",
   },
 });
 
@@ -86,6 +97,10 @@ export const loadMessages = defineMessages({
   failed: {
     id: 'canup.load.failed',
     defaultMessage: "Couldn't load billing details.",
+  },
+  creditsFailed: {
+    id: 'canup.load.creditsFailed',
+    defaultMessage: "Couldn't load your credits.",
   },
   retry: {
     id: 'canup.load.retry',
@@ -130,6 +145,11 @@ export const subscriptionMessages = defineMessages({
     id: 'canup.subscription.trialEnds',
     defaultMessage: 'Trial ends {trialEndDate}.',
   },
+  /** Below the trial's end, for a trial cancelled before it converts. */
+  trialWontConvert: {
+    id: 'canup.subscription.trialWontConvert',
+    defaultMessage: "Your subscription won't start after the trial.",
+  },
   pastDueTitle: {
     id: 'canup.subscription.pastDueTitle',
     defaultMessage: "There's a problem with your {appName} payment.",
@@ -157,6 +177,11 @@ export const subscriptionMessages = defineMessages({
   restore: {
     id: 'canup.subscription.restore',
     defaultMessage: "Pay what's overdue to get your subscription back.",
+  },
+  /** Above the plan the user is on, after Stripe ended the subscription over a failed payment. */
+  endedAfterFailedPayment: {
+    id: 'canup.subscription.endedAfterFailedPayment',
+    defaultMessage: "Your {appName} subscription ended because a payment didn't go through.",
   },
   subscribe: {
     id: 'canup.subscription.subscribe',

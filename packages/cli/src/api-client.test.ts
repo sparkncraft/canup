@@ -320,6 +320,90 @@ describe('CanupClient', () => {
     });
   });
 
+  // ──── Time limits ────
+
+  // A server or proxy that never answers, or sends its headers and then
+  // stalls, must not leave a command waiting forever.
+  describe('time limits', () => {
+    const timedTest = test.extend('timers', { auto: true }, async ({}, { onCleanup }) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      onCleanup(() => {
+        vi.useRealTimers();
+      });
+    });
+
+    /** fetch as Node runs it: pending until the request's signal aborts. */
+    function hangingFetch() {
+      mockFetch.mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+          }),
+      );
+    }
+
+    /** Headers that arrive, then a body that never ends. */
+    function stalledBody() {
+      mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => new Promise(() => {}) });
+    }
+
+    async function settleWithin<T>(call: Promise<T>, limitMs: number): Promise<unknown> {
+      let settled = false;
+      const outcome = call.then(
+        () => ((settled = true), null),
+        (err: unknown) => ((settled = true), err),
+      );
+      await vi.advanceTimersByTimeAsync(limitMs - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      return outcome;
+    }
+
+    timedTest.for([
+      ['a request that never answers', hangingFetch],
+      ['an answer that stalls after its headers', stalledBody],
+    ] as const)('%s ends after the request time limit', async ([, setUp]) => {
+      setUp();
+      const { REQUEST_TIMEOUT_MS } = await import('./api-client.js');
+
+      const err = await settleWithin(createClient().listApps(), REQUEST_TIMEOUT_MS);
+
+      expect(err).toBeInstanceOf(CanupError);
+      expect(err).toMatchObject({
+        code: 'TRANSPORT_ERROR',
+        message: `No answer from test.api within ${REQUEST_TIMEOUT_MS / 1000} seconds.`,
+      });
+    });
+
+    timedTest('a test run has the same limit, its result included', async () => {
+      stalledBody();
+      const { REQUEST_TIMEOUT_MS } = await import('./api-client.js');
+
+      const err = await settleWithin(
+        createClient().testCode('a1', 'code', 'nodejs', {}),
+        REQUEST_TIMEOUT_MS,
+      );
+
+      expect(err).toMatchObject({ code: 'TRANSPORT_ERROR' });
+    });
+
+    // A deploy waits for the action's runtime to be ready on the server.
+    timedTest('a deploy has its own, longer limit', async () => {
+      hangingFetch();
+      const { DEPLOY_TIMEOUT_MS } = await import('./api-client.js');
+
+      const err = await settleWithin(
+        createClient().deployAction('a1', 'hello', 'code', 'nodejs'),
+        DEPLOY_TIMEOUT_MS,
+      );
+
+      expect(err).toMatchObject({
+        code: 'TRANSPORT_ERROR',
+        message: `No answer from test.api within ${DEPLOY_TIMEOUT_MS / 1000} seconds.`,
+      });
+    });
+  });
+
   // ──── Transient transport failures (retried reads) ────
 
   describe('transient transport failures', () => {
@@ -459,9 +543,12 @@ describe('CanupClient', () => {
       const ac = new AbortController();
       await client.revokeUserKey('apikey_x', { signal: ac.signal });
 
-      // The actual signal the SDK passed must be the SAME instance reaching fetch,
-      // otherwise the timeout in `canup logout` would be decorative.
-      expect(fetchOpts().signal).toBe(ac.signal);
+      // Aborting the caller's signal must abort the one fetch got, otherwise
+      // the timeout in `canup logout` would be decorative.
+      const sent = fetchOpts().signal!;
+      expect(sent.aborted).toBe(false);
+      ac.abort();
+      expect(sent.aborted).toBe(true);
     });
 
     test('AbortError surfaces when the signal aborts before fetch resolves', async () => {

@@ -17,6 +17,7 @@ const UNPINNED_VERSION_LABEL = 'latest';
 export function registerDepsListAction(depsCommand: Command): void {
   depsCommand
     .command('list')
+    .alias('ls')
     .description('List installed packages')
     .option('-l, --language <language>', DEPS_LANGUAGE_OPTION_DESCRIPTION)
     .option('--json', JSON_OPTION_DESCRIPTION)

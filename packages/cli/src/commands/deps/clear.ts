@@ -11,7 +11,7 @@ export function registerDepsClearAction(depsCommand: Command): void {
     .command('clear')
     .description('Remove all packages of a language')
     .option('-l, --language <language>', DEPS_LANGUAGE_OPTION_DESCRIPTION)
-    .option('--yes', YES_OPTION_DESCRIPTION)
+    .option('-y, --yes', YES_OPTION_DESCRIPTION)
     .action(async (options: { language?: string; yes?: boolean }) => {
       const project = requireClient();
       const { config, client } = project;

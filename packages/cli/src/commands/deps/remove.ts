@@ -3,10 +3,14 @@ import { isCanupError, type Language } from '@canup/contracts';
 import type { CanupClient } from '../../api-client.js';
 import { requireClient } from '../../config/require-project.js';
 import { success, error, hint } from '../../ui/output.js';
+import { CLI_COMMAND } from '../../lib/command.js';
+import { USAGE_ERROR_EXIT_CODE } from '../../lib/exit-codes.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import {
   pollLayerBuild,
   resolveDepsLanguage,
+  specHasVersion,
+  specName,
   DEPS_LANGUAGE_OPTION_DESCRIPTION,
 } from './_shared.js';
 
@@ -42,6 +46,7 @@ async function removePackage(
 export function registerDepsRemoveAction(depsCommand: Command): void {
   depsCommand
     .command('remove <packages...>')
+    .aliases(['rm', 'delete'])
     .description('Remove packages')
     .option('-l, --language <language>', DEPS_LANGUAGE_OPTION_DESCRIPTION)
     .action(async (packages: string[], options: { language?: string }) => {
@@ -49,9 +54,21 @@ export function registerDepsRemoveAction(depsCommand: Command): void {
       const { config, client } = project;
       const language = resolveDepsLanguage(options.language, project);
 
+      const versioned = packages.find((spec) => specHasVersion(spec, language));
+      if (versioned) {
+        const names = packages.map((spec) => specName(spec, language)).join(' ');
+        const languageOption = options.language === undefined ? '' : ` -l ${language}`;
+        error(
+          `Give only the package's name, without a version: \`${CLI_COMMAND} deps remove ${names}${languageOption}\`.`,
+        );
+        process.exit(USAGE_ERROR_EXIT_CODE);
+        return;
+      }
+
       for (const [index, packageName] of packages.entries()) {
         if (!(await removePackage(client, config.appId, language, packageName))) {
-          hint(`Not removed: ${packages.slice(index).join(', ')}.`);
+          // The error named the one package; with more, say which were left.
+          if (packages.length > 1) hint(`Not removed: ${packages.slice(index).join(', ')}.`);
           process.exit(1);
           return;
         }

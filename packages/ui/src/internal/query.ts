@@ -27,15 +27,25 @@ export const customerKey = () => ['customer'] as const;
 
 export const queryClient = new QueryClient({
   defaultOptions: {
+    // Requests go out even when the browser says it's offline: the components
+    // show a connection failure with a way to retry, where TanStack's default
+    // would pause them, leaving a spinner, once an app that uses TanStack Query
+    // itself turns its shared offline detection on.
     queries: {
       staleTime: STALE_TIME_MS,
       refetchInterval: SAFETY_POLL_INTERVAL_MS,
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: true,
       retry: 1,
+      networkMode: 'always',
     },
+    mutations: { networkMode: 'always' },
   },
 });
+
+// A QueryClientProvider would mount the client; the SDK has none, so it mounts
+// it here. Mounting is what lets focus and reconnection refetch.
+queryClient.mount();
 
 /**
  * Loads again every query that failed before it had any data. Resetting (not

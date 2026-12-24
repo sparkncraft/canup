@@ -60,7 +60,10 @@ describe('actions remove command', () => {
 
     const actions = program.commands.find((c) => c.name() === 'actions')!;
     expect(actions.commands.map((c) => c.name())).not.toContain('delete');
-    expect(actions.commands.find((c) => c.name() === 'remove')!.aliases()).toEqual(['delete']);
+    expect(actions.commands.find((c) => c.name() === 'remove')!.aliases()).toEqual([
+      'rm',
+      'delete',
+    ]);
   });
 
   test('without a TTY and without --yes, nothing is removed', async ({

@@ -11,6 +11,18 @@ import {
 } from '#test/fixtures.js';
 import { contentHash } from '../config/sync-record.js';
 
+// Runtimes such as Bun have no `stripTypeScriptTypes` in node:module.
+const nodeModule = vi.hoisted(() => ({ hasStripper: true }));
+vi.mock('node:module', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:module')>();
+  return {
+    ...original,
+    get stripTypeScriptTypes() {
+      return nodeModule.hasStripper ? original.stripTypeScriptTypes : undefined;
+    },
+  };
+});
+
 const { mockExistsSync, mockReadFileSync, mockWriteFileSync, mockMkdirSync } = vi.hoisted(() => ({
   mockExistsSync: vi.fn(),
   mockReadFileSync: vi.fn(),
@@ -49,6 +61,9 @@ vi.mock('node:fs', async (importOriginal) => {
     mkdirSync: mockMkdirSync,
   };
 });
+
+/** Every path exists but another language's action file: the local action is the .py one. */
+const onlyPythonFiles = (path: string) => !/\.(js|ts|mjs|mts)$/.test(path);
 
 async function runPull(...args: string[]) {
   const { Command } = await import('commander');
@@ -112,6 +127,75 @@ describe('pull command', () => {
     );
     expect(output.info).toHaveBeenCalledWith('Pulled greet.js');
   });
+
+  test('without a type stripper, as on Bun, a new Node action is written as .ts, which runs either way', async ({
+    client,
+    output,
+    onTestFinished,
+  }) => {
+    nodeModule.hasStripper = false;
+    onTestFinished(() => {
+      nodeModule.hasStripper = true;
+    });
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    mockExistsSync.mockReturnValue(false);
+    client.listActionsWithScript.mockResolvedValue([
+      {
+        id: '1',
+        slug: 'greet',
+        language: 'nodejs',
+        deployed: true,
+        contentHash: 'abc',
+        script: 'export const handler = (p: { name: string }) => p.name;\n',
+        createdAt: '',
+        updatedAt: '',
+      },
+    ]);
+
+    await runPull();
+
+    expect(output.info).toHaveBeenCalledWith('Pulled greet.ts');
+  });
+
+  // CanUp keeps a Node action as it was written, with no file name: the code
+  // itself says whether it is TypeScript, as Node reads it.
+  test.for([
+    ['types', 'export const handler = (p: { name: string }) => p.name;\n', 'greet.ts'],
+    ['an enum', 'enum Size { S, M }\nexport const handler = () => Size.S;\n', 'greet.ts'],
+    [
+      'an import of types alone',
+      "import type { P } from 'x';\nexport const handler = () => 1;\n",
+      'greet.ts',
+    ],
+    ['no types', 'export const handler = (p) => p.name;\n', 'greet.js'],
+    ['a syntax error', 'export const handler = (p) => ;\n', 'greet.js'],
+  ] as const)(
+    'a new Node action with %s gets the extension that fits it',
+    async ([, script, fileName], { client, output }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      mockExistsSync.mockReturnValue(false);
+      client.listActionsWithScript.mockResolvedValue([
+        {
+          id: '1',
+          slug: 'greet',
+          language: 'nodejs',
+          deployed: true,
+          contentHash: 'abc',
+          script,
+          createdAt: '',
+          updatedAt: '',
+        },
+      ]);
+
+      await runPull();
+
+      expect(mockWriteFileSync).toHaveBeenCalledExactlyOnceWith(
+        `/project/canup/actions/${fileName}`,
+        script,
+      );
+      expect(output.info).toHaveBeenCalledWith(`Pulled ${fileName}`);
+    },
+  );
 
   test('writes into the existing .js file and creates no .ts', async ({ client, output }) => {
     projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
@@ -204,10 +288,46 @@ describe('pull command', () => {
 
     expect(mockWriteFileSync).not.toHaveBeenCalled();
     expect(output.warn).toHaveBeenCalledExactlyOnceWith(
-      'greet.js is JavaScript/TypeScript but the deployed action is Python; not pulled.',
+      'greet.js is JavaScript/TypeScript but the deployed greet is Python; not pulled. To take the deployed one, delete greet.js and pull again; to replace it with yours, run `npx @canup/cli deploy greet --force`.',
     );
     expect(output.success).toHaveBeenCalledWith('Pulled 0 actions, 1 skipped');
   });
+
+  test.for([
+    [
+      'a track-only action',
+      null,
+      'export-pdf is track only: your app runs it, so CanUp has no code to download.',
+    ],
+    [
+      'a draft with a language but no code',
+      'python',
+      'export-pdf has no code on CanUp yet: add it in the dashboard, or write it in canup/actions/ and deploy it.',
+    ],
+  ] as const)(
+    'pulling %s by name says it has no code to download',
+    async ([, language, message], { client, output, processMocks }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      client.listActionsWithScript.mockResolvedValue([
+        {
+          id: '1',
+          slug: 'export-pdf',
+          language,
+          deployed: false,
+          contentHash: null,
+          script: null,
+          createdAt: '',
+          updatedAt: '',
+        },
+      ]);
+
+      await runPull('export-pdf');
+
+      expect(mockWriteFileSync).not.toHaveBeenCalled();
+      expect(output.info).toHaveBeenCalledExactlyOnceWith(message);
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    },
+  );
 
   test('skips actions with no deployed script', async ({ client, output }) => {
     projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
@@ -235,7 +355,7 @@ describe('pull command', () => {
     projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
 
     const code = 'print("hello")';
-    mockExistsSync.mockReturnValue(true);
+    mockExistsSync.mockImplementation(onlyPythonFiles);
     mockReadFileSync.mockReturnValue(code);
 
     client.listActionsWithScript.mockResolvedValue([
@@ -259,7 +379,7 @@ describe('pull command', () => {
 
   test('warns on conflict without --force', async ({ client, output }) => {
     projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
-    mockExistsSync.mockReturnValue(true);
+    mockExistsSync.mockImplementation(onlyPythonFiles);
     mockReadFileSync.mockReturnValue('local version');
 
     client.listActionsWithScript.mockResolvedValue([
@@ -285,7 +405,7 @@ describe('pull command', () => {
 
   test('overwrites conflicting file with --force', async ({ client, output }) => {
     projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
-    mockExistsSync.mockReturnValue(true);
+    mockExistsSync.mockImplementation(onlyPythonFiles);
     mockReadFileSync.mockReturnValue('local version');
 
     client.listActionsWithScript.mockResolvedValue([
@@ -375,7 +495,7 @@ describe('pull command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
     expect(output.hint).toHaveBeenCalledWith(
-      'Run `npx @canup/cli init` to create a new key for this project.',
+      'Run `npx @canup/cli init` to create a new key for this app.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
@@ -389,7 +509,8 @@ describe('pull command', () => {
     // Action 2: up to date (same hash)
     // Action 3: not deployed (null script)
     mockExistsSync.mockImplementation(
-      (path: string) => path === '/project/canup/actions' || path.includes('existing'),
+      (path: string) =>
+        path === '/project/canup/actions' || (path.includes('existing') && onlyPythonFiles(path)),
     );
     mockReadFileSync.mockReturnValue(deployedCode);
 

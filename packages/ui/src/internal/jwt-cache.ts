@@ -25,6 +25,12 @@ async function fetchToken(): Promise<string> {
   }
 }
 
+/** Forgets the cached token, after CanUp refused it, so the next request asks Canva for a fresh one. */
+export function dropJwt(): void {
+  cachedToken = null;
+  tokenExpiry = 0;
+}
+
 export async function getJwt(): Promise<string> {
   if (cachedToken && Date.now() < tokenExpiry - EXPIRY_BUFFER_MS) {
     return cachedToken;

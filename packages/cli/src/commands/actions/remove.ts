@@ -20,9 +20,9 @@ import { CLI_COMMAND } from '../../lib/command.js';
 export function registerActionsRemoveAction(actionsCommand: Command): void {
   actionsCommand
     .command('remove <name>')
-    .alias('delete')
+    .aliases(['rm', 'delete'])
     .description('Remove an action from CanUp and delete its local file')
-    .option('--yes', YES_OPTION_DESCRIPTION)
+    .option('-y, --yes', YES_OPTION_DESCRIPTION)
     .action(async (name: string, options: { yes?: boolean }) => {
       const { config, client, canupDir, projectRoot } = requireClient();
       const localFile = resolveActionByName(getActionsDir(canupDir, config), name)?.filePath;

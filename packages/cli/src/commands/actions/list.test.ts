@@ -1,6 +1,6 @@
 import { describe, expect, vi } from 'vitest';
 import { CanupError } from '@canup/contracts';
-import { test, output, client, project } from '#test/fixtures.js';
+import { test, output, client, project, projectConfig, actionsDiscovery } from '#test/fixtures.js';
 
 vi.mock('../../config/require-project.js', () => ({
   requireProject: vi.fn(() => project),
@@ -14,8 +14,73 @@ vi.mock('../../api-client.js', () => ({
 }));
 
 vi.mock('../../ui/output.js', () => output);
+vi.mock('../../config/project-config.js', () => projectConfig);
+vi.mock('../../config/actions-discovery.js', () => actionsDiscovery);
 
 describe('actions list command', () => {
+  // An action created on CanUp holds no code until its first deploy: its
+  // language is its file's, as `status` says, not "track only".
+  test('a never-deployed action takes its language from its file, as status does', async ({
+    client,
+    processMocks,
+  }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    actionsDiscovery.discoverActions.mockReturnValue([
+      { name: 'resize', filePath: '/project/canup/actions/resize.ts', language: 'nodejs' },
+    ]);
+    client.listActions.mockResolvedValue([
+      {
+        id: '1',
+        slug: 'resize',
+        language: null,
+        deployed: false,
+        contentHash: null,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-02T00:00:00Z',
+      },
+    ]);
+    const { Command } = await import('commander');
+    const { registerActionsListAction } = await import('../../commands/actions/list.js');
+    const program = new Command();
+    registerActionsListAction(program.command('actions'));
+    await program.parseAsync(['actions', 'list', '--json'], { from: 'user' });
+
+    expect(JSON.parse(String(processMocks.log.mock.calls[0]?.[0]))).toEqual([
+      expect.objectContaining({ name: 'resize', runtime: 'nodejs', deployed: false }),
+    ]);
+  });
+
+  test('--json lists each action by name, without its code', async ({ client, processMocks }) => {
+    client.listActions.mockResolvedValue([
+      {
+        id: '1',
+        slug: 'resize',
+        language: 'python',
+        deployed: true,
+        contentHash: 'abc',
+        script: 'def handler(): ...',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-02T00:00:00Z',
+      },
+    ]);
+    const { Command } = await import('commander');
+    const { registerActionsListAction } = await import('../../commands/actions/list.js');
+    const program = new Command();
+    registerActionsListAction(program.command('actions'));
+
+    await program.parseAsync(['actions', 'list', '--json'], { from: 'user' });
+
+    expect(JSON.parse(String(processMocks.log.mock.calls[0]?.[0]))).toEqual([
+      {
+        name: 'resize',
+        runtime: 'python',
+        deployed: true,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-02T00:00:00Z',
+      },
+    ]);
+  });
+
   test('displays table when actions exist', async ({ client, output, processMocks }) => {
     output.formatTable.mockReturnValue('table-output');
 

@@ -402,7 +402,7 @@ describe('actions run command', () => {
 
       expect(output.error).toHaveBeenCalledWith('Not authenticated.');
       expect(output.hint).toHaveBeenCalledWith(
-        'Run `npx @canup/cli init` to create a new key for this project.',
+        'Run `npx @canup/cli init` to create a new key for this app.',
       );
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
@@ -426,7 +426,7 @@ describe('actions run command', () => {
 
       expect(output.error).toHaveBeenCalledWith('Action not found: nonexistent-action');
       expect(output.hint).toHaveBeenCalledWith(
-        'Deploy the action first with `npx @canup/cli actions deploy`.',
+        'Deploy the action first with `npx @canup/cli deploy nonexistent-action`.',
       );
       expect(processMocks.exit).toHaveBeenCalledWith(1);
     });
@@ -590,6 +590,28 @@ describe('actions run command', () => {
   });
 
   describe('parseParams (tested indirectly through command)', () => {
+    // A run's params reach the action as an object: CanUp refuses anything
+    // else, so a local test must not accept it either.
+    test.for(['[1]', '"text"', '42', 'null'])(
+      'params that are not a JSON object (%s) exit with a usage error',
+      async (params, { client, output, processMocks }) => {
+        client.listActionsWithScript.mockResolvedValue([deployedAction('my-action')]);
+
+        const { Command } = await import('commander');
+        const { registerActionsRunAction } = await import('../../commands/actions/run.js');
+        const program = new Command();
+        registerActionsRunAction(program.command('actions'));
+        await program.parseAsync(['actions', 'run', 'my-action', '--params', params], {
+          from: 'user',
+        });
+
+        expect(output.error).toHaveBeenCalledWith(
+          'Invalid --params: must be a JSON object, like \'{"prompt":"hello"}\'.',
+        );
+        expect(processMocks.exit).toHaveBeenCalledWith(2);
+      },
+    );
+
     test('exits with error for invalid inline JSON', async ({ client, output, processMocks }) => {
       client.listActionsWithScript.mockResolvedValue([deployedAction('my-action')]);
       client.testCode.mockResolvedValue({
@@ -608,7 +630,9 @@ describe('actions run command', () => {
         from: 'user',
       });
 
-      expect(output.error).toHaveBeenCalledWith('Invalid --params: failed to parse JSON string.');
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(
+        'Invalid --params: failed to parse JSON string.',
+      );
       expect(processMocks.exit).toHaveBeenCalledWith(2);
     });
 
@@ -672,8 +696,8 @@ describe('actions run command', () => {
         { from: 'user' },
       );
 
-      expect(output.error).toHaveBeenCalledWith(
-        'Invalid --params: must be a JSON string or path to a JSON file.',
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(
+        'Invalid --params: there is no file /tmp/nonexistent-file-that-does-not-exist.json. Give a JSON object, such as \'{"prompt":"hello"}\', or the path of a file holding one.',
       );
       expect(processMocks.exit).toHaveBeenCalledWith(2);
     });

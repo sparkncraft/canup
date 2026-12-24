@@ -67,6 +67,16 @@ function withRetryAfter(err: CanupError, res: Response): CanupError {
   return new RateLimitedError(err, parseRetryAfterSeconds(res.headers.get(RETRY_AFTER_HEADER)));
 }
 
+/**
+ * How long a request may take, from sending it to the last byte of its answer,
+ * so a server that never answers, or stalls mid-answer, doesn't leave a command
+ * waiting forever. It covers a test run: CanUp stops an action at 35 seconds.
+ */
+export const REQUEST_TIMEOUT_MS = 60_000;
+
+/** A deploy's limit: the server waits until the action's runtime is ready. */
+export const DEPLOY_TIMEOUT_MS = 180_000;
+
 /** Methods safe to send again after a request got no response: they change nothing on the server. */
 const RETRYABLE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
 
@@ -245,6 +255,7 @@ export class CanupClient {
         method: 'PUT',
         body: JSON.stringify({ code, language }),
       },
+      DEPLOY_TIMEOUT_MS,
     );
   }
 
@@ -305,7 +316,7 @@ export class CanupClient {
    *
    * Used by `canup actions test` (sends a local file) and `canup actions run`
    * (fetches the deployed code first, then invokes it through the same endpoint).
-   * `action` names the action the run is listed under in its invocations.
+   * `action` names the action the run is listed under in its runs.
    *
    * A failed run returns HTTP 422 with { ok: false, error: { ... } } — a
    * valid test result, not an API failure. Any other status is unwrapped like
@@ -319,17 +330,20 @@ export class CanupClient {
     action?: string,
   ): Promise<TestResult> {
     const url = `${this.apiUrl}/${API_VERSION}/apps/${encodeURIComponent(appId)}/test`;
-    const res = await this.send(url, {
-      method: 'POST',
-      headers: this.defaultHeaders(),
-      body: JSON.stringify({ code, language, params, action }),
+    return this.withinTimeLimit(url, undefined, REQUEST_TIMEOUT_MS, async (signal) => {
+      const res = await this.send(url, {
+        method: 'POST',
+        headers: this.defaultHeaders(),
+        body: JSON.stringify({ code, language, params, action }),
+        signal,
+      });
+
+      if (res.status === 422) {
+        return (await res.json()) as TestResult;
+      }
+
+      return { ok: true, data: await this.unwrap<ExecutionResult>(res) };
     });
-
-    if (res.status === 422) {
-      return (await res.json()) as TestResult;
-    }
-
-    return { ok: true, data: await this.unwrap<ExecutionResult>(res) };
   }
 
   // ──────────────────────────────────────────────
@@ -473,11 +487,17 @@ export class CanupClient {
   /**
    * Connect a Stripe API key to an app.
    * Validates the key, checks permissions, creates webhook endpoint.
+   * `leaveTestSubscribers` connects a test key from another Stripe account,
+   * which CanUp first refuses with `STRIPE_OTHER_TEST_ACCOUNT`.
    */
-  async connectStripe(appId: string, apiKey: string): Promise<StripeConnectResult> {
+  async connectStripe(
+    appId: string,
+    apiKey: string,
+    options: { leaveTestSubscribers?: boolean } = {},
+  ): Promise<StripeConnectResult> {
     return this.request<StripeConnectResult>(
       `/${API_VERSION}/apps/${encodeURIComponent(appId)}/stripe/api-key`,
-      { method: 'PUT', body: JSON.stringify({ apiKey }) },
+      { method: 'PUT', body: JSON.stringify({ apiKey, ...options }) },
     );
   }
 
@@ -537,15 +557,58 @@ export class CanupClient {
   /**
    * Make an authenticated request to the CanUp API.
    */
-  private async request<T>(path: string, options?: RequestInit): Promise<T> {
+  private async request<T>(
+    path: string,
+    options?: RequestInit,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  ): Promise<T> {
     const url = `${this.apiUrl}${path}`;
-    const res = await this.send(url, {
-      ...options,
-      headers: this.defaultHeaders(options?.headers as Record<string, string> | undefined),
-      signal: options?.signal,
+    return this.withinTimeLimit(url, options?.signal, timeoutMs, async (signal) => {
+      const res = await this.send(url, {
+        ...options,
+        headers: this.defaultHeaders(options?.headers as Record<string, string> | undefined),
+        signal,
+      });
+      return this.unwrap<T>(res);
     });
+  }
 
-    return this.unwrap<T>(res);
+  /**
+   * Run one exchange with `url` within `timeoutMs`, reading the answer
+   * included. The exchange gets a signal that aborts at the limit or when the
+   * caller's `signal` does; a caller's abort still ends it with the
+   * `AbortError`, the limit with a TRANSPORT_ERROR.
+   */
+  private async withinTimeLimit<T>(
+    url: string,
+    signal: AbortSignal | null | undefined,
+    timeoutMs: number,
+    exchange: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    const limit = new AbortController();
+    const combined = signal ? AbortSignal.any([signal, limit.signal]) : limit.signal;
+    const givenUp = new Promise<never>((_, reject) => {
+      limit.signal.addEventListener(
+        'abort',
+        () => {
+          reject(
+            new CanupError(
+              'TRANSPORT_ERROR',
+              `No answer from ${hostOf(url)} within ${timeoutMs / 1000} seconds.`,
+            ),
+          );
+        },
+        { once: true },
+      );
+    });
+    const timer = setTimeout(() => {
+      limit.abort();
+    }, timeoutMs);
+    try {
+      return await Promise.race([exchange(combined), givenUp]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**

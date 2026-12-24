@@ -35,9 +35,9 @@ function logoutMessage(projectKeys: number, revokedProjectKeys: number): string 
   if (projectKeys === 0) return 'Logged out.';
   const apps = plural(projectKeys, 'app');
   if (revokedProjectKeys === projectKeys) {
-    return `Logged out. Revoked the project keys for ${apps} and removed them from this machine.`;
+    return `Logged out. Revoked the app keys for ${apps} and removed them from this machine.`;
   }
-  return `Logged out. Removed the project keys for ${apps} from this machine.`;
+  return `Logged out. Removed the app keys for ${apps} from this machine.`;
 }
 
 /**
@@ -74,13 +74,11 @@ export function registerLogoutCommand(program: Command): void {
       }
       projectOutcomes.forEach((outcome, index) => {
         if (outcome.revoked) return;
-        warn(
-          `Could not revoke the project key for app ${projectKeys[index].appId}: ${outcome.reason}.`,
-        );
+        warn(`Could not revoke the key for app ${projectKeys[index].appId}: ${outcome.reason}.`);
         hint(`Revoke it in the dashboard under ${PROJECT_KEYS_PAGE}.`);
       });
       for (const appId of unreadableAppIds) {
-        warn(`Could not read the project key stored for app ${appId}, so it was not revoked.`);
+        warn(`Could not read the key stored for app ${appId}, so it was not revoked.`);
         hint(`Revoke it in the dashboard under ${PROJECT_KEYS_PAGE}.`);
       }
     });

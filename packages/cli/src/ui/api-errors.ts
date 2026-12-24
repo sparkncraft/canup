@@ -2,6 +2,8 @@ import { isCanupError } from '@canup/contracts';
 import { isRateLimitError, RateLimitedError } from '../rate-limit.js';
 import { error, hint } from './output.js';
 import { CLI_COMMAND } from '../lib/command.js';
+import { API_KEY_ENV, APP_KEYS_PAGE, apiKeyFromEnv } from '../config/api-key-env.js';
+import { loadProjectConfig } from '../config/project-config.js';
 
 /**
  * Which key a command sends to the API: the user key saved by `canup login`,
@@ -12,7 +14,7 @@ export type ApiCredential = 'user' | 'app';
 
 export const UNAUTHENTICATED_HINTS: Record<ApiCredential, string> = {
   user: `Run \`${CLI_COMMAND} login\`.`,
-  app: `Run \`${CLI_COMMAND} init\` to create a new key for this project.`,
+  app: `Run \`${CLI_COMMAND} init\` to create a new key for this app.`,
 };
 
 /**
@@ -30,6 +32,18 @@ export function reportApiError(err: unknown, credential: ApiCredential): boolean
     return true;
   }
 
+  // In CI the key comes from the variable, where init can't run: CanUp rejects
+  // it (401), or it is another app's key, so this app isn't found for it.
+  if (
+    credential === 'app' &&
+    apiKeyFromEnv() !== null &&
+    (err.httpStatus === 401 || err.code === 'APP_NOT_FOUND')
+  ) {
+    error(`${API_KEY_ENV} isn't a valid key for ${appLabel()}.`);
+    hint(`Create one in ${APP_KEYS_PAGE}.`);
+    return true;
+  }
+
   if (err.httpStatus === 401) {
     error('Not authenticated.');
     hint(UNAUTHENTICATED_HINTS[credential]);
@@ -37,4 +51,14 @@ export function reportApiError(err: unknown, credential: ApiCredential): boolean
   }
 
   return false;
+}
+
+/** "this app (<id>)", from canup/canup.json, or "this app" when it can't be read. */
+function appLabel(): string {
+  try {
+    const appId = loadProjectConfig()?.config.appId;
+    return appId ? `this app (${appId})` : 'this app';
+  } catch {
+    return 'this app';
+  }
 }

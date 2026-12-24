@@ -31,11 +31,11 @@ export function createProgram(): Command {
       'after',
       `
 Examples:
-  $ ${CLI_COMMAND} init                                     Link this folder to your Canva app
-  $ ${CLI_COMMAND} actions new add-caption                  Create an action your app runs
-  $ ${CLI_COMMAND} actions new resize --language nodejs     Create one with code on CanUp
-  $ ${CLI_COMMAND} actions test resize                      Run its code on your machine
-  $ ${CLI_COMMAND} deploy                                   Deploy every changed action
+  $ ${CLI_COMMAND} init                                      Link this folder to your Canva app
+  $ ${CLI_COMMAND} actions new add-caption                   Create an action your app runs
+  $ ${CLI_COMMAND} actions new resize --language typescript  Create one with code on CanUp
+  $ ${CLI_COMMAND} actions test resize                       Run its code on your machine
+  $ ${CLI_COMMAND} deploy                                    Deploy every changed action
 
 Exit codes: 0 success, 1 the command failed, 2 the command was called the wrong way.`,
     )
@@ -63,19 +63,23 @@ Exit codes: 0 success, 1 the command failed, 2 the command was called the wrong 
   registerDepsCommand(program);
   registerStripeCommand(program);
 
-  exitWithUsageCode(program);
+  exitWithUsageCode(program, CLI_COMMAND);
   return program;
 }
 
 /**
  * Commander exits 1 on a command line it cannot parse. Give those their own
- * code on every command; help and version still exit 0.
+ * code on every command, and say where that command's help is; help and
+ * version still exit 0. `path` is the command as typed, `npx @canup/cli actions`.
  */
-function exitWithUsageCode(command: Command): void {
+function exitWithUsageCode(command: Command, path: string): void {
+  command.showHelpAfterError(`Run \`${path} --help\` for help.`);
   command.exitOverride(({ exitCode }) => {
     process.exit(exitCode === 0 ? 0 : USAGE_ERROR_EXIT_CODE);
   });
-  command.commands.forEach(exitWithUsageCode);
+  command.commands.forEach((sub) => {
+    exitWithUsageCode(sub, `${path} ${sub.name()}`);
+  });
 }
 
 /**

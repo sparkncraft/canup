@@ -36,7 +36,8 @@ export type BillingRoute = { via: 'subscribeLink' } | { via: 'loginPage'; url: s
 /**
  * How this user manages the brand's subscription, or `null` when they can't
  * from the app. The owner opens the portal directly while billing is available;
- * a teammate, or anyone while billing is unavailable (no working Stripe key to
+ * anyone else (a teammate, or everyone when nobody in the brand is known as the
+ * owner), and anyone while billing is unavailable (no working Stripe key to
  * open a portal session with), gets the sign-in page instead. Without a
  * sign-in page, the minted link remains while billing is available.
  */

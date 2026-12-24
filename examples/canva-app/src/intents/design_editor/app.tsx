@@ -52,7 +52,7 @@ export function App() {
           onStart={() => {
             setReturnedNoText(false);
           }}
-          onResult={handleResult}
+          onSuccess={handleResult}
           variant="primary"
           stretch
           disabled={!addElement}

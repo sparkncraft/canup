@@ -75,6 +75,8 @@ describe('stripe status command', () => {
       state: 'key_invalid',
       maskedKey: null,
       lastCheckedAt: '2026-06-01T00:00:00.000Z',
+      mode: 'live',
+      goLive: { state: 'unavailable', reason: 'already_live' },
     });
 
     const { Command } = await import('commander');
@@ -88,10 +90,70 @@ describe('stripe status command', () => {
 
     expect(processMocks.log).toHaveBeenCalledWith('Stripe: Connected');
     expect(output.warn).toHaveBeenCalledWith(expect.stringContaining('rejected'));
-    expect(output.hint).toHaveBeenCalledWith(
-      expect.stringContaining('npx @canup/cli stripe connect'),
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith(
+      'Run `npx @canup/cli stripe connect` with a working key.',
     );
   });
+
+  // The two cases where the key's mode alone would mislead: a move to real
+  // payments still running, and a key Stripe now rejects.
+  const ODD_CASES = [
+    {
+      name: 'a move to real payments in progress',
+      status: {
+        state: 'healthy',
+        mode: 'test',
+        goLive: {
+          state: 'in_progress',
+          startedAt: '2026-12-24T10:00:00.000Z',
+          created: 3,
+          total: 8,
+        },
+      },
+      line: 'Payments: moving to real payments, 3 of 8 plans and prices created. Nobody can pay for real until it finishes.',
+      hint: 'Follow it in the dashboard: https://canup.link/apps/test-app-id/config/stripe',
+    },
+    {
+      name: 'a live key Stripe rejects',
+      status: {
+        state: 'key_invalid',
+        mode: 'live',
+        goLive: { state: 'unavailable', reason: 'already_live' },
+      },
+      line: 'Payments: stopped. Stripe rejects your live key, so nobody can subscribe.',
+      hint: 'Run `npx @canup/cli stripe connect` with a working key.',
+    },
+    {
+      name: 'a test key Stripe rejects',
+      status: { state: 'key_invalid', mode: 'test', goLive: { state: 'available' } },
+      line: 'Payments: stopped. Stripe rejects your test key, so nobody can try your plans.',
+      hint: 'Run `npx @canup/cli stripe connect` with a working key.',
+    },
+  ] as const;
+
+  test.for(ODD_CASES)(
+    '$name says so',
+    async ({ status, line, hint }, { client, output, processMocks }) => {
+      client.stripeStatus.mockResolvedValue({
+        maskedKey: null,
+        lastCheckedAt: null,
+        missingPermissions: [],
+        ...status,
+      });
+
+      const { Command } = await import('commander');
+      const { registerStripeStatusAction } = await import('../../commands/stripe/status.js');
+      const program = new Command();
+      registerStripeStatusAction(program.command('stripe'));
+      await program.parseAsync(['stripe', 'status'], { from: 'user' });
+
+      expect(processMocks.log).toHaveBeenCalledWith(line);
+      expect(output.hint).toHaveBeenCalledExactlyOnceWith(hint);
+      expect(processMocks.log).not.toHaveBeenCalledWith(
+        expect.stringMatching(/^Payments: (test|real)/),
+      );
+    },
+  );
 
   test('permission_missing lists each missing permission and the next step', async ({
     client,
@@ -141,17 +203,23 @@ describe('stripe status command', () => {
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 
+  // A developer can finish every step and release the app on a test key:
+  // the status says so, with the page that turns on real payments.
   test.for([
-    { mode: 'test', label: 'Test (no real payments)' },
-    { mode: 'live', label: 'Live (real payments)' },
+    { mode: 'test', line: 'Payments: test. Nobody can pay for real yet.', link: true },
+    { mode: 'live', line: 'Payments: real.', link: false },
   ] as const)(
-    'shows the $mode mode of the connected key',
-    async ({ mode, label }, { client, output }) => {
+    'a $mode key says "$line"',
+    async ({ mode, line, link }, { client, output, processMocks }) => {
       client.stripeStatus.mockResolvedValue({
         state: 'healthy',
         maskedKey: `rk_${mode}_...xxxx`,
         lastCheckedAt: null,
         mode,
+        goLive:
+          mode === 'test'
+            ? { state: 'available' }
+            : { state: 'unavailable', reason: 'already_live' },
       });
 
       const { Command } = await import('commander');
@@ -160,7 +228,38 @@ describe('stripe status command', () => {
       registerStripeStatusAction(program.command('stripe'));
       await program.parseAsync(['stripe', 'status'], { from: 'user' });
 
-      expect(output.label).toHaveBeenCalledWith('Mode', label);
+      expect(processMocks.log).toHaveBeenCalledWith(line);
+      if (link) {
+        expect(output.hint).toHaveBeenCalledWith(
+          'Turn on real payments in the dashboard: https://canup.link/apps/test-app-id/config/stripe',
+        );
+      } else {
+        expect(output.hint).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  test.for([
+    ['test', 'test'],
+    ['live', 'real'],
+    [null, null],
+  ] as const)(
+    '--json with a %s key says payments are %s',
+    async ([mode, payments], { client, processMocks }) => {
+      client.stripeStatus.mockResolvedValue({
+        state: mode ? 'healthy' : 'not_connected',
+        maskedKey: null,
+        lastCheckedAt: null,
+        mode,
+      });
+
+      const { Command } = await import('commander');
+      const { registerStripeStatusAction } = await import('../../commands/stripe/status.js');
+      const program = new Command();
+      registerStripeStatusAction(program.command('stripe'));
+      await program.parseAsync(['stripe', 'status', '--json'], { from: 'user' });
+
+      expect(JSON.parse(String(processMocks.log.mock.calls[0]?.[0]))).toMatchObject({ payments });
     },
   );
 });

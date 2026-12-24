@@ -1,7 +1,7 @@
 import { describe, expect, vi, type Mock } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { CanupError } from '@canup/contracts';
 import {
@@ -16,7 +16,7 @@ import {
 import { createPromptExitError, mockIsTTY } from '#test/mocks/cli.js';
 import { REPO_ROOT } from '#test/workspace.js';
 import { CanupClient } from '../api-client.js';
-import { LoginCancelledError } from '../auth/oauth-server.js';
+import { LoginCancelledError, LoginNeedsBrowserError } from '../auth/oauth-server.js';
 import { CLI_VERSION } from '../version.js';
 
 const NO_APP_ID_MESSAGE =
@@ -25,6 +25,10 @@ const CTRL_C_EXIT_CODE = 130;
 const EXAMPLE_ENV_TEMPLATE = join(REPO_ROOT, 'examples/canva-app/.env.template');
 const READS_ONLY_THE_PROJECT_MANIFEST =
   "init reads only the project's package.json: a path relative to its own files lands outside the package once built";
+
+/** The name of a project key: this computer and the day, as the dashboard lists it. */
+// macOS names computers `<name>.local`; the key name drops the suffix.
+const KEY_NAME = `CanUp CLI on ${hostname().replace(/\.local$/i, '')} (${new Date().toISOString().slice(0, 10)})`;
 
 /** The question init asks in a terminal before it registers a new app. */
 const REGISTER_QUESTION = /^Register \S+ as ".+" in .+'s CanUp account\?$/;
@@ -48,6 +52,13 @@ function agentsQuestions(): unknown[][] {
   return mockConfirm.mock.calls.filter(([question]) => !isRegisterQuestion(question));
 }
 
+/** init runs in an app's folder unless a test says otherwise: only its package.json exists. */
+const isAppManifest = (path: string) => path === join(process.cwd(), 'package.json');
+
+/** As {@link isAppManifest}, with a .env beside it. */
+const isAppManifestOrEnv = (path: string) =>
+  isAppManifest(path) || path === join(process.cwd(), '.env');
+
 /**
  * Every test starts from the client's default answers, as init calls more of
  * them than each test names, and with yes to registering a new app.
@@ -55,6 +66,8 @@ function agentsQuestions(): unknown[][] {
 const test = baseTest.extend('defaults', { auto: true }, ({ client }) => {
   answerAgentsQuestion(false);
   mockRunInstall.mockResolvedValue({ ok: true });
+  mockIsUnknownToCanva.mockResolvedValue(false);
+  mockExistsSync.mockImplementation(isAppManifest);
   return client;
 });
 
@@ -77,6 +90,7 @@ const {
   mockConfirm,
   mockListCanvaApps,
   mockRunInstall,
+  mockIsUnknownToCanva,
 } = vi.hoisted(() => ({
   mockPerformLogin: vi.fn(),
   mockSaveProjectConfig: vi.fn(),
@@ -91,6 +105,7 @@ const {
     (): Promise<{ id: string; name: string }[] | null> => Promise.resolve(null),
   ),
   mockRunInstall: vi.fn(),
+  mockIsUnknownToCanva: vi.fn(),
 }));
 
 vi.mock('../auth/token-store.js', () => tokenStore);
@@ -110,6 +125,11 @@ vi.mock('../config/project-config.js', async (importOriginal) => ({
   InvalidProjectConfigError: (await importOriginal<typeof import('../config/project-config.js')>())
     .InvalidProjectConfigError,
   saveProjectConfig: mockSaveProjectConfig,
+}));
+
+vi.mock('../lib/canva-app.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/canva-app.js')>()),
+  isUnknownToCanva: mockIsUnknownToCanva,
 }));
 
 vi.mock('../lib/canva-cli.js', () => ({
@@ -155,7 +175,7 @@ async function runInit(args: string[]): Promise<void> {
 }
 
 /**
- * A real, empty project directory as the working directory, with the file
+ * A real app folder, holding only its package.json, as the working directory, with the file
  * system calls `init` makes going to disk instead of the mocks.
  */
 const testInProjectDir = test.extend('projectDir', async ({}, { onCleanup }) => {
@@ -170,6 +190,7 @@ const testInProjectDir = test.extend('projectDir', async ({}, { onCleanup }) => 
   mockExistsSync.mockImplementation(fs.existsSync);
   mockReadFileSync.mockImplementation(fs.readFileSync);
   mockWriteFileSync.mockImplementation(fs.writeFileSync);
+  fs.writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'my-app' }));
 
   return dir;
 });
@@ -202,7 +223,7 @@ describe('init command', () => {
     });
 
     expect(client.registerApp).toHaveBeenCalledWith('AAFtest', 'Test App');
-    expect(client.createApiKey).toHaveBeenCalledWith('AAFtest', 'canup-cli');
+    expect(client.createApiKey).toHaveBeenCalledWith('AAFtest', KEY_NAME);
     expect(tokenStore.saveApiKey).toHaveBeenCalledWith(
       'AAFtest',
       'cnup_full_key_123',
@@ -212,8 +233,49 @@ describe('init command', () => {
       recursive: true,
     });
     expect(mockSaveProjectConfig).toHaveBeenCalledWith(process.cwd(), { appId: 'AAFtest' });
-    expect(output.success).toHaveBeenCalledWith('Project initialized');
+    expect(output.success).toHaveBeenCalledWith('App linked to CanUp');
     expect(output.label).toHaveBeenCalledWith('App ID', 'AAFtest');
+  });
+
+  describe('an app whose key this computer already keeps, linked in another folder', () => {
+    test('shares the key the other folder uses, so logout can still revoke it', async ({
+      output,
+    }) => {
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_user', keyId: 'apikey_user' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      client.listApps.mockResolvedValue([{ id: 'AAFmine', name: 'Mine', stripeConnected: false }]);
+      tokenStore.loadApiKey.mockReturnValue('cnup_kept_key');
+      client.getAppInfo.mockResolvedValue({ id: 'AAFmine', name: 'Mine' });
+
+      await runInit(['--app-id', 'AAFmine', '--name', 'Mine']);
+
+      expect(vi.mocked(CanupClient)).toHaveBeenCalledWith({ token: 'cnup_kept_key' });
+      expect(client.createApiKey).not.toHaveBeenCalled();
+      expect(tokenStore.saveApiKey).not.toHaveBeenCalled();
+      expect(output.success).toHaveBeenCalledWith('App linked to CanUp');
+      expect(output.label).toHaveBeenCalledWith(
+        'API Key',
+        'the one this computer already keeps for this app (in ~/.canup)',
+      );
+    });
+
+    test('a kept key CanUp no longer accepts is replaced by a new one, named for this computer', async () => {
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_user', keyId: 'apikey_user' });
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      client.listApps.mockResolvedValue([{ id: 'AAFmine', name: 'Mine', stripeConnected: false }]);
+      tokenStore.loadApiKey.mockReturnValue('cnup_revoked_key');
+      client.getAppInfo.mockRejectedValue(new CanupError('UNAUTHENTICATED', 'Unauthorized', 401));
+      client.createApiKey.mockResolvedValue({
+        id: 'apikey_new',
+        key: 'cnup_new',
+        prefix: 'cnup_ne',
+      });
+
+      await runInit(['--app-id', 'AAFmine', '--name', 'Mine']);
+
+      expect(client.createApiKey).toHaveBeenCalledExactlyOnceWith('AAFmine', KEY_NAME);
+      expect(tokenStore.saveApiKey).toHaveBeenCalledWith('AAFmine', 'cnup_new', 'apikey_new');
+    });
   });
 
   describe('in an already linked project', () => {
@@ -227,7 +289,7 @@ describe('init command', () => {
 
       expect(vi.mocked(CanupClient)).toHaveBeenCalledWith({ token: 'cnup_project_key' });
       expect(client.getAppInfo).toHaveBeenCalledWith('existing-app-id');
-      expect(output.info).toHaveBeenCalledWith('Project already initialized.');
+      expect(output.info).toHaveBeenCalledWith('This app is already linked to CanUp.');
       expect(output.label).toHaveBeenCalledWith('App ID', 'existing-app-id');
       expect(output.label).toHaveBeenCalledWith('Config', '/fake/project/canup/canup.json');
       expect(client.createApiKey).not.toHaveBeenCalled();
@@ -248,13 +310,13 @@ describe('init command', () => {
 
       expect(client.getAppInfo).not.toHaveBeenCalled();
       expect(vi.mocked(CanupClient)).toHaveBeenCalledWith({ token: 'cnup_user' });
-      expect(client.createApiKey).toHaveBeenCalledWith('existing-app-id', 'canup-cli');
+      expect(client.createApiKey).toHaveBeenCalledWith('existing-app-id', KEY_NAME);
       expect(tokenStore.saveApiKey).toHaveBeenCalledWith(
         'existing-app-id',
         'cnup_new_key',
         'apikey_new',
       );
-      expect(output.success).toHaveBeenCalledWith('Created a new API key for this project.');
+      expect(output.success).toHaveBeenCalledWith('Created a new API key for this app.');
       expect(output.label).toHaveBeenCalledWith('API Key', 'cnup_new... (saved in ~/.canup)');
       expect(client.registerApp).not.toHaveBeenCalled();
       expect(mockSaveProjectConfig).not.toHaveBeenCalled();
@@ -274,14 +336,14 @@ describe('init command', () => {
 
       await runInit([]);
 
-      expect(client.createApiKey).toHaveBeenCalledWith('existing-app-id', 'canup-cli');
+      expect(client.createApiKey).toHaveBeenCalledWith('existing-app-id', KEY_NAME);
       expect(tokenStore.saveApiKey).toHaveBeenCalledWith(
         'existing-app-id',
         'cnup_new_key',
         'apikey_new',
       );
-      expect(output.success).toHaveBeenCalledWith('Created a new API key for this project.');
-      expect(output.info).not.toHaveBeenCalledWith('Project already initialized.');
+      expect(output.success).toHaveBeenCalledWith('Created a new API key for this app.');
+      expect(output.info).not.toHaveBeenCalledWith('This app is already linked to CanUp.');
       expect(processMocks.exit).not.toHaveBeenCalled();
     });
 
@@ -304,13 +366,13 @@ describe('init command', () => {
       expect(output.info).toHaveBeenCalledWith('Not logged in. Starting login...');
       expect(mockPerformLogin).toHaveBeenCalledTimes(1);
       expect(vi.mocked(CanupClient)).toHaveBeenCalledWith({ token: 'cnup_fresh' });
-      expect(client.createApiKey).toHaveBeenCalledWith('existing-app-id', 'canup-cli');
+      expect(client.createApiKey).toHaveBeenCalledWith('existing-app-id', KEY_NAME);
       expect(tokenStore.saveApiKey).toHaveBeenCalledWith(
         'existing-app-id',
         'cnup_new_key',
         'apikey_new',
       );
-      expect(output.success).toHaveBeenCalledWith('Created a new API key for this project.');
+      expect(output.success).toHaveBeenCalledWith('Created a new API key for this app.');
       expect(processMocks.exit).not.toHaveBeenCalled();
     });
 
@@ -340,6 +402,22 @@ describe('init command', () => {
       await runInit([]);
 
       expect(output.error).toHaveBeenNthCalledWith(1, 'Login cancelled.');
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(client.createApiKey).not.toHaveBeenCalled();
+    });
+
+    test('in a CI run, prints only why the login stopped and what works there', async ({
+      output,
+      processMocks,
+    }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue(null);
+      tokenStore.loadCredentials.mockReturnValue(null);
+      mockPerformLogin.mockRejectedValue(new LoginNeedsBrowserError());
+
+      await runInit([]);
+
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(new LoginNeedsBrowserError().message);
       expect(processMocks.exit).toHaveBeenCalledWith(1);
       expect(client.createApiKey).not.toHaveBeenCalled();
     });
@@ -399,13 +477,13 @@ describe('init command', () => {
 
       expect(client.registerApp).toHaveBeenCalledExactlyOnceWith('existing-app-id', 'Linked App');
       expect(client.createApiKey).toHaveBeenCalledTimes(2);
-      expect(client.createApiKey).toHaveBeenLastCalledWith('existing-app-id', 'canup-cli');
+      expect(client.createApiKey).toHaveBeenLastCalledWith('existing-app-id', KEY_NAME);
       expect(tokenStore.saveApiKey).toHaveBeenCalledWith(
         'existing-app-id',
         'cnup_new_key',
         'apikey_new',
       );
-      expect(output.success).toHaveBeenCalledWith('Created a new API key for this project.');
+      expect(output.success).toHaveBeenCalledWith('Created a new API key for this app.');
       expect(mockSaveProjectConfig).not.toHaveBeenCalled();
       expect(processMocks.exit).not.toHaveBeenCalled();
     });
@@ -430,16 +508,64 @@ describe('init command', () => {
       output,
       processMocks,
     }) => {
+      using _cwd = vi.spyOn(process, 'cwd').mockReturnValue(LINKED_PROJECT.projectRoot);
       projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
 
       await runInit(['--app-id', 'other-app-id']);
 
       expect(output.error).toHaveBeenCalledWith(
-        'This directory is linked to app existing-app-id. Remove /fake/project/canup/canup.json to link a different app.',
+        'This folder is linked to app existing-app-id. Remove /fake/project/canup/canup.json to link a different app.',
       );
       expect(processMocks.exit).toHaveBeenCalledWith(1);
       expect(vi.mocked(CanupClient)).not.toHaveBeenCalled();
       expect(mockPerformLogin).not.toHaveBeenCalled();
+    });
+
+    // A monorepo can hold several Canva apps, each with its own canup/ folder;
+    // the nearest one wins, so a subfolder can be linked on its own.
+    test('in a subfolder, a different --app-id links the subfolder on its own', async ({
+      output,
+      processMocks,
+    }) => {
+      using _cwd = vi.spyOn(process, 'cwd').mockReturnValue('/fake/project/apps/second');
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      mockExistsSync.mockImplementation(
+        (path: string) => path === '/fake/project/apps/second/package.json',
+      );
+      mockReadFileSync.mockReturnValue('{"name":"second"}');
+      tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+      client.registerApp.mockResolvedValue({ id: 'other-app-id', name: 'Second' });
+
+      await runInit(['--app-id', 'other-app-id', '--name', 'Second']);
+
+      expect(client.registerApp).toHaveBeenCalledWith('other-app-id', 'Second');
+      expect(mockSaveProjectConfig).toHaveBeenCalledWith('/fake/project/apps/second', {
+        appId: 'other-app-id',
+      });
+      expect(output.info).toHaveBeenCalledWith(
+        'The folder /fake/project stays linked to app existing-app-id.',
+      );
+      expect(output.error).not.toHaveBeenCalled();
+      expect(processMocks.exit).not.toHaveBeenCalled();
+    });
+
+    test('in a subfolder without --app-id, says which project it is part of', async ({
+      output,
+    }) => {
+      using _cwd = vi.spyOn(process, 'cwd').mockReturnValue('/fake/project/apps/second');
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue('cnup_project_key');
+
+      await runInit([]);
+
+      expect(output.info).toHaveBeenCalledWith(
+        'This folder is inside the CanUp app in /fake/project.',
+      );
+      expect(output.hint).toHaveBeenCalledWith(
+        'To link this folder to another app on its own, run `npx @canup/cli init --app-id <Canva App ID>` here.',
+      );
+      expect(client.getAppInfo).toHaveBeenCalledWith('existing-app-id');
+      expect(client.registerApp).not.toHaveBeenCalled();
     });
 
     test('checks the project key when --app-id matches the linked app', async ({
@@ -452,7 +578,7 @@ describe('init command', () => {
       await runInit(['--app-id', 'existing-app-id']);
 
       expect(client.getAppInfo).toHaveBeenCalledWith('existing-app-id');
-      expect(output.info).toHaveBeenCalledWith('Project already initialized.');
+      expect(output.info).toHaveBeenCalledWith('This app is already linked to CanUp.');
       expect(output.error).not.toHaveBeenCalled();
       expect(processMocks.exit).not.toHaveBeenCalled();
     });
@@ -524,7 +650,7 @@ describe('init command', () => {
       using _tty = mockIsTTY(false);
       tokenStore.loadCredentials.mockReturnValue(null);
       projectConfig.loadProjectConfig.mockReturnValue(null);
-      mockExistsSync.mockReturnValueOnce(true);
+      mockExistsSync.mockImplementation(isAppManifestOrEnv);
       mockReadFileSync.mockReturnValue(env);
 
       await runInit([]);
@@ -544,16 +670,37 @@ describe('init command', () => {
       },
       { name: 'a double-quoted value', env: 'CANVA_APP_ID="AAFdetected"\n' },
       { name: 'a single-quoted value', env: "CANVA_APP_ID='AAFdetected'\n" },
+      {
+        name: "the address of the app's page in the Developer Portal",
+        env: 'CANVA_APP_ID=https://www.canva.com/developers/apps/AAFdetected/configuration\n',
+      },
     ])('is taken from $name', async ({ env }, { client, output }) => {
       tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
       projectConfig.loadProjectConfig.mockReturnValue(null);
-      mockExistsSync.mockReturnValueOnce(true);
+      mockExistsSync.mockImplementation(isAppManifestOrEnv);
       mockReadFileSync.mockReturnValue(env);
 
       await runInit(['--name', 'Test App']);
 
       expect(output.info).toHaveBeenCalledWith('Detected Canva App ID from .env: AAFdetected');
       expect(client.registerApp).toHaveBeenCalledWith('AAFdetected', 'Test App');
+    });
+
+    test('a value that is not a Canva App ID is refused before logging in', async ({
+      output,
+      processMocks,
+    }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+      mockExistsSync.mockImplementation(isAppManifestOrEnv);
+      mockReadFileSync.mockReturnValue('CANVA_APP_ID=https://example.com/my-app\n');
+
+      await runInit(['--name', 'Test App']);
+
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(
+        `CANVA_APP_ID in .env: "https://example.com/my-app" is not a Canva App ID: it has 1 to 46 letters, digits, hyphens or underscores. Copy it from Canva's Developer Portal, under Your apps, or paste the address of the app's page.`,
+      );
+      expect(processMocks.exit).toHaveBeenCalledWith(2);
+      expect(mockPerformLogin).not.toHaveBeenCalled();
     });
 
     testInProjectDir(
@@ -1039,7 +1186,7 @@ describe('init command', () => {
         ).toHaveBeenCalledWith("Couldn't install @canup/ui");
         expect(output.error).toHaveBeenCalledWith('npm error code ENOTFOUND');
         expect(output.hint).toHaveBeenCalledWith('1. Install @canup/ui: `npm install @canup/ui`');
-        expect(output.success).toHaveBeenCalledWith('Project initialized');
+        expect(output.success).toHaveBeenCalledWith('App linked to CanUp');
         expect(processMocks.exit).not.toHaveBeenCalled();
       },
     );
@@ -1077,19 +1224,27 @@ describe('init command', () => {
       },
     );
 
+    // Run outside the app's folder (a home folder, a monorepo's parent), init
+    // would register the app and leave canup/ where the app can't use it, so
+    // it stops before logging in or registering anything.
     testInProjectDir(
-      'outside an app folder, says why nothing was installed',
-      async ({ projectDir: _projectDir, client: _client, output, processMocks: _processMocks }) => {
+      'outside an app folder, registers nothing, writes nothing and says where to run it',
+      async ({ projectDir, client, output, processMocks }) => {
+        rmSync(join(projectDir, 'package.json'));
         tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
         projectConfig.loadProjectConfig.mockReturnValue(null);
 
         await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
 
-        expect(mockRunInstall).not.toHaveBeenCalled();
-        expect(output.hint).toHaveBeenCalledWith(
-          "No package.json here, so @canup/ui isn't installed. Install it in your app's folder.",
+        expect(output.error).toHaveBeenCalledExactlyOnceWith(
+          "No package.json here. Run `npx @canup/cli init` in your Canva app's folder.",
         );
-        expect(output.hint).toHaveBeenCalledWith('1. Install @canup/ui: `npm install @canup/ui`');
+        expect(processMocks.exit).toHaveBeenCalledWith(2);
+        expect(client.registerApp).not.toHaveBeenCalled();
+        expect(client.createApiKey).not.toHaveBeenCalled();
+        expect(mockPerformLogin).not.toHaveBeenCalled();
+        expect(mockSaveProjectConfig).not.toHaveBeenCalled();
+        expect(await readdir(projectDir)).toEqual([]);
       },
     );
 
@@ -1136,7 +1291,7 @@ describe('init command', () => {
   test('detects CANVA_APP_ID from .env file', async ({ output, processMocks }) => {
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
-    mockExistsSync.mockReturnValueOnce(true);
+    mockExistsSync.mockImplementation(isAppManifestOrEnv);
     mockReadFileSync.mockReturnValue('CANVA_APP_ID=AAFdetected\nOTHER_VAR=foo\n');
     client.registerApp.mockResolvedValue({
       id: 'AAFdetected',
@@ -1354,9 +1509,9 @@ describe('init command', () => {
         message: 'Select an app',
       }),
     );
-    expect(client.createApiKey).toHaveBeenCalledWith('AAFexist1', 'canup-cli');
+    expect(client.createApiKey).toHaveBeenCalledWith('AAFexist1', KEY_NAME);
     expect(mockSaveProjectConfig).toHaveBeenCalledWith(process.cwd(), { appId: 'AAFexist1' });
-    expect(output.success).toHaveBeenCalledWith('Project initialized');
+    expect(output.success).toHaveBeenCalledWith('App linked to CanUp');
     // Should suggest pull since app has deployed actions
     expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('npx @canup/cli pull'));
   });
@@ -1440,7 +1595,7 @@ describe('init command', () => {
     await runInit([]);
 
     expect(output.hint).toHaveBeenCalledWith(
-      '3. This app has 1 deployed action. Run `npx @canup/cli pull` to download them.',
+      '2. This app has 1 deployed action. Run `npx @canup/cli pull` to download them.',
     );
     expect(output.hint).not.toHaveBeenCalledWith(
       expect.stringContaining('npx @canup/cli actions new'),
@@ -1471,7 +1626,7 @@ describe('init command', () => {
       expect.stringContaining('npx @canup/cli stripe connect'),
     );
     expect(output.hint).not.toHaveBeenCalledWith(expect.stringContaining('Create a paid plan'));
-    expect(output.hint).toHaveBeenCalledWith(expect.stringMatching(/^3\. Create an action/));
+    expect(output.hint).toHaveBeenCalledWith(expect.stringMatching(/^2\. Create an action/));
     expect(output.hint).not.toHaveBeenCalledWith(expect.stringMatching(/^4\. /));
   });
 
@@ -1518,7 +1673,7 @@ describe('init command', () => {
     client.registerApp.mockResolvedValue({ id: 'app-new-1' });
     client.createApiKey.mockResolvedValue({ key: 'cnup_k', prefix: 'cnup' });
 
-    mockExistsSync.mockReturnValueOnce(true).mockReturnValue(false);
+    mockExistsSync.mockImplementation(isAppManifestOrEnv);
     mockReadFileSync.mockImplementation(() => {
       throw new Error('EACCES');
     });
@@ -1534,26 +1689,118 @@ describe('init command', () => {
     expect(client.registerApp).toHaveBeenCalledWith('AAFnew', 'Test App');
   });
 
-  test('exits when user enters empty Canva App ID', async ({ output, processMocks }) => {
+  test('the Canva App ID question asks again for an empty, wrong or unknown answer, and takes a pasted Portal address', async ({
+    client,
+  }) => {
+    using _tty = mockIsTTY(true);
+    tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+    projectConfig.loadProjectConfig.mockReturnValue(null);
+    client.listApps.mockResolvedValue([
+      { id: 'AAFmine', name: 'Mine', stripeConnected: false } as never,
+    ]);
+    client.registerApp.mockResolvedValue({ id: 'AAFpasted', name: 'Test App' });
+    mockSelect.mockResolvedValue('__other__');
+    mockInput.mockResolvedValue('https://www.canva.com/developers/apps/AAFpasted');
+    mockIsUnknownToCanva.mockImplementation((id: string) => Promise.resolve(id === 'AAFtypo'));
+
+    await runInit(['--name', 'Test App']);
+
+    const [{ validate }] = mockInput.mock.calls[0] as [
+      { validate: (v: string) => Promise<string | true> },
+    ];
+    expect(await validate('   ')).toBe(
+      "Enter your app's Canva App ID, or paste the address of its page in the Developer Portal.",
+    );
+    expect(await validate('not an id')).toMatch(/^"not an id" is not a Canva App ID: /);
+    expect(await validate('AAFtypo')).toBe(
+      "Canva has no app with the ID 'AAFtypo'. Copy it again from the Developer Portal.",
+    );
+    expect(await validate('https://www.canva.com/developers/apps/AAFpasted')).toBe(true);
+    expect(client.registerApp).toHaveBeenCalledWith('AAFpasted', 'Test App');
+    // Canva was asked once for each new ID, not again before registering it.
+    expect(mockIsUnknownToCanva.mock.calls).toEqual([['AAFtypo'], ['AAFpasted']]);
+  });
+
+  test("--app-id takes the address of the app's page in the Developer Portal", async () => {
+    tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+    projectConfig.loadProjectConfig.mockReturnValue(null);
+    client.listApps.mockResolvedValue([]);
+    client.registerApp.mockResolvedValue({ id: 'AAFpasted', name: 'Test App' });
+
+    await runInit([
+      '--app-id',
+      'https://www.canva.com/developers/apps/AAFpasted/configuration',
+      '--name',
+      'Test App',
+    ]);
+
+    expect(client.registerApp).toHaveBeenCalledWith('AAFpasted', 'Test App');
+  });
+
+  test.for([
+    [
+      ['--app-id', 'my app', '--name', 'Test App'],
+      `"my app" is not a Canva App ID: it has 1 to 46 letters, digits, hyphens or underscores. Copy it from Canva's Developer Portal, under Your apps, or paste the address of the app's page.`,
+    ],
+    [
+      ['--app-id', 'AAFtest', '--name', 'x'.repeat(121)],
+      'An app name can have at most 120 characters; this one has 121.',
+    ],
+  ] as const)(
+    'a wrong ID or name is refused before logging in: %s',
+    async ([args, message], { output, processMocks }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(null);
+
+      await runInit([...args]);
+
+      expect(output.error).toHaveBeenCalledExactlyOnceWith(message);
+      expect(processMocks.exit).toHaveBeenCalledWith(2);
+      expect(mockPerformLogin).not.toHaveBeenCalled();
+      expect(client.registerApp).not.toHaveBeenCalled();
+    },
+  );
+
+  test('an app Canva does not have is refused before asking to register it', async ({
+    output,
+    processMocks,
+  }) => {
     using _tty = mockIsTTY(true);
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
     client.listApps.mockResolvedValue([]);
+    mockIsUnknownToCanva.mockResolvedValue(true);
 
-    mockInput.mockResolvedValue('   ');
+    await runInit(['--app-id', 'AAFnope', '--name', 'Test App']);
 
-    const { Command } = await import('commander');
-    const { registerInitCommand } = await import('../commands/init.js');
-    const program = new Command();
-    registerInitCommand(program);
-    await program.parseAsync(['init'], { from: 'user' });
-
-    expect(output.error).toHaveBeenCalledWith('Canva App ID is required.');
+    expect(mockIsUnknownToCanva).toHaveBeenCalledWith('AAFnope');
+    expect(output.error.mock.calls[0]).toEqual([
+      "Canva has no app with the ID 'AAFnope'. Copy it again from the Developer Portal.",
+    ]);
     expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(mockConfirm.mock.calls.filter(([question]) => isRegisterQuestion(question))).toEqual([]);
+    expect(client.registerApp).not.toHaveBeenCalled();
+  });
+
+  test('the name question refuses a name over 120 characters', async () => {
+    using _tty = mockIsTTY(true);
+    tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+    projectConfig.loadProjectConfig.mockReturnValue(null);
+    client.listApps.mockResolvedValue([]);
+    client.registerApp.mockResolvedValue({ id: 'AAFprompt', name: 'Prompted Name' });
+    mockInput.mockResolvedValue('Prompted Name');
+
+    await runInit(['--app-id', 'AAFprompt']);
+
+    const [{ validate }] = mockInput.mock.calls[0] as [{ validate: (v: string) => string | true }];
+    expect(validate('x'.repeat(121))).toBe(
+      'An app name can have at most 120 characters; this one has 121.',
+    );
+    expect(validate('  ')).toBe('Enter a name for the app.');
+    expect(validate('Prompted Name')).toBe(true);
   });
 
   testInProjectDir(
-    'prints Project initialized first, then the hints, ending with the numbered next steps',
+    'prints that the app is linked first, then the hints, ending with the numbered next steps',
     async ({ projectDir, client: _client, output, processMocks: _processMocks }) => {
       await writeFile(join(projectDir, 'package.json'), JSON.stringify({ name: 'my-canva-app' }));
       await writeFile(join(projectDir, 'pnpm-lock.yaml'), '');
@@ -1572,18 +1819,19 @@ describe('init command', () => {
         .sort((a, b) => a.order - b.order)
         .map(({ line }) => line);
       expect(printed).toEqual([
-        'success: Project initialized',
+        'success: App linked to CanUp',
         'info: Added a CanUp note to AGENTS.md for coding agents',
         'hint: To leave agent files alone, run init with --no-agents-md.',
         'hint: Add the canup/ folder to your git repository.',
         'info: Next steps:',
-        'hint: 1. Add <ActionButton> and <SubscriptionStatus> from @canup/ui to your app.',
-        'hint: 2. Create an action: `npx @canup/cli actions new <name>`. Add `--language nodejs` or `--language python` when its code should run on CanUp.',
+        'hint: 1. Create an action: `npx @canup/cli actions new <name>`. Add `--language typescript` (or javascript, or python) when its code should run on CanUp.',
+        'hint: 2. Add <ActionButton> and <SubscriptionStatus> from @canup/ui to your app.',
         'hint: 3. Connect Stripe: `npx @canup/cli stripe connect`',
         'hint: 4. Create a paid plan in the dashboard: https://canup.link/apps/AAFtest12345/plans',
         'info: Before you go live:',
         "hint: 1. Set your app's icon, shown when your users pay: `npx @canup/cli icon <file>`",
         "hint: 2. In Canva's Developer Portal, set your app's uninstall endpoint to https://canup.link/canva/uninstall",
+        'hint: 3. Turn on real payments in the dashboard: https://canup.link/apps/AAFtest12345/config/stripe',
       ]);
     },
   );
@@ -1639,7 +1887,7 @@ describe('init command', () => {
         default: true,
       });
       expect(client.registerApp).toHaveBeenCalledWith('AAFnew', 'Caption Studio');
-      expect(output.success).toHaveBeenCalledWith('Project initialized');
+      expect(output.success).toHaveBeenCalledWith('App linked to CanUp');
     });
 
     test('looks the account up behind a spinner that names it, before asking', async ({
@@ -1651,10 +1899,12 @@ describe('init command', () => {
 
       await runInit(['--app-id', 'AAFnew', '--name', 'Caption Studio']);
 
-      expect(spinner.createSpinner).toHaveBeenCalledExactlyOnceWith(
-        'Checking your CanUp account...',
-      );
-      const started = spinner.createSpinner.mock.results[0].value as { succeed: Mock };
+      // The Canva check comes first, then the account lookup.
+      expect(spinner.createSpinner.mock.calls).toEqual([
+        ['Checking the app ID with Canva...'],
+        ['Checking your CanUp account...'],
+      ]);
+      const started = spinner.createSpinner.mock.results[1].value as { succeed: Mock };
       expect(started.succeed).toHaveBeenCalledExactlyOnceWith('Logged in as test@example.com');
       expect(started.succeed.mock.invocationCallOrder[0]).toBeLessThan(
         mockConfirm.mock.invocationCallOrder[0],
@@ -1673,7 +1923,7 @@ describe('init command', () => {
 
       await runInit(['--app-id', 'AAFnew', '--name', 'Caption Studio']);
 
-      const started = spinner.createSpinner.mock.results[0].value as { fail: Mock };
+      const started = spinner.createSpinner.mock.results[1].value as { fail: Mock };
       expect(started.fail).toHaveBeenCalledExactlyOnceWith('Checking your CanUp account...');
       expect(client.registerApp).not.toHaveBeenCalled();
       expect(processMocks.exit).toHaveBeenCalledWith(1);
@@ -1734,7 +1984,7 @@ describe('init command', () => {
 
       expect(client.registerApp).not.toHaveBeenCalled();
       expect(agentsQuestions()).toHaveLength(mockConfirm.mock.calls.length);
-      expect(client.createApiKey).toHaveBeenCalledWith('AAFmine', 'canup-cli');
+      expect(client.createApiKey).toHaveBeenCalledWith('AAFmine', KEY_NAME);
       expect(output.info).toHaveBeenCalledWith(
         'Linked to Caption Studio, already in your CanUp account.',
       );
@@ -1776,7 +2026,7 @@ describe('init command', () => {
 
       await runInit(['--name', 'Captions']);
 
-      expect(output.info).toHaveBeenCalledWith('Project already initialized.');
+      expect(output.info).toHaveBeenCalledWith('This app is already linked to CanUp.');
       expect(output.info).toHaveBeenCalledWith(
         'Kept the name "Caption Studio"; rename it in the dashboard.',
       );
@@ -1852,6 +2102,41 @@ describe('init command', () => {
         );
         expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
         expect(mockPerformLogin).not.toHaveBeenCalled();
+        expect(client.registerApp).not.toHaveBeenCalled();
+      },
+    );
+
+    canvaTest(
+      'without a terminal, an app already in the account keeps its name and needs no --name',
+      async ({ client, output, processMocks }) => {
+        using _tty = mockIsTTY(false);
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        client.listApps.mockResolvedValue([
+          { id: 'AAFother', name: 'Other App', stripeConnected: false } as never,
+        ]);
+
+        await runInit(['--app-id', 'AAFother']);
+
+        expect(output.error).not.toHaveBeenCalled();
+        expect(processMocks.exit).not.toHaveBeenCalled();
+        expect(client.registerApp).not.toHaveBeenCalled();
+        expect(client.createApiKey).toHaveBeenCalledOnce();
+      },
+    );
+
+    canvaTest(
+      'without a terminal, logged in, an app to register that Canva does not list needs --name',
+      async ({ client, output, processMocks }) => {
+        using _tty = mockIsTTY(false);
+        tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
+        client.listApps.mockResolvedValue([]);
+
+        await runInit(['--app-id', 'AAFother']);
+
+        expect(output.error).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining('Pass it with --name'),
+        );
+        expect(processMocks.exit).toHaveBeenCalledExactlyOnceWith(2);
         expect(client.registerApp).not.toHaveBeenCalled();
       },
     );
@@ -1940,15 +2225,20 @@ describe('init command', () => {
     expect(client.createApiKey).not.toHaveBeenCalled();
   });
 
-  test('the uninstall endpoint in the go-live steps follows CANUP_URL', async ({ output }) => {
+  test('the dashboard and uninstall addresses in the go-live steps follow CANUP_URL', async ({
+    output,
+  }) => {
     vi.stubEnv('CANUP_URL', 'http://localhost:3000');
     tokenStore.loadCredentials.mockReturnValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
 
     await runInit(['--app-id', 'AAFtest', '--name', 'Test App']);
 
-    expect(output.hint).toHaveBeenLastCalledWith(
+    expect(output.hint).toHaveBeenCalledWith(
       "2. In Canva's Developer Portal, set your app's uninstall endpoint to http://localhost:3000/canva/uninstall",
+    );
+    expect(output.hint).toHaveBeenLastCalledWith(
+      '3. Turn on real payments in the dashboard: http://localhost:3000/apps/AAFtest12345/config/stripe',
     );
   });
 });

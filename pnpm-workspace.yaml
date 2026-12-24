@@ -1,3 +1,7 @@
 packages:
   - 'packages/*'
   - 'examples/*'
+
+# A package here that asks for one this repository publishes, such as the
+# example app's @canup/ui, gets the local one while its range admits it.
+linkWorkspacePackages: true

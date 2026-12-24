@@ -97,6 +97,10 @@ describe('actions new command', () => {
     );
     expect(output.success).toHaveBeenCalledWith('Created my-action');
     expect(output.label).toHaveBeenCalledWith('File', '/project/canup/actions/my-action.js');
+    // The button finds the action only once it's deployed: say so after the test.
+    expect(output.hint).toHaveBeenCalledExactlyOnceWith(
+      'Edit the handler, test it with `npx @canup/cli actions test my-action`, then deploy it with `npx @canup/cli deploy my-action`.',
+    );
   });
 
   test('rejects invalid action name', async ({ client, output, processMocks }) => {
@@ -137,6 +141,9 @@ describe('actions new command', () => {
   test('rejects invalid language', async ({ output, processMocks }) => {
     projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
     mockExistsSync.mockReturnValue(true);
+    processMocks.exit.mockImplementation(() => {
+      throw new Error('process.exit');
+    });
 
     const { Command } = await import('commander');
     const { registerActionsNewAction } = await import('../../commands/actions/new.js');
@@ -145,12 +152,12 @@ describe('actions new command', () => {
     const actions = program.command('actions');
     registerActionsNewAction(actions);
 
-    await program.parseAsync(['actions', 'new', 'my-action', '--language', 'ruby'], {
-      from: 'user',
-    });
+    await expect(
+      program.parseAsync(['actions', 'new', 'my-action', '--language', 'ruby'], { from: 'user' }),
+    ).rejects.toThrow('process.exit');
 
     expect(output.error).toHaveBeenCalledWith(
-      'Invalid language: "ruby". Must be "python" or "nodejs".',
+      'Invalid language: "ruby". Use typescript, javascript or python.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(2);
   });
@@ -194,14 +201,14 @@ describe('actions new command', () => {
     expect(mockMkdirSync).toHaveBeenCalledWith('/project/canup/actions', { recursive: true });
   });
 
-  test('both templates document the camelCase context keys', async ({ processMocks }) => {
+  test('every template documents the camelCase context keys', async ({ processMocks }) => {
     projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
     mockExistsSync.mockReturnValue(false);
 
     const { Command } = await import('commander');
     const { registerActionsNewAction } = await import('../../commands/actions/new.js');
 
-    for (const lang of ['python', 'nodejs']) {
+    for (const lang of ['python', 'javascript', 'typescript']) {
       const program = new Command();
       registerActionsNewAction(program.command('actions'));
       await program.parseAsync(['actions', 'new', `my-${lang}`, '--language', lang], {
@@ -210,11 +217,72 @@ describe('actions new command', () => {
     }
 
     const templates = mockWriteFileSync.mock.calls.map(([, content]) => content as string);
-    expect(templates).toHaveLength(2);
+    expect(templates).toHaveLength(3);
     for (const template of templates) {
-      expect(template).toContain('Platform context (userId, brandId, appId, invocationId)');
-      expect(template).not.toMatch(/user_id|brand_id|app_id|invocation_id/);
+      expect(template).toMatch(/userId[\s\S]*brandId[\s\S]*appId[\s\S]*runId/);
+      expect(template).not.toMatch(/user_id|brand_id|app_id|run_id|invocationId|invocation_id/);
     }
+  });
+
+  test.for([
+    ['typescript', '.ts'],
+    ['javascript', '.js'],
+    ['nodejs', '.js'],
+    ['python', '.py'],
+  ] as const)('--language %s creates a %s file', async ([language, extension]) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    mockExistsSync.mockReturnValue(false);
+
+    await runNew('add-border', '--language', language);
+
+    expect(mockWriteFileSync).toHaveBeenCalledWith(
+      `/project/canup/actions/add-border${extension}`,
+      expect.stringContaining('Hello from add-border!'),
+    );
+  });
+
+  // Canva's starter kit is TypeScript, so the file comes with the types of
+  // what the handler gets, in syntax Node runs by removing the types.
+  test('the TypeScript file types params and context', async () => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    mockExistsSync.mockReturnValue(false);
+
+    await runNew('add-border', '--language', 'typescript');
+
+    const template = String(mockWriteFileSync.mock.calls[0]?.[1]);
+    expect(template).toContain('export async function handler(params: Params, context: Context)');
+    expect(template).toMatch(/interface Context \{[\s\S]*runId: string;/);
+    expect(template).not.toMatch(/\benum\b|\bnamespace\b/);
+  });
+
+  // Canva's starter kit lints canup/ as browser code, where a bare `process`
+  // fails no-undef: the JavaScript file says to import it, as Node allows.
+  test('the JavaScript file documents params and context, and how to read a secret', async () => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    mockExistsSync.mockReturnValue(false);
+
+    await runNew('add-border', '--language', 'javascript');
+
+    const template = String(mockWriteFileSync.mock.calls[0]?.[1]);
+    expect(template).toMatch(
+      /@param \{\{ userId: string, brandId: string, appId: string, runId: string \}\} context/,
+    );
+    expect(template).toContain(
+      '// once this file starts with: import process from "node:process";',
+    );
+    const code = template.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    expect(code).not.toContain('process');
+  });
+
+  test('--help names the three languages', async () => {
+    const { Command } = await import('commander');
+    const { registerActionsNewAction } = await import('../../commands/actions/new.js');
+    const program = new Command();
+    registerActionsNewAction(program.command('actions'));
+
+    const help = program.commands[0]?.commands[0]?.helpInformation() ?? '';
+
+    expect(help).toContain('typescript, javascript or python');
   });
 
   test('template contains the action name', async ({ processMocks }) => {
@@ -276,13 +344,13 @@ describe('actions new command', () => {
       );
       expect(mockWriteFileSync).not.toHaveBeenCalled();
       expect(output.info).toHaveBeenCalledWith(
-        'Added to your plans: Free 3 in total. Change it in the dashboard under Actions → add-caption → Quotas.',
+        'Added to your plans: Free 3 in total. Change it in the dashboard under Actions → add-caption → Credits.',
       );
       expect(output.hint).toHaveBeenCalledWith(
         'Add <ActionButton action="add-caption"> to your app; each click uses one credit.',
       );
       expect(output.hint).toHaveBeenCalledWith(
-        'To run its code on CanUp instead: `npx @canup/cli actions new add-caption --language nodejs` (or python), then deploy it.',
+        'To run its code on CanUp instead: `npx @canup/cli actions new add-caption --language typescript` (or javascript, or python), then deploy it.',
       );
       expect(processMocks.exit).not.toHaveBeenCalled();
     });

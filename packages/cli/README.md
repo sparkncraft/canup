@@ -25,7 +25,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
 
    You can also create it in the [CanUp dashboard](https://canup.link/apps): your app's **Actions**, **New action**, type **Track only**.
 
-3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
+3. Put the components in your app. Each click uses one credit, then `onSuccess` runs your feature.
 
    ```tsx
    import { ActionButton, SubscriptionStatus } from '@canup/ui';
@@ -33,7 +33,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    function CaptionPanel() {
      return (
        <>
-         <ActionButton action="add-caption" onResult={() => addCaption()} variant="primary">
+         <ActionButton action="add-caption" onSuccess={() => addCaption()} variant="primary">
            Add caption
          </ActionButton>
          <SubscriptionStatus />
@@ -56,42 +56,44 @@ The [full quickstart](https://canup.link/docs/quickstart) has every screen and a
 
 ## Run code on CanUp
 
-An action can also run Python or Node.js code on CanUp. Create it here, with `--language nodejs` or `--language python`:
+An action can also run TypeScript, JavaScript or Python code on CanUp. Create it here, with `--language typescript`, `javascript` or `python`:
 
 ```sh
-npx @canup/cli actions new generate-text --language nodejs   # Creates canup/actions/generate-text.js
-npx @canup/cli actions test generate-text                     # Runs it on your machine
-npx @canup/cli deploy generate-text                           # Deploys it
+npx @canup/cli actions new generate-text --language typescript   # Creates canup/actions/generate-text.ts
+npx @canup/cli actions test generate-text                         # Runs it on your machine
+npx @canup/cli deploy generate-text                               # Deploys it
 ```
+
+The TypeScript file comes with the types of what its handler gets: `params`, and `context` with `userId`, `brandId`, `appId` and `runId`.
 
 ## Commands
 
 Run each one as `npx @canup/cli <command>`. Below, `canup` stands for that: the short name works on its own after `npm install -g @canup/cli`. Every command has `--help`.
 
-### Project
+### Your app
 
-| Command               | Description                                                                                                                                                          |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `canup init`          | Initialize a project (sign-in, app linking, installing `@canup/ui`). Re-run it in a linked project to get a new API key on another machine or after a key is revoked |
-| `canup icon <file>`   | Set your app's icon from a square PNG or JPG. Your users see it, and its color, when they choose a plan and pay                                                      |
-| `canup login`         | Log in to CanUp in your browser                                                                                                                                      |
-| `canup logout`        | Log out: revoke the keys stored on this machine and remove them                                                                                                      |
-| `canup whoami`        | Show the current user                                                                                                                                                |
-| `canup status`        | Show the project and each action: deployed, not deployed, local only, track only, or changed in the dashboard                                                        |
-| `canup pull [slug]`   | Download deployed action scripts, all of them or one; `--force` replaces local files that differ                                                                     |
-| `canup deploy [name]` | Deploy changed actions; the same command as `canup actions deploy`                                                                                                   |
+| Command               | Description                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `canup init`          | Link the Canva app in this folder to CanUp (sign-in, app linking, installing `@canup/ui`). Re-run it to get a new API key on another machine or after a key is revoked |
+| `canup icon <file>`   | Set your app's icon from a square PNG or JPG. Your users see it, and its color, when they choose a plan and pay                                                        |
+| `canup login`         | Log in to CanUp in your browser                                                                                                                                        |
+| `canup logout`        | Log out: revoke the keys stored on this machine and remove them                                                                                                        |
+| `canup whoami`        | Show the current user                                                                                                                                                  |
+| `canup status`        | Show the app, whether payments are test or real, and each action: deployed, not deployed, local only, track only, or changed in the dashboard                          |
+| `canup pull [name]`   | Download your actions' deployed code, all of it or one action's; `--force` replaces local files that differ                                                            |
+| `canup deploy [name]` | Deploy changed actions; the same command as `canup actions deploy`                                                                                                     |
 
 ### Actions
 
-| Command                            | Description                                                                                                          |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `canup actions new <name>`         | Create an action on CanUp that your app runs; with `--language nodejs` or `--language python`, a code file to deploy |
-| `canup actions test <name>`        | Run an action on your machine, or on CanUp with `--remote`                                                           |
-| `canup actions deploy [name]`      | Deploy an action to CanUp; without a name, every changed one                                                         |
-| `canup actions run <name>`         | Run a deployed action on CanUp; it uses no credits and is listed as a test run                                       |
-| `canup actions list`               | List the app's actions                                                                                               |
-| `canup actions invocations <name>` | View invocation history (`--search <term>` to filter, `--id <uuid>` for one run)                                     |
-| `canup actions remove <name>`      | Remove an action from CanUp and delete its local file                                                                |
+| Command                       | Description                                                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `canup actions new <name>`    | Create an action on CanUp that your app runs; with `--language typescript`, `javascript` or `python`, a code file to deploy |
+| `canup actions test <name>`   | Run an action on your machine, or on CanUp with `--remote`                                                                  |
+| `canup actions deploy [name]` | Deploy an action to CanUp; without a name, every changed one                                                                |
+| `canup actions run <name>`    | Run a deployed action on CanUp; it uses no credits and is listed as a test run                                              |
+| `canup actions list`          | List the app's actions (also `ls`)                                                                                          |
+| `canup actions logs [name]`   | View past runs and what they printed (`--search <term>` to filter, `--id <uuid>` for one run, `--cursor` for the next page) |
+| `canup actions remove <name>` | Remove an action from CanUp and delete its local file (also `rm`)                                                           |
 
 ### Secrets and dependencies
 
@@ -99,23 +101,25 @@ Run each one as `npx @canup/cli <command>`. Below, `canup` stands for that: the 
 | ---------------------------- | ---------------------------------------------------------------- |
 | `canup secrets set <key>`    | Set a secret, which your actions read as an environment variable |
 | `canup secrets list`         | List the secrets' names                                          |
-| `canup secrets delete <key>` | Remove a secret                                                  |
+| `canup secrets remove <key>` | Remove a secret                                                  |
 | `canup deps add <pkg>`       | Add a pip or npm package to your actions                         |
 | `canup deps list`            | List the packages                                                |
 | `canup deps remove <pkg>`    | Remove a package                                                 |
 | `canup deps clear`           | Remove every package of one language                             |
 
-The `deps` commands act on the language your actions use. When the project has actions in both languages, or none yet, pass it: `--language python` or `--language nodejs`.
+The `deps` commands act on the language your actions use. When the app has actions in both Python and TypeScript or JavaScript, or none yet, pass it: `--language python`, `--language typescript` or `--language javascript`; TypeScript and JavaScript share the same npm packages. `list` also answers to `ls`, `remove` to `rm`.
 
 ### Stripe
 
 | Command                   | Description                                                        |
 | ------------------------- | ------------------------------------------------------------------ |
 | `canup stripe connect`    | Connect your Stripe account using a secret key with limited access |
-| `canup stripe status`     | Show the Stripe connection and its mode, test or live              |
+| `canup stripe status`     | Show the Stripe connection and whether payments are test or real   |
 | `canup stripe disconnect` | Disconnect Stripe                                                  |
 
-`connect` and `disconnect` act as you, with the login from `canup login`. A project's key can't change the Stripe connection.
+`connect` and `disconnect` act as you, with the login from `canup login`. An app's API key can't change the Stripe connection. Pass the key with `--key`, or pipe it through stdin to keep it out of your shell history.
+
+On a test key nobody can pay for real: `connect`, `status` and `stripe status` say so, with the dashboard page that turns on real payments. The status commands also say when a move to real payments is running, and when Stripe rejects the key. `status --json` and `stripe status --json` have `payments`: `test`, `real`, or `null` without a key.
 
 Before it asks for the key, `connect` prints the Stripe link that creates it. A live key must be a secret key with limited access (`rk_live_…`); in test mode a key with full access (`sk_test_…`) also works.
 
@@ -133,8 +137,9 @@ You can edit and delete actions in the dashboard too. `pull` and `deploy` record
 
 ### In scripts and CI
 
-- `canup status`, `canup actions list`, `canup actions invocations`, `canup secrets list`, `canup deps list` and `canup stripe status` print JSON with `--json`.
-- `canup actions remove`, `canup secrets delete`, `canup deps clear` and `canup stripe disconnect` ask for confirmation first; pass `--yes` to skip the prompt, as you must where there is no terminal.
+- In CI, set `CANUP_API_KEY` to an API key from your app's **Config**, **API keys** in the dashboard, and commit the `canup/` folder: `canup deploy` and the other commands that use your app need nothing else. The variable wins over a key `canup init` stored. `canup login` and `canup init` need a browser, so in CI they stop at once and say so. A key in the variable that CanUp rejects, or that belongs to another app, is reported as such, with where to create one. `canup stripe connect` and `disconnect` need you, logged in, and don't run in CI.
+- `canup status`, `canup actions list`, `canup actions logs`, `canup secrets list`, `canup deps list` and `canup stripe status` print JSON with `--json`. An action is `name`, with its `runtime`: `nodejs` for JavaScript and TypeScript, `python`, or `null` for a track-only action; a run names its `action`, `userId` and `brandId`, as an action's `context` does. `actions logs --json` ends with `nextCursor`: pass it to `--cursor` for the next page.
+- `canup actions remove`, `canup secrets remove`, `canup deps clear` and `canup stripe disconnect` ask for confirmation first; pass `--yes` (or `-y`) to skip the prompt, as you must where there is no terminal.
 - Where there is no terminal, `canup init` needs `--app-id` unless `.env` has `CANVA_APP_ID`, and `--name` unless Canva's CLI is logged in and knows the app.
 - Where there is no terminal, `canup init` adds the CanUp note for coding agents without asking. `--no-agents-md` leaves `AGENTS.md` and `CLAUDE.md` alone.
 - `canup init` installs `@canup/ui` with the package manager your lockfile or the `packageManager` field names, or npm. `--no-install` leaves it to you.

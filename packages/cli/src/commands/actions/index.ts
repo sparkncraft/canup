@@ -5,7 +5,7 @@ import { addDeployCommand } from './deploy.js';
 import { registerActionsListAction } from './list.js';
 import { registerActionsTestAction } from './test.js';
 import { registerActionsRunAction } from './run.js';
-import { registerActionsInvocationsAction } from './invocations.js';
+import { registerActionsLogsAction } from './logs.js';
 import { registerActionsRemoveAction } from './remove.js';
 
 export function registerActionsCommand(program: CommandType): void {
@@ -16,7 +16,7 @@ export function registerActionsCommand(program: CommandType): void {
   addDeployCommand(actions);
   registerActionsRunAction(actions);
   registerActionsListAction(actions);
-  registerActionsInvocationsAction(actions);
+  registerActionsLogsAction(actions);
   registerActionsRemoveAction(actions);
 
   program.addCommand(actions);

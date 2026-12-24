@@ -48,8 +48,9 @@ const _projectConfig = {
   DEFAULT_ACTIONS_DIR: 'actions',
 };
 
+/** canup/actions without the disk: no action files unless a test returns some. */
 const _actionsDiscovery = {
-  discoverActions: vi.fn(),
+  discoverActions: vi.fn((): unknown[] => []),
   resolveActionByName: vi.fn(),
 };
 

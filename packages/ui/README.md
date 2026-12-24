@@ -33,7 +33,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
 
    You can also create it in the [CanUp dashboard](https://canup.link/apps): your app's **Actions**, **New action**, type **Track only**.
 
-3. Put the components in your app. Each click uses one credit, then `onResult` runs your feature.
+3. Put the components in your app. Each click uses one credit, then `onSuccess` runs your feature.
 
    ```tsx
    import { ActionButton, SubscriptionStatus } from '@canup/ui';
@@ -41,7 +41,7 @@ You need a Canva app made from [Canva's starter kit](https://github.com/canva-sd
    function CaptionPanel() {
      return (
        <>
-         <ActionButton action="add-caption" onResult={() => addCaption()} variant="primary">
+         <ActionButton action="add-caption" onSuccess={() => addCaption()} variant="primary">
            Add caption
          </ActionButton>
          <SubscriptionStatus />
@@ -70,14 +70,14 @@ All components share one live store: when a user spends a credit or subscribes, 
 
 Runs an action on click and shows its credits under the button. It disables itself when the user is out of credits.
 
-| Prop                   | Type                      | What it does                                                                                                                                              |
-| ---------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `action`               | `string`                  | The action's slug                                                                                                                                         |
-| `params`               | `Record<string, unknown>` | What the action's code receives                                                                                                                           |
-| `onResult`             | `(result) => void`        | Called after a successful run, with what the action returned. It can be async: the button stays busy until it ends, and shows the error alert if it fails |
-| `onError`              | `(error) => void`         | Called when a run fails, in place of the short error alert, cleared on the next click, and the console warning. Not called when `onResult` fails          |
-| `onStart`, `onSettled` | `() => void`              | Called when the user clicks, and when the click is done, once `onResult` has finished, whether it worked or not                                           |
-| `showCredits`          | `boolean`                 | `false` hides the credits under the button. Default `true`                                                                                                |
+| Prop                   | Type                      | What it does                                                                                                                                                                                      |
+| ---------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action`               | `string`                  | The action's slug                                                                                                                                                                                 |
+| `params`               | `Record<string, unknown>` | What the action's code receives                                                                                                                                                                   |
+| `onSuccess`            | `(result) => void`        | Called after a successful run, with what the action's code returned (`null` for a track-only action). It can be async: the button stays busy until it ends, and shows the error alert if it fails |
+| `onError`              | `(error) => void`         | Called when a run fails, in place of the short error alert, cleared on the next click, and the console warning. Not called when `onSuccess` fails                                                 |
+| `onStart`, `onSettled` | `() => void`              | Called when the user clicks, and when the click is done, once `onSuccess` has finished, whether it worked or not                                                                                  |
+| `showCredits`          | `boolean`                 | `false` hides the credits under the button. Default `true`                                                                                                                                        |
 
 It also takes the App UI Kit's `Button` props, such as `variant`, `stretch` and `disabled`, but not `onClick`, `loading` or `pressed`: the button sets those itself.
 
@@ -97,9 +97,9 @@ If the credits or the plan can't load, `<ActionCredits>` and `<SubscriptionStatu
 
 The same live data, for your own UI:
 
-- `useAction(action)` runs an action: `run(params)` resolves with what the action returned, and `result`, `loading` and `error` follow the last run. It loads the action's credits as soon as it renders, so the first run starts faster.
-- `useCredits(action)` is one action's credits: `credits` (`used`, `quota`, `remaining`, `interval` and `resetsAt`) and `exhausted`, true when none are left.
-- `useSubscription()` is the user's subscription: `status`, the plan they are on (`planName`, the free plan's name when they have no paid plan), `endsAt`, `trialEndsAt`, `graceEndsAt` (while a payment is past due), `billingEmail` and your app's name (`appName`). `openBilling()` opens the page to subscribe or manage the subscription, for a button of your own; `canOpenBilling` says whether there is one to open.
+- `useAction(action)` runs an action: `run(params)` resolves with what the action returned, `loading` is true while a run is in flight, and `result` and `error` follow the last run. It loads the action's credits as soon as it renders, so the first run starts faster.
+- `useCredits(action)` is one action's credits: `credits` (`used`, `limit`, `remaining`, `interval` and `resetsAt`) and `exhausted`, true when none are left. For an action with no credit limit, `limit` and `remaining` are `null`.
+- `useSubscription()` is the user's subscription: `hasPaidPlan`, true while their team has the paid plan, which is what to unlock a feature by; `status`, which turns `unpaid` when a failed payment's grace ends; the plan they are on (`planName`, the free plan's name when they have no paid plan), `endsAt`, `trialEndsAt`, `graceEndsAt` (when a past-due payment's grace ends), `billingEmail` and your app's name (`appName`). `openBilling()` opens the page to subscribe or manage the subscription, for a button of your own; `canOpenBilling` says whether there is one to open.
 
 ```tsx
 import { useAction, useCredits, useSubscription } from '@canup/ui';
@@ -111,9 +111,13 @@ const { canOpenBilling, openBilling } = useSubscription();
 const { text } = await run({ prompt: 'Hello' });
 ```
 
+Each call to `run` runs the action and spends a credit. On a button of your own, set `disabled={loading}`: `loading` turns true as soon as `run` is called, so a double click runs the action once.
+
 The type you give `useAction` names what your action returns. It isn't checked when the action runs.
 
-When something fails, you get a `CanupError`, whose `code` says what happened, such as `CREDITS_EXHAUSTED`. `isCanupError(error)` tells it apart from other errors.
+Both hooks update by themselves; `refetch()` loads them again on demand.
+
+When something fails, you get a `CanupError`, whose `code` says what happened, such as `CREDITS_EXHAUSTED`: the `CanupErrorCode` type lists the codes an app can get. `isCanupError(error)` tells it apart from other errors.
 
 ## Canva's monetization review
 

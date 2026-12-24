@@ -8,6 +8,7 @@ import { CLI_COMMAND } from '../../lib/command.js';
 export function registerSecretsListAction(secretsCommand: Command): void {
   secretsCommand
     .command('list')
+    .alias('ls')
     .description('List all secrets')
     .option('--json', JSON_OPTION_DESCRIPTION)
     .action(async (options: { json?: boolean }) => {

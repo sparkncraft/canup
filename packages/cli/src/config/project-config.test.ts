@@ -132,15 +132,16 @@ describe('loadProjectConfig', () => {
     expect(result!.config.appId).toBe('AAFtest12345');
   });
 
-  test('detects legacy canup.json at root level and calls hint()', ({ tmpRoot }) => {
-    const config = validConfig();
-    writeFileSync(join(tmpRoot, CONFIG_FILE), JSON.stringify(config));
+  // CanUp only ever writes canup/canup.json: a canup.json beside it is some
+  // other file, and init can't act on it, so nothing is said about it.
+  test('a canup.json outside canup/ is not a project and is not mentioned', ({ tmpRoot }) => {
+    writeFileSync(join(tmpRoot, CONFIG_FILE), JSON.stringify(validConfig()));
     vi.spyOn(process, 'cwd').mockReturnValue(tmpRoot);
 
     const result = loadProjectConfig();
 
     expect(result).toBeNull();
-    expect(mockOutput.hint).toHaveBeenCalledWith(expect.stringContaining('legacy canup.json'));
+    expect(mockOutput.hint).not.toHaveBeenCalled();
   });
 
   test('sets projectRoot to the directory containing canup/, not the canup/ dir itself', ({

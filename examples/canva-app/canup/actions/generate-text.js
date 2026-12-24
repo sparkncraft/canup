@@ -9,7 +9,7 @@ export async function handler(params, context) {
    *   - Any server-side computation
    *
    * @param {Object} params - JSON data from your app ({ prompt })
-   * @param {Object} context - Platform context (userId, brandId, appId, invocationId)
+   * @param {Object} context - Platform context (userId, brandId, appId, runId)
    * @returns {any} JSON-serializable value
    */
   const prompt = params.prompt || 'Hello, world!';

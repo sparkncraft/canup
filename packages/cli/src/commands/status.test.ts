@@ -158,10 +158,11 @@ describe('status command', () => {
     expect(processMocks.log).toHaveBeenCalledOnce();
     expect(JSON.parse(processMocks.log.mock.calls[0][0] as string)).toEqual({
       app: { id: 'AAFtest123', name: 'Test App' },
-      actions: [{ name: 'draft', language: 'nodejs', state: 'local_only' }],
+      actions: [{ name: 'draft', runtime: 'nodejs', state: 'local_only' }],
       secrets: ['API_KEY'],
       packages: { python: [], nodejs: [] },
       stripe: 'not_connected',
+      payments: null,
     });
   });
 
@@ -309,6 +310,107 @@ describe('status command', () => {
     expect(client.stripeStatus).toHaveBeenCalledWith('test-app-id');
     expect(processMocks.log).toHaveBeenCalledWith(line);
   });
+
+  test.for([
+    ['test', 'test', '  Payments: test. Nobody can pay for real yet.'],
+    ['live', 'real', '  Payments: real.'],
+  ] as const)(
+    'a %s key: payments are %s',
+    async ([mode, payments, line], { client, output, processMocks }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.discoverActions.mockReturnValue([]);
+      client.getAppInfo.mockResolvedValue({ id: 'AAFtest123', name: 'Test App' });
+      client.stripeStatus.mockResolvedValue({
+        state: 'healthy',
+        maskedKey: null,
+        lastCheckedAt: null,
+        missingPermissions: [],
+        mode,
+        goLive:
+          mode === 'test'
+            ? { state: 'available' }
+            : { state: 'unavailable', reason: 'already_live' },
+      });
+      const { Command } = await import('commander');
+      const { registerStatusCommand } = await import('../commands/status.js');
+
+      const human = new Command();
+      registerStatusCommand(human);
+      await human.parseAsync(['status'], { from: 'user' });
+      expect(processMocks.log).toHaveBeenCalledWith(line);
+      if (mode === 'test') {
+        expect(output.hint).toHaveBeenCalledWith(
+          'Turn on real payments in the dashboard: https://canup.link/apps/test-app-id/config/stripe',
+        );
+      }
+
+      processMocks.log.mockClear();
+      const json = new Command();
+      registerStatusCommand(json);
+      await json.parseAsync(['status', '--json'], { from: 'user' });
+      expect(JSON.parse(String(processMocks.log.mock.calls[0]?.[0]))).toMatchObject({ payments });
+    },
+  );
+
+  // The two cases where the key's mode alone would mislead: a move to real
+  // payments still running, and a key Stripe now rejects.
+  const ODD_CASES = [
+    {
+      name: 'a move to real payments in progress',
+      status: {
+        state: 'healthy',
+        mode: 'test',
+        goLive: {
+          state: 'in_progress',
+          startedAt: '2026-12-24T10:00:00.000Z',
+          created: 3,
+          total: 8,
+        },
+      },
+      line: 'Payments: moving to real payments, 3 of 8 plans and prices created. Nobody can pay for real until it finishes.',
+      hint: 'Follow it in the dashboard: https://canup.link/apps/test-app-id/config/stripe',
+    },
+    {
+      name: 'a live key Stripe rejects',
+      status: {
+        state: 'key_invalid',
+        mode: 'live',
+        goLive: { state: 'unavailable', reason: 'already_live' },
+      },
+      line: 'Payments: stopped. Stripe rejects your live key, so nobody can subscribe.',
+      hint: 'Run `npx @canup/cli stripe connect` with a working key.',
+    },
+    {
+      name: 'a test key Stripe rejects',
+      status: { state: 'key_invalid', mode: 'test', goLive: { state: 'available' } },
+      line: 'Payments: stopped. Stripe rejects your test key, so nobody can try your plans.',
+      hint: 'Run `npx @canup/cli stripe connect` with a working key.',
+    },
+  ] as const;
+
+  test.for(ODD_CASES)(
+    '$name says so',
+    async ({ status, line, hint }, { client, output, processMocks }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      actionsDiscovery.discoverActions.mockReturnValue([]);
+      client.getAppInfo.mockResolvedValue({ id: 'AAFtest123', name: 'Test App' });
+      client.stripeStatus.mockResolvedValue({
+        maskedKey: null,
+        lastCheckedAt: null,
+        missingPermissions: [],
+        ...status,
+      });
+
+      const { Command } = await import('commander');
+      const { registerStatusCommand } = await import('../commands/status.js');
+      const program = new Command();
+      registerStatusCommand(program);
+      await program.parseAsync(['status'], { from: 'user' });
+
+      expect(processMocks.log).toHaveBeenCalledWith(`  ${line}`);
+      expect(output.hint).toHaveBeenCalledExactlyOnceWith(hint);
+    },
+  );
 
   test('a failed Stripe status shows Stripe as unknown and the rest of the dashboard', async ({
     client,
@@ -516,7 +618,7 @@ describe('status command', () => {
 
     expect(output.error).toHaveBeenCalledWith('Not authenticated.');
     expect(output.hint).toHaveBeenCalledWith(
-      'Run `npx @canup/cli init` to create a new key for this project.',
+      'Run `npx @canup/cli init` to create a new key for this app.',
     );
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
@@ -631,7 +733,7 @@ describe('status command', () => {
       await runStatus(['--json']);
 
       expect(JSON.parse(processMocks.log.mock.calls[0][0] as string)).toMatchObject({
-        actions: [{ name: 'add-border', language: 'nodejs', state: 'deleted_remotely' }],
+        actions: [{ name: 'add-border', runtime: 'nodejs', state: 'deleted_remotely' }],
       });
     });
 
