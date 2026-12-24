@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { isActionFailureType, type TestErrorDetail, type TestResult } from '@canup/contracts';
 import type { CanupClient } from '../../api-client.js';
 import { USAGE_ERROR_EXIT_CODE } from '../../lib/exit-codes.js';
-import { error, dim } from '../../ui/output.js';
+import { error, dim, hint } from '../../ui/output.js';
+import { CLI_COMMAND } from '../../lib/command.js';
 import { createSpinner } from '../../ui/spinner.js';
 import { formatDuration } from '../../lib/format.js';
 
@@ -148,5 +149,34 @@ export async function installedPythonPackages(
     return new Set(packages.map((pkg) => pkg.name));
   } catch {
     return new Set();
+  }
+}
+
+/**
+ * Say why canup/actions/ has no file for `name`, from what CanUp knows of it:
+ * a track-only action has no code to test or deploy, code on CanUp can be
+ * pulled, and any other name gets a file with `actions new`. When CanUp can't
+ * be asked, only that the file is missing.
+ */
+export async function reportNoActionFile(
+  client: CanupClient,
+  appId: string,
+  name: string,
+  task: 'test' | 'deploy',
+): Promise<void> {
+  const remote = await client.listActions(appId).then(
+    (actions) => actions.find((action) => action.slug === name),
+    () => undefined,
+  );
+  const writeCode = `\`${CLI_COMMAND} actions new ${name} --language typescript\` (or javascript, or python)`;
+  if (remote?.language === null) {
+    error(`${name} is track only: your Canva app runs it, so it has no code to ${task}.`);
+    hint(`To run its code on CanUp instead: ${writeCode}, then deploy it.`);
+  } else if (remote?.contentHash) {
+    error(`${name} has code on CanUp but no file in canup/actions/.`);
+    hint(`Download it with \`${CLI_COMMAND} pull ${name}\`.`);
+  } else {
+    error(`No file for ${name} in canup/actions/.`);
+    hint(`Check the name, or create one with: ${writeCode}.`);
   }
 }

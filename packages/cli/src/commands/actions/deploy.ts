@@ -25,7 +25,7 @@ import { error, hint, label, success, info } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { withSpinner } from '../../ui/spinner.js';
 import { CLI_COMMAND } from '../../lib/command.js';
-import { installedPythonPackages } from './_shared.js';
+import { installedPythonPackages, reportNoActionFile } from './_shared.js';
 
 /** How a quota reads after its number: "3 in total", "10 a month". */
 const QUOTA_INTERVAL_WORDS: Record<CreditInterval, string> = {
@@ -187,11 +187,7 @@ async function deployAction(
 async function deploySingle(name: string, actionsDir: string, ctx: DeployContext): Promise<void> {
   const action = resolveActionByName(actionsDir, name);
   if (!action) {
-    error(`Action not found in ${actionsDir}: ${name}`);
-    hint('Available extensions: .py, .js, .ts, .mjs, .mts');
-    hint(
-      `Create one with: ${CLI_COMMAND} actions new ${name} --language typescript (or javascript, or python)`,
-    );
+    await reportNoActionFile(ctx.client, ctx.appId, name, 'deploy');
     process.exit(1);
     return;
   }

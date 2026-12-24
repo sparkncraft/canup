@@ -431,8 +431,44 @@ describe('actions deploy command', () => {
 
     await program.parseAsync(['actions', 'deploy', 'nonexistent'], { from: 'user' });
 
-    expect(output.error).toHaveBeenCalledWith(expect.stringContaining('Action not found'));
-    expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('Available extensions'));
+    expect(output.error).toHaveBeenCalledWith('No file for nonexistent in canup/actions/.');
+    expect(output.hint).toHaveBeenCalledWith(
+      expect.stringContaining('actions new nonexistent --language typescript'),
+    );
+    expect(processMocks.exit).toHaveBeenCalledWith(1);
+  });
+
+  test('a track-only action has no code to deploy, and how to give it some', async ({
+    client,
+    output,
+    processMocks,
+  }) => {
+    projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+    actionsDiscovery.resolveActionByName.mockReturnValue(null);
+    client.listActions.mockResolvedValue([
+      {
+        id: 'act_1',
+        slug: 'caption',
+        language: null,
+        deployed: true,
+        contentHash: null,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ]);
+
+    const { Command } = await import('commander');
+    const { addDeployCommand } = await import('../../commands/actions/deploy.js');
+
+    const program = new Command();
+    addDeployCommand(program.command('actions'));
+
+    await program.parseAsync(['actions', 'deploy', 'caption'], { from: 'user' });
+
+    expect(output.error).toHaveBeenCalledWith(
+      'caption is track only: your Canva app runs it, so it has no code to deploy.',
+    );
+    expect(output.hint).toHaveBeenCalledWith(expect.stringContaining('then deploy it'));
     expect(processMocks.exit).toHaveBeenCalledWith(1);
   });
 

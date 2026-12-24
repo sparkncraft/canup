@@ -19,6 +19,7 @@ import {
   printReturned,
   runRemote,
   installedPythonPackages,
+  reportNoActionFile,
 } from './_shared.js';
 import { CLI_COMMAND, helpExamples } from '../../lib/command.js';
 import { findPython } from '../../lib/python.js';
@@ -52,8 +53,14 @@ function detectLanguage(filePath: string): 'python' | 'nodejs-js' | 'nodejs-ts' 
  * 2. Contains path separator -- treat as file path
  * 3. Bare name -- try convention directory (canup/actions/) first
  * 4. Fallback -- search cwd for matching extensions (legacy behavior)
+ *
+ * Null when a bare name matches no file.
  */
-function resolveActionFile(action: string, canupDir?: string, config?: ProjectConfig): string {
+function resolveActionFile(
+  action: string,
+  canupDir?: string,
+  config?: ProjectConfig,
+): string | null {
   const ext = extname(action).toLowerCase();
 
   // Case 1: Explicit file path with extension -- use directly
@@ -92,11 +99,7 @@ function resolveActionFile(action: string, canupDir?: string, config?: ProjectCo
     }
   }
 
-  error(`Action not found: ${action}`);
-  hint(
-    `Check the name or create one with: ${CLI_COMMAND} actions new ${action} --language typescript (or javascript, or python)`,
-  );
-  process.exit(1);
+  return null;
 }
 
 /**
@@ -594,6 +597,16 @@ export function registerActionsTestAction(actionsCommand: Command): void {
 
           // Resolve the action file
           const actionPath = resolveActionFile(action, canupDir, config);
+          if (actionPath === null) {
+            await reportNoActionFile(
+              new CanupClient({ token: apiKey }),
+              config.appId,
+              action,
+              'test',
+            );
+            process.exit(1);
+            return;
+          }
           const language = detectLanguage(actionPath);
           const slug = pathParse(actionPath).name;
           const params = parseParams(opts.params);

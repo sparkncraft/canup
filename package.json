@@ -18,6 +18,8 @@
     "test:build": "pnpm --filter \"./packages/*\" run test:build",
     "size": "pnpm --filter @canup/ui run size",
     "size:check": "pnpm --filter @canup/ui run size:check",
+    "docs:pull": "node scripts/docs.mjs pull",
+    "docs:check": "node scripts/docs.mjs check",
     "lint": "eslint .",
     "typecheck": "pnpm --filter \"./packages/*\" run typecheck",
     "format": "prettier . --write",

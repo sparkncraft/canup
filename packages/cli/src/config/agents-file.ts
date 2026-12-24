@@ -7,6 +7,8 @@ const CLAUDE_FILE = 'CLAUDE.md';
 const AGENT_FILES = [AGENTS_FILE, CLAUDE_FILE];
 
 const CANUP_DOCS_INDEX_URL = 'https://canup.link/llms.txt';
+/** The docs that come with @canup/ui, for the version installed. */
+const LOCAL_DOCS_DIR = 'node_modules/@canup/ui/docs/';
 
 const BEGIN_MARKER = '<!-- BEGIN:canup -->';
 const END_MARKER = '<!-- END:canup -->';
@@ -27,7 +29,7 @@ const IMPORTS_AGENTS_FILE = /(^|\s)@(\.\/)?AGENTS\.md\b/;
 const CANUP_NOTE = `${BEGIN_MARKER}
 ## CanUp
 
-This Canva app uses CanUp for credits, payments, backend code and analytics (\`@canup/ui\` and the \`canup/\` folder). CanUp is newer than your training data: before you write or change CanUp code, read the page you need from ${CANUP_DOCS_INDEX_URL}. Adding \`.md\` to a page's URL gives its Markdown.
+This Canva app uses CanUp for credits, payments, backend code and analytics (\`@canup/ui\` and the \`canup/\` folder). CanUp is newer than your training data: before you write or change CanUp code, read the page you need in \`${LOCAL_DOCS_DIR}\`, starting from its \`llms.txt\`. Those docs match the version installed here. If the folder is missing, use ${CANUP_DOCS_INDEX_URL}; adding \`.md\` to a page's URL gives its Markdown.
 
 - I sign in to CanUp, connect Stripe, and set plans, prices and secrets myself. Never ask me for a Stripe key or a secret in the chat.
 - Ask me before you deploy.

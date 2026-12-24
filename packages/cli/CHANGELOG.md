@@ -1,5 +1,10 @@
 # @canup/cli
 
+## 0.3.1
+
+- The note `canup init` adds for coding agents points to the docs inside `node_modules/@canup/ui/docs/`, which match the installed version, and to canup.link when the folder is missing.
+- `canup actions test`, `canup deploy` and `canup actions run` on a track-only action say it has no code to test, deploy or run, and how to give it code, instead of "Action not found". With no file for an action that has code on CanUp, `test` and `deploy` say to download it with `canup pull`.
+
 ## 0.3.0
 
 - In CI, commands that use your app, such as `canup deploy`, take the API key from `CANUP_API_KEY`: an API key from your app's **Config**, **API keys** in the dashboard. It wins over a key `canup init` stored. `canup login` and `canup init`, which need a browser, stop at once in CI and say to use it, instead of waiting 10 minutes. CI is recognized by the `CI` variable every common CI service sets. A `CANUP_API_KEY` that CanUp rejects, or that is another app's key, is reported as such, with the app's ID and where to create a key, instead of saying to run `canup init`. `canup stripe connect` and `disconnect` say first that they need you logged in, as an app's API key can't change the Stripe connection, with the dashboard page that can.

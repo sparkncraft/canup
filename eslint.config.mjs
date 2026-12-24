@@ -5,7 +5,15 @@ import eslintConfigPrettier from 'eslint-config-prettier/flat';
 export default tseslint.config(
   // Global ignores
   {
-    ignores: ['**/dist', '**/node_modules', '**/coverage', '**/.tmp', 'examples/**'],
+    // scripts/try-from-npm/ is linted by Canva's starter kit, where it runs.
+    ignores: [
+      '**/dist',
+      '**/node_modules',
+      '**/coverage',
+      '**/.tmp',
+      'examples/**',
+      'scripts/try-from-npm/**',
+    ],
   },
 
   // Base recommended rules
@@ -27,6 +35,7 @@ export default tseslint.config(
         clearInterval: 'readonly',
         URL: 'readonly',
         URLSearchParams: 'readonly',
+        fetch: 'readonly',
       },
     },
   },

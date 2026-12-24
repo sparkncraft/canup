@@ -33,7 +33,16 @@ export function registerActionsRunAction(actionsCommand: Command): void {
           return;
         }
 
-        if (action.script == null || action.language === null) {
+        if (action.language === null) {
+          error(`${name} is track only: your Canva app runs it, so it has no code to run.`);
+          hint(
+            `To run its code on CanUp instead: \`${CLI_COMMAND} actions new ${name} --language typescript\` (or javascript, or python), then deploy it.`,
+          );
+          process.exit(1);
+          return;
+        }
+
+        if (action.script == null) {
           error(`Action '${name}' has no deployed code to run.`);
           hint(`Deploy code for this action with \`${CLI_COMMAND} deploy ${name}\`.`);
           process.exit(1);

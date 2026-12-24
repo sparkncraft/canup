@@ -1,27 +1,43 @@
-# Publishes @canup/ui and @canup/cli to npm via npm Trusted Publishing (OIDC).
+# Releases @canup/ui and @canup/cli to npm via npm Trusted Publishing (OIDC),
+# in two steps run by hand from the Actions tab. RELEASING.md says when.
 #
-# Manual trigger. Bump the package versions on main first (they version in
-# lockstep), then run this workflow from the Actions tab.
+#   publish  publishes the versions in package.json under the `next` tag, then
+#            installs them from npm into Canva's starter kit and checks them.
+#   promote  moves `latest` to a version already on npm, for both packages,
+#            once the site's docs match it. An older version rolls back.
 #
 # No npm token is used: authentication is GitHub's OIDC token, which npm
-# exchanges for a short-lived publish credential (requires `id-token: write` and
-# a trusted publisher configured for each package on npmjs.com — see
-# RELEASING.md). Provenance is generated automatically because this is a public
-# repository.
+# exchanges for a short-lived credential (requires `id-token: write` and a
+# trusted publisher for each package on npmjs.com, with "Allow npm dist-tag"
+# ticked for promote; see RELEASING.md). Provenance is generated automatically
+# because this is a public repository.
 #
-# npm OIDC cannot bootstrap a brand-new package name: the first publish of each
-# package must be a manual `npm publish` (with your npm 2FA). This workflow takes
-# over for every release after that.
+# Both steps can run again: publish skips a version already on npm, and
+# promote sets a tag that may already be set.
 name: Release
 on:
   workflow_dispatch:
+    inputs:
+      step:
+        description: 'publish: the versions in package.json, under next. promote: move latest.'
+        type: choice
+        options: [publish, promote]
+        default: publish
+      version:
+        description: 'promote only: the version to put under latest, such as 0.4.0'
+        required: false
 concurrency: ${{ github.workflow }}
+env:
+  SITE: https://canup.link
 jobs:
-  release:
+  publish:
+    if: inputs.step == 'publish'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -37,7 +53,83 @@ jobs:
         run: npm install -g npm@latest
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # Includes the check that packages/ui/docs/ describes this version.
       - run: pnpm test
-      - run: pnpm --filter "./packages/*" publish --access public --no-git-checks
+      - id: version
+        run: echo "version=$(node -p "require('./packages/ui/package.json').version")" >> "$GITHUB_OUTPUT"
+      - run: pnpm --filter "./packages/*" publish --access public --no-git-checks --tag next
         env:
           NPM_CONFIG_PROVENANCE: true
+
+  # What a developer gets from npm under `next`, in a fresh copy of Canva's
+  # starter kit: nothing from this repository but the check itself.
+  try-from-npm:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/try-from-npm.sh next ${{ needs.publish.outputs.version }}
+
+  promote:
+    if: inputs.step == 'promote'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Use npm >= 11.5.1
+        run: npm install -g npm@latest
+      - name: Check the version is on npm for both packages
+        run: |
+          test -n "$VERSION" || { echo "Give the version to promote."; exit 1; }
+          npm view "@canup/ui@$VERSION" version
+          npm view "@canup/cli@$VERSION" version
+        env:
+          VERSION: ${{ inputs.version }}
+      # The docs in the package, as an agent reads them, must be the docs the
+      # site shows: deploy the site's docs for this version first.
+      - name: Check the site shows this version's docs
+        run: |
+          npm pack "@canup/ui@$VERSION" --pack-destination "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/canup-ui-$VERSION.tgz" -C "$RUNNER_TEMP"
+          if [ -d "$RUNNER_TEMP/package/docs" ]; then
+            node scripts/docs.mjs check "$SITE" "$RUNNER_TEMP/package/docs"
+          else
+            echo "::notice::@canup/ui $VERSION has no docs in its package: nothing to compare."
+          fi
+        env:
+          VERSION: ${{ inputs.version }}
+      # The two packages don't depend on each other, and the server answers
+      # every supported version, so the order doesn't matter to someone who
+      # installs in between; setting a tag already set changes nothing.
+      - name: Move latest
+        run: |
+          npm dist-tag add "@canup/cli@$VERSION" latest
+          npm dist-tag add "@canup/ui@$VERSION" latest
+        env:
+          VERSION: ${{ inputs.version }}
+      - name: Check latest on npm
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            ui=$(npm view @canup/ui dist-tags.latest --prefer-online)
+            cli=$(npm view @canup/cli dist-tags.latest --prefer-online)
+            [ "$ui" = "$VERSION" ] && [ "$cli" = "$VERSION" ] && exit 0
+            sleep 10
+          done
+          echo "latest is ui $ui and cli $cli, not $VERSION: run promote again."
+          exit 1
+        env:
+          VERSION: ${{ inputs.version }}
