@@ -2,7 +2,7 @@
 
 > CanUp runs what a Canva app can't run inside Canva: credits, payments, backend code and analytics. Each feature of the app is an action: the app runs it with CanUp's button or a hook from `@canup/ui`, and CanUp counts it. For each action the developer chooses two things. Credits limit how often each Canva team uses it, and a paid plan gives more, paid into the developer's own Stripe account. Code on CanUp is a TypeScript, JavaScript or Python function with secrets, for anything that needs a server. Analytics needs no code.
 
-These docs are for @canup/ui and @canup/cli 0.3.1. On an older version, see what changed: https://github.com/sparkncraft/canup/blob/main/packages/ui/CHANGELOG.md
+These docs are for @canup/ui and @canup/cli 0.3.2. On an older version, see what changed: https://github.com/sparkncraft/canup/blob/main/packages/ui/CHANGELOG.md
 
 Pricing: the first $200 an app earns each month is free; CanUp takes 5% of the part up to $5,000, and 2% above that. Free for everyone during launch. Stripe's own fees are separate.
 
@@ -30,11 +30,11 @@ If you were asked to add CanUp to a Canva app, follow [Add CanUp to your app](./
 
 ## Guides
 
-- [Plans and credits](./guides/plans-and-credits.md): Free credits, paid plans, more than one plan, monthly and yearly prices, and how credits work. All in the dashboard.
+- [Plans and credits](./guides/plans-and-credits.md): Free credits, paid plans, more than one plan, a feature only for paying teams, monthly and yearly prices, and how credits work.
 - [Get paid with Stripe](./guides/get-paid-with-stripe.md): Connect Stripe, what users see when they pay, how subscribers manage their plan, promotion codes and tax, refunds, cancellations and failed payments.
 - [Run backend code](./guides/run-backend-code.md): Give an action a function that runs on CanUp, with or without credits: write, test and deploy it, add secrets and packages, see every run, and the limits on memory, time and runs.
 - [Analytics](./guides/analytics.md): Visits, people and the path from opening the app to subscribing, with runs, errors, subscribers and revenue, in the dashboard. No code needed. How to help one of the app's users.
-- [Go live](./guides/go-live.md): The app's icon, Canva's uninstall endpoint, Stripe's emails, real payments, then Canva's review.
+- [Go live](./guides/go-live.md): The app's icon, Canva's uninstall endpoint, Stripe's emails, real payments, then Canva's review. And how to stop using CanUp.
 - [Your privacy policy](./guides/privacy-policy.md): What CanUp keeps about an app's users, where and for how long, and a paragraph for the app's own privacy policy.
 
 ## Reference
@@ -42,7 +42,7 @@ If you were asked to add CanUp to a Canva app, follow [Add CanUp to your app](./
 - [Components](./reference/components.md): `ActionButton`, `ActionCredits` and `SubscriptionStatus`: what users see in each state, the props, and a stand-in for tests.
 - [Hooks](./reference/hooks.md): `useAction`, `useCredits` and `useSubscription`, for an app that draws its own interface or opens billing from its own button.
 - [Action code](./reference/action-code.md): The function an action runs on CanUp, in TypeScript, JavaScript or Python: what it receives, what it returns, secrets and errors.
-- [CLI](./reference/cli.md): Every `@canup/cli` command with its options, and where to do the same in the dashboard.
+- [CLI](./reference/cli.md): Every `@canup/cli` command with its options, where to do the same in the dashboard, and how to deploy from GitHub Actions.
 - [Errors](./reference/errors.md): What the app, its users and the CLI can see go wrong, and what to do about each.
 
 ## Optional

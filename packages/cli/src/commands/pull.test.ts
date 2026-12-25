@@ -256,7 +256,9 @@ describe('pull command', () => {
 
     expect(mockWriteFileSync).not.toHaveBeenCalled();
     expect(output.warn).toHaveBeenCalledExactlyOnceWith(
-      'greet.js — local file differs (use --force to overwrite)',
+      'greet.js differs from the deployed greet, and has changes of yours. ' +
+        'See how: `npx @canup/cli pull greet --diff`. ' +
+        'Take the deployed code with --force, or keep yours: `npx @canup/cli deploy greet --force`.',
     );
   });
 
@@ -595,6 +597,37 @@ describe('pull command', () => {
       ]);
     });
 
+    test('a local file unchanged since the last pull or deploy takes the deployed code without --force', async ({
+      client,
+      output,
+      syncRecord,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      mockExistsSync.mockImplementation(
+        (path: string) =>
+          path === '/project/canup/actions' || path === '/project/canup/actions/edited.js',
+      );
+      mockReadFileSync.mockReturnValue('code as last pulled');
+      syncRecord.readSyncRecord.mockReturnValue({
+        actions: { edited: { hash: contentHash('code as last pulled') } },
+      });
+      client.listActionsWithScript.mockResolvedValue([remote('edited', 'dashboard code')]);
+
+      await runPull();
+
+      expect(mockWriteFileSync).toHaveBeenCalledWith(
+        '/project/canup/actions/edited.js',
+        'dashboard code',
+      );
+      expect(syncRecord.recordSynced).toHaveBeenCalledWith(
+        '/project/canup',
+        'edited',
+        contentHash('dashboard code'),
+      );
+      expect(output.info).toHaveBeenCalledWith('Pulled edited.js (changed on CanUp)');
+      expect(output.warn).not.toHaveBeenCalled();
+    });
+
     test('a local file kept because it differs is not recorded', async ({ client, syncRecord }) => {
       projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
       mockExistsSync.mockImplementation(
@@ -607,6 +640,74 @@ describe('pull command', () => {
       await runPull();
 
       expect(syncRecord.recordSynced).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('--diff', () => {
+    const remote = (slug: string, script: string) => ({
+      id: slug,
+      slug,
+      language: 'nodejs' as const,
+      deployed: true,
+      contentHash: contentHash(script),
+      script,
+      createdAt: '',
+      updatedAt: '',
+    });
+
+    test('shows how each differing file differs, and writes nothing', async ({
+      client,
+      output,
+      syncRecord,
+    }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      mockExistsSync.mockImplementation(
+        (path: string) =>
+          path === '/project/canup/actions' ||
+          path === '/project/canup/actions/edited.js' ||
+          path === '/project/canup/actions/same.js',
+      );
+      mockReadFileSync.mockImplementation((path: string) =>
+        path.endsWith('same.js') ? 'same code\n' : 'mine\n',
+      );
+      client.listActionsWithScript.mockResolvedValue([
+        remote('edited', 'dashboard\n'),
+        remote('same', 'same code\n'),
+        remote('fresh', 'fresh code\n'),
+      ]);
+
+      await runPull('--diff');
+
+      expect(output.patch).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining(
+          '--- edited.js (yours)\n+++ edited.js (on CanUp)\n@@ -1,1 +1,1 @@\n-mine\n+dashboard\n',
+        ),
+      );
+      expect(output.info).toHaveBeenCalledWith(
+        'fresh is on CanUp only: `npx @canup/cli pull fresh` downloads it.',
+      );
+      expect(output.info).toHaveBeenLastCalledWith(
+        '2 actions differ from the deployed code. Nothing was written.',
+      );
+      expect(mockWriteFileSync).not.toHaveBeenCalled();
+      expect(mockMkdirSync).not.toHaveBeenCalled();
+      expect(syncRecord.recordSynced).not.toHaveBeenCalled();
+      expect(output.success).not.toHaveBeenCalled();
+    });
+
+    test('says so when every file matches', async ({ client, output }) => {
+      projectConfig.getActionsDir.mockReturnValue('/project/canup/actions');
+      mockExistsSync.mockImplementation(
+        (path: string) =>
+          path === '/project/canup/actions' || path === '/project/canup/actions/same.js',
+      );
+      mockReadFileSync.mockReturnValue('same code');
+      client.listActionsWithScript.mockResolvedValue([remote('same', 'same code')]);
+
+      await runPull('--diff');
+
+      expect(output.patch).not.toHaveBeenCalled();
+      expect(output.info).toHaveBeenCalledExactlyOnceWith('Your files match the deployed code.');
     });
   });
 });

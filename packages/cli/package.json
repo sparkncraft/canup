@@ -1,6 +1,6 @@
 {
   "name": "@canup/cli",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Credits, payments, backend code and analytics for Canva apps: the command line tool.",
   "license": "MIT",
   "author": "Spark N Craft",
@@ -45,6 +45,7 @@
     "@inquirer/prompts": "^8.3.0",
     "chalk": "^5.6.2",
     "commander": "^13.1.0",
+    "diff": "^9.0.0",
     "es-module-lexer": "^3.0.6",
     "open": "^10.1.0",
     "ora": "^10.0.0"

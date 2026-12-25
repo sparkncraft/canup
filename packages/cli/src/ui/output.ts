@@ -37,6 +37,19 @@ export function warn(msg: string): void {
   console.log(`${chalk.yellow('⚠')} ${msg}`);
 }
 
+/**
+ * A unified diff, as `git diff` prints it: removed lines red, added lines
+ * green, each hunk's header cyan. The `===` rule jsdiff puts first is left out.
+ */
+export function patch(text: string): void {
+  for (const line of text.replace(/^=+\n/, '').trimEnd().split('\n')) {
+    if (line.startsWith('@@')) console.log(chalk.cyan(line));
+    else if (line.startsWith('+') && !line.startsWith('+++')) console.log(chalk.green(line));
+    else if (line.startsWith('-') && !line.startsWith('---')) console.log(chalk.red(line));
+    else console.log(line);
+  }
+}
+
 /** Gray text helper */
 export function dim(msg: string): string {
   return chalk.gray(msg);

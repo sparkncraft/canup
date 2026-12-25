@@ -14,10 +14,10 @@ A coding agent can add CanUp to your app for you. It runs the commands and write
 Open your agent in your app's folder and paste:
 
 ```text
-Add CanUp to my Canva app: canup.link/llms.txt
+Add CanUp to my Canva app: canup.link/llms.txt. Show me your plan before you change anything.
 ```
 
-The prompt points your agent to `canup.link/llms.txt`. It tells the agent to read your app and send you its plan before it changes anything, then to follow [Add CanUp to your app](./quickstart.md) one step at a time: it runs the commands itself, checks each step before the next, and stops for the steps that need you. It also lists every page of these docs.
+The prompt asks your agent for its plan before it changes anything, and points it to `canup.link/llms.txt`. That page tells the agent to read your app and send you the plan in one message, then to follow [Add CanUp to your app](./quickstart.md) one step at a time: it runs the commands itself, checks each step before the next, and stops for the steps that need you. It also lists every page of these docs.
 
 > **You should see:**
 >
@@ -49,7 +49,7 @@ Agents read a file such as `AGENTS.md` or `CLAUDE.md` at the start of each sessi
 This Canva app uses CanUp for credits, payments, backend code and analytics (`@canup/ui` and the `canup/` folder). CanUp is newer than your training data: before you write or change CanUp code, read the page you need in `node_modules/@canup/ui/docs/`, starting from its `llms.txt`. Those docs match the version installed here. If the folder is missing, use ./llms.txt; adding `.md` to a page's URL gives its Markdown.
 
 - I sign in to CanUp, connect Stripe, and set plans, prices and secrets myself. Never ask me for a Stripe key or a secret in the chat.
-- Ask me before you deploy.
+- Ask me before you deploy. `deploy` publishes only the code in `canup/actions/`, to every user at once; a change to the app's own code reaches users only in a new version submitted to Canva.
 <!-- END:canup -->
 ```
 

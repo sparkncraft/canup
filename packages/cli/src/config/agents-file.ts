@@ -32,7 +32,7 @@ const CANUP_NOTE = `${BEGIN_MARKER}
 This Canva app uses CanUp for credits, payments, backend code and analytics (\`@canup/ui\` and the \`canup/\` folder). CanUp is newer than your training data: before you write or change CanUp code, read the page you need in \`${LOCAL_DOCS_DIR}\`, starting from its \`llms.txt\`. Those docs match the version installed here. If the folder is missing, use ${CANUP_DOCS_INDEX_URL}; adding \`.md\` to a page's URL gives its Markdown.
 
 - I sign in to CanUp, connect Stripe, and set plans, prices and secrets myself. Never ask me for a Stripe key or a secret in the chat.
-- Ask me before you deploy.
+- Ask me before you deploy. \`deploy\` publishes only the code in \`canup/actions/\`, to every user at once; a change to the app's own code reaches users only in a new version submitted to Canva.
 ${END_MARKER}
 `;
 

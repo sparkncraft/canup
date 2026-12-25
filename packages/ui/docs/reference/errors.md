@@ -47,7 +47,7 @@ For you, the browser console shows `[canup] action "your-feature" failed:` with 
 
 ### When the action's code runs
 
-- `SCRIPT_ERROR` (`422`): Your code threw an error, returned a value JSON can't carry, stopped, or imported a package you didn't add. Your error's own text never reaches your user's browser: `message` is “Your action's code failed. See why: npx @canup/cli actions logs --id” and the run's ID. That command, or the run in **Runs**, shows the error, the stack trace and what the code printed: see [See every run](../guides/run-backend-code.md#runs). A test run (`actions run`, `actions test --remote`, **Test** in the dashboard) shows the whole error at once. It doesn't use the user's credit.
+- `SCRIPT_ERROR` (`422`): Your code threw an error, returned a value JSON can't carry, stopped, or imported a package you didn't add. Your error's own text never reaches your user's browser: `message` is “Your action's code failed. See why: npx @canup/cli actions logs --id” and the run's ID. That command, or the run in **Runs**, shows the error, the stack trace and what the code printed: see [See every run](../guides/run-backend-code.md#runs). A test run (`actions run`, `actions test --remote`, **Test** in the dashboard) shows the whole error at once. It doesn't use the user's credit. A fix to the action's code reaches your users as soon as you deploy it; a fix in your app's own code needs a new version through Canva.
 - `TIMEOUT_ERROR` (`504`): The run took longer than 35 seconds. It uses the user's credit. See [Limits](../guides/run-backend-code.md#limits).
 - `PLATFORM_ERROR` (`502`): The run failed on CanUp's side, not in your code. `message` names the run the same way as for `SCRIPT_ERROR`. It doesn't use the user's credit. Try again.
 
