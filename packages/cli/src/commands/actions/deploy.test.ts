@@ -776,6 +776,7 @@ describe('actions deploy command', () => {
 
     const CHANGED_MESSAGE =
       'add-border was changed in the dashboard since your last pull or deploy. ' +
+      'See how with `npx @canup/cli pull add-border --diff`. ' +
       'Run `npx @canup/cli pull add-border --force` to take it (replaces your local file), ' +
       'or `npx @canup/cli deploy add-border --force` to replace it.';
     const DELETED_MESSAGE =

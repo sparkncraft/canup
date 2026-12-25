@@ -301,6 +301,7 @@ export interface MockOutput {
   info: Mock;
   label: Mock;
   dim: Mock;
+  patch: Mock;
   formatTable: Mock;
 }
 
@@ -327,6 +328,7 @@ export function createMockOutput(): MockOutput {
     info: vi.fn(),
     label: vi.fn(),
     dim: vi.fn((msg: string) => msg),
+    patch: vi.fn(),
     formatTable: vi.fn((_headers: string[], _rows: string[][]) => ''),
   };
 }

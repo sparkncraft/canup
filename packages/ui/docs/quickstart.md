@@ -5,14 +5,14 @@ Add a button to your Canva app that people can use a few times for free, then su
 **Using an AI agent?** Paste this, and it does the steps for you.
 
 ```text
-Add CanUp to my Canva app: canup.link/llms.txt
+Add CanUp to my Canva app: canup.link/llms.txt. Show me your plan before you change anything.
 ```
 
 It stops when a step needs you: signing in, Stripe, the paid plan, and trying the app in Canva. [Build with an AI agent](./build-with-ai.md) has more.
 
 ## Before you start
 
-- A Canva app made from Canva's [starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`.
+- A Canva app made from Canva's [starter kit](https://github.com/canva-sdks/canva-apps-sdk-starter-kit), with its `CANVA_APP_ID` in `.env`. No Canva app yet? Create one with Canva's [quickstart](https://www.canva.dev/docs/apps/quickstart/) first.
 - Node.js 22.13 or later, but not 23.
 - For steps 4 to 6, a Stripe account. Test mode is enough.
 

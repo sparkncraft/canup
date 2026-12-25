@@ -1,5 +1,11 @@
 # @canup/ui
 
+## 0.3.2
+
+Released with `@canup/cli` 0.3.2. No change to the API.
+
+- The docs in `docs/` answer more of what developers ask: when a fix reaches your users, how to keep a feature for paying teams and let Canva's reviewer try it, how to deploy from GitHub Actions, and how to stop using CanUp. The prompt to paste into a coding agent asks it for its plan first.
+
 ## 0.3.1
 
 Released with `@canup/cli` 0.3.1. No change to the API.

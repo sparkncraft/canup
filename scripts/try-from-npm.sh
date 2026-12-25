@@ -11,6 +11,17 @@ TAG=${1:?Give the npm tag, such as next}
 VERSION=${2:?Give the version the tag should name, such as 0.4.0}
 STARTER_KIT=https://github.com/canva-sdks/canva-apps-sdk-starter-kit
 PROBE="$(cd "$(dirname "$0")" && pwd)/try-from-npm/probe.tsx"
+# npm takes a few minutes to serve a version it has just published.
+NPM_WAIT_TRIES=30
+NPM_WAIT_SECONDS=20
+
+for package in @canup/ui @canup/cli; do
+  for try in $(seq "$NPM_WAIT_TRIES"); do
+    [ "$(npm view "$package@$TAG" version --prefer-online 2>/dev/null)" = "$VERSION" ] && break
+    [ "$try" = "$NPM_WAIT_TRIES" ] && { echo "npm doesn't serve $package@$TAG as $VERSION yet"; exit 1; }
+    sleep "$NPM_WAIT_SECONDS"
+  done
+done
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

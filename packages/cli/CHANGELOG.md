@@ -1,5 +1,11 @@
 # @canup/cli
 
+## 0.3.2
+
+- `canup pull` takes the deployed code into a file you haven't changed since your last pull or deploy, without `--force`: only the code on CanUp changed, so nothing of yours is lost. A file you did change is still kept, and the message now says how to see the difference.
+- `canup pull --diff` shows how the deployed code differs from your files, as `git diff` does, and writes nothing. `canup deploy` names it when it holds back an action changed in the dashboard.
+- The note `canup init` adds for coding agents says that `deploy` publishes only the code in `canup/actions/`, while a change to the app's own code needs a new version submitted to Canva.
+
 ## 0.3.1
 
 - The note `canup init` adds for coding agents points to the docs inside `node_modules/@canup/ui/docs/`, which match the installed version, and to canup.link when the folder is missing.

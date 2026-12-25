@@ -1,5 +1,6 @@
+import { stripVTControlCharacters } from 'node:util';
 import { describe, test, expect, vi } from 'vitest';
-import { success, error, hint, info, label, warn, dim, formatTable } from './output.js';
+import { success, error, hint, info, label, warn, dim, formatTable, patch } from './output.js';
 
 describe('output helpers', () => {
   describe('stdout routing (console.log)', () => {
@@ -20,6 +21,19 @@ describe('output helpers', () => {
       label('Email', 'test@example.com');
       expect(spy).toHaveBeenCalledWith(expect.stringContaining('Email'));
       expect(spy).toHaveBeenCalledWith(expect.stringContaining('test@example.com'));
+    });
+
+    test('patch() prints a diff line by line, without the rule jsdiff puts first', () => {
+      using spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      patch('=====\n--- a (yours)\n+++ a (on CanUp)\n@@ -1,2 +1,2 @@\n same\n-old\n+new\n');
+      expect(spy.mock.calls.map(([line]) => stripVTControlCharacters(String(line)))).toEqual([
+        '--- a (yours)',
+        '+++ a (on CanUp)',
+        '@@ -1,2 +1,2 @@',
+        ' same',
+        '-old',
+        '+new',
+      ]);
     });
 
     test('warn() writes to stdout', () => {

@@ -138,6 +138,8 @@ Click **Deploy**, next to **Test**.
 >
 > **Deployed successfully**
 
+What you deploy runs for every user of your app at once, so a fix to an action's code needs no new version of your app. A change to your app's own code reaches users only in a new version you submit to Canva.
+
 ### 6. Use the result in your app
 
 Send what the function needs in `params`. Once the run has worked, `onSuccess` gets what the function returned:
@@ -200,7 +202,7 @@ Open your app, then **Config** and **Packages**. Click **Add packages** under th
 
 ## Terminal and dashboard together
 
-You can change the same action in both. After a change in the dashboard, `npx @canup/cli pull` brings it into your folder. `deploy` never replaces a change made in the dashboard: it stops and tells you what to run.
+You can change the same action in both. After a change in the dashboard, `npx @canup/cli pull` brings it into your folder, unless you changed the same file too: `npx @canup/cli pull --diff` then shows the difference. `deploy` never replaces a change made in the dashboard: it stops and tells you what to run.
 
 ## Limits
 

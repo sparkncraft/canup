@@ -109,6 +109,7 @@ function dashboardEditMessage(
     case 'changed_remotely':
       return (
         `${name} was changed in the dashboard since your last pull or deploy. ` +
+        `See how with \`${CLI_COMMAND} pull ${name} --diff\`. ` +
         `Run \`${CLI_COMMAND} pull ${name} --force\` to take it (replaces your local file), or ${force} to replace it.`
       );
     case 'deleted_remotely':

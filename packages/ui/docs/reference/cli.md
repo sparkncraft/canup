@@ -119,9 +119,10 @@ Removes the action from CanUp, and deletes its file here. `actions rm` does the 
 
 ### `pull [name]`
 
-Brings the deployed code of every action, or of one, into `canup/actions/`. Use it after a change made in the dashboard. A TypeScript action is pulled as a `.ts` file.
+Brings the deployed code of every action, or of one, into `canup/actions/`. Use it after a change made in the dashboard. A TypeScript action is pulled as a `.ts` file. A file you haven't changed since your last `pull` or `deploy` takes the deployed code; one you changed is kept.
 
-- `--force`: Replaces the files here that differ.
+- `--diff`: Shows how the deployed code differs from your files, and writes nothing.
+- `--force`: Also replaces the files you changed.
 
 **In the dashboard:** Nothing to do: the dashboard always shows what's deployed.
 
@@ -228,6 +229,27 @@ Disconnects Stripe. Subscribers keep their plan until their billing period ends,
 ## In CI
 
 Set `CANUP_API_KEY` to an API key from your app's **Config**, **API keys**, and commit the `canup/` folder. `deploy` and the other commands that use your project need nothing else; the variable wins over a key `init` stored. `login` and `init` need a browser, so in CI they stop at once and say so. `stripe connect` and `stripe disconnect` need you logged in, not an app's key, so they don't run in CI: run them on your computer, or use **Config**, **Stripe** in the dashboard.
+
+To deploy from GitHub Actions on every push to `main`, add the key as a repository secret named `CANUP_API_KEY`, then commit this file:
+
+```yaml title=".github/workflows/canup.yml"
+name: Deploy actions to CanUp
+on:
+  push:
+    branches: [main]
+    paths: ['canup/**']
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx @canup/cli deploy
+        env:
+          CANUP_API_KEY: ${{ secrets.CANUP_API_KEY }}
+```
 
 ## Your keys
 
