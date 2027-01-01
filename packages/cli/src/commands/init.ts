@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 import type { PackageJson } from 'type-fest';
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { confirm, input, select, Separator } from '@inquirer/prompts';
 import {
   CONFIG_HOME_DIR,
@@ -11,7 +11,8 @@ import {
   saveApiKey,
   type UserCredentials,
 } from '../auth/token-store.js';
-import { LoginCancelledError, LoginNeedsBrowserError } from '../auth/oauth-server.js';
+import { LoginStoppedError } from '../auth/oauth-server.js';
+import { backgroundLoginLink, SignInNeededError } from '../auth/background-login.js';
 import { performLogin } from '../auth/perform-login.js';
 import { CanupClient } from '../api-client.js';
 import { loadValidProjectConfig } from '../config/require-project.js';
@@ -36,7 +37,13 @@ import {
   runInstall,
 } from '../lib/package-manager.js';
 import { addCanupNote, agentFilesForNote, refreshCanupNotes } from '../config/agents-file.js';
-import { CanupError, isCanupError, type App, type AppListItem } from '@canup/contracts';
+import {
+  CanupError,
+  isCanupError,
+  type ApiKeyCreateResult,
+  type App,
+  type AppListItem,
+} from '@canup/contracts';
 import { USAGE_ERROR_EXIT_CODE } from '../lib/exit-codes.js';
 import { success, error, hint, info, label } from '../ui/output.js';
 import { reportApiError } from '../ui/api-errors.js';
@@ -47,8 +54,9 @@ import {
   reportPromptCancelled,
 } from '../ui/prompts.js';
 import { CLI_VERSION } from '../version.js';
-import { canupUrl, turnOnRealPayments } from '../lib/payments.js';
+import { canupUrl, plansPageUrl, turnOnRealPayments } from '../lib/payments.js';
 import { CLI_COMMAND } from '../lib/command.js';
+import { canAsk } from '../lib/terminal.js';
 
 /** The longest name CanUp accepts for a key. */
 const KEY_NAME_MAX_LENGTH = 96;
@@ -79,15 +87,13 @@ const OTHER_APP = '__other__';
  * Why CanUp refuses to register an app, each answered with a message for the
  * developer: another account has it, or Canva knows no app with its ID.
  */
-const REFUSED_APP_CODES: ReadonlySet<string> = new Set([
+export const REFUSED_APP_CODES: ReadonlySet<string> = new Set([
   'APP_OWNERSHIP_CONFLICT',
   'CANVA_APP_NOT_FOUND',
 ]);
 
 /** Where Canva tells CanUp that a user uninstalled the app, under the CanUp URL. */
 const CANVA_UNINSTALL_PATH = '/canva/uninstall';
-/** The dashboard page of an app's plans, under the CanUp site. */
-const plansPage = (appId: string) => `/apps/${appId}/plans`;
 
 /** What a declined registration prints; nothing was registered or written. */
 const NOTHING_CHANGED_MESSAGE = 'Nothing changed.';
@@ -123,7 +129,7 @@ export function uiDependencyRange(cliVersion: string): string {
  *
  * Returns the value if found, or null otherwise.
  */
-function detectCanvaAppId(): string | null {
+export function detectCanvaAppId(): string | null {
   const envPath = join(process.cwd(), '.env');
   if (!existsSync(envPath)) return null;
   try {
@@ -168,7 +174,7 @@ async function resolveAppName(
     info(`Its name in Canva is "${canvaApp.name}".`);
     return canvaApp.name;
   }
-  if (!process.stdin.isTTY) throw new MissingAppNameError(NO_APP_NAME_MESSAGE);
+  if (!canAsk()) throw new MissingAppNameError(NO_APP_NAME_MESSAGE);
   return input({
     message: "Your Canva app's name (users see it in credit and subscription messages):",
     default: basename(process.cwd()),
@@ -205,14 +211,14 @@ const CHECKING_ACCOUNT_MESSAGE = 'Checking your CanUp account...';
 
 /**
  * In a terminal, ask before registering a Canva app in the account that is
- * logged in (yes by default). Without a terminal the flags are the consent.
+ * logged in (yes by default). Without one the flags are the consent, and the
+ * account is only said.
  */
 async function confirmRegistration(
   client: CanupClient,
   appId: string,
   name: string,
 ): Promise<boolean> {
-  if (!process.stdin.isTTY) return true;
   const spin = createSpinner(CHECKING_ACCOUNT_MESSAGE);
   let email: string;
   try {
@@ -222,6 +228,7 @@ async function confirmRegistration(
     throw err;
   }
   spin.succeed(`Logged in as ${email}`);
+  if (!canAsk()) return true;
   return confirm({
     message: `Register ${appId} as "${name}" in ${email}'s CanUp account?`,
     default: true,
@@ -232,13 +239,19 @@ async function confirmRegistration(
  * The app to link for a Canva App ID. One already in the user's account is
  * linked as it is: its name stays, and a different --name is reported, not
  * applied. Otherwise it is registered under the name from --name, Canva or the
- * prompt, after the user confirms; null when they decline.
+ * prompt, after the user confirms, unless they `agreed` before; null when they
+ * decline.
  */
-async function registerOrFindApp(
+export async function registerOrFindApp(
   client: CanupClient,
   appId: string,
   nameOption: string | undefined,
-  known: { apps?: AppListItem[]; canvaApps?: CanvaApp[]; knownToCanva?: boolean } = {},
+  known: {
+    apps?: AppListItem[];
+    canvaApps?: CanvaApp[];
+    knownToCanva?: boolean;
+    agreed?: boolean;
+  } = {},
 ): Promise<LinkedApp | null> {
   const existing = (known.apps ?? (await client.listApps())).find((app) => app.id === appId);
   if (existing) {
@@ -248,7 +261,7 @@ async function registerOrFindApp(
 
   if (!known.knownToCanva) await refuseUnknownToCanva(appId);
   const name = await resolveAppName(appId, nameOption, known.canvaApps);
-  if (!(await confirmRegistration(client, appId, name))) return null;
+  if (!known.agreed && !(await confirmRegistration(client, appId, name))) return null;
   const app = await client.registerApp(appId, name);
   return { id: app.id, name: app.name, alreadyRegistered: false, stripeConnected: false };
 }
@@ -265,6 +278,23 @@ function reportExistingApp(app: LinkedApp, nameOption: string | undefined): void
   if (!app.alreadyRegistered) return;
   info(`Linked to ${app.name}, already in your CanUp account.`);
   reportKeptName(app.name, nameOption);
+}
+
+/**
+ * The command that gets {@link UI_PACKAGE} into a project that doesn't have
+ * it; null when it is installed, here or in a folder above, as in a workspace.
+ */
+export function missingUiCommand(projectDir: string): string | null {
+  const manifest = readManifest(projectDir);
+  const listed = manifest?.dependencies?.[UI_PACKAGE] ?? manifest?.devDependencies?.[UI_PACKAGE];
+  for (let dir = projectDir; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, 'node_modules', UI_PACKAGE, 'package.json'))) return null;
+    // Yarn's Plug'n'Play keeps packages out of node_modules.
+    if (listed && existsSync(join(dir, '.pnp.cjs'))) return null;
+    if (dirname(dir) === dir) break;
+  }
+  const manager = packageManagerOf(projectDir);
+  return listed ? installCommand(manager) : addCommand(manager, UI_PACKAGE);
 }
 
 /** The package the app's components and hooks come from. */
@@ -286,8 +316,7 @@ function readManifest(dir: string): PackageJson | null {
  * already lists is never changed: when the package is listed but not
  * installed, as in a fresh clone, what is left is installing what it lists.
  */
-async function installUi(install: boolean): Promise<string | null> {
-  const projectDir = process.cwd();
+async function installUi(projectDir: string, install: boolean): Promise<string | null> {
   if (existsSync(join(projectDir, 'node_modules', UI_PACKAGE, 'package.json'))) {
     info(`${UI_PACKAGE} is already installed.`);
     return null;
@@ -347,7 +376,7 @@ function nextSteps(
       ? []
       : [
           `Connect Stripe: \`${CLI_COMMAND} stripe connect\``,
-          `Create a paid plan in the dashboard: ${canupUrl()}${plansPage(appId)}`,
+          `Create a paid plan in the dashboard: ${plansPageUrl(appId)}`,
         ]),
   ];
 }
@@ -377,22 +406,22 @@ function refreshAgentNotes(projectDir: string): void {
 
 /**
  * Add a short CanUp note to the project's agent instructions, so a coding agent
- * reads the current CanUp docs from its first session. Asks first in a
- * terminal; without one, as when a coding agent runs init, adds it and says
- * how to skip it. A note already there is only brought up to date.
+ * reads the current CanUp docs from its first session. With `ask`, asks first;
+ * otherwise, as when a coding agent runs init, adds it and says so. True when it
+ * added one. A note already there is only brought up to date.
  */
-async function addAgentNote(projectDir: string): Promise<void> {
+async function addAgentNote(projectDir: string, ask: boolean): Promise<boolean> {
   refreshAgentNotes(projectDir);
   const files = agentFilesForNote(projectDir);
-  if (files.length === 0) return;
+  if (files.length === 0) return false;
   const names = files.join(' and ');
-  if (process.stdin.isTTY) {
+  if (ask) {
     try {
       const message = `Add a short CanUp note to ${names}, so coding agents read the current docs?`;
-      if (!(await confirm({ message }))) return;
+      if (!(await confirm({ message }))) return false;
     } catch (err) {
       // The project is linked by now, so Ctrl-C here only declines the note.
-      if (isPromptCancelled(err)) return;
+      if (isPromptCancelled(err)) return false;
       throw err;
     }
   }
@@ -400,13 +429,22 @@ async function addAgentNote(projectDir: string): Promise<void> {
     addCanupNote(projectDir, file);
   });
   info(`Added a CanUp note to ${names} for coding agents`);
-  if (!process.stdin.isTTY) hint('To leave agent files alone, run init with --no-agents-md.');
+  return true;
 }
 
-/** The stored login, or a new one from the browser login flow when there is none. */
+/**
+ * The stored login, or a new one from the browser login flow when there is
+ * none. Without a terminal it doesn't wait: see {@link SignInNeededError}.
+ */
 async function loadOrPerformLogin(): Promise<UserCredentials> {
   const credentials = loadCredentials();
   if (credentials) return credentials;
+  if (!canAsk()) {
+    throw new SignInNeededError(
+      await backgroundLoginLink(),
+      "Nothing was linked. Once the page says you're signed in, run the same command again.",
+    );
+  }
   info('Not logged in. Starting login...');
   return performLogin();
 }
@@ -435,6 +473,7 @@ async function createLinkedAppKey(
   client: CanupClient,
   appId: string,
   nameOption: string | undefined,
+  agreed: boolean,
 ) {
   try {
     return await client.createApiKey(appId, projectKeyName());
@@ -444,7 +483,7 @@ async function createLinkedAppKey(
   info(`App ${appId} is not in your CanUp account.`);
   await refuseUnknownToCanva(appId);
   const name = await resolveAppName(appId, nameOption);
-  if (!(await confirmRegistration(client, appId, name))) return null;
+  if (!agreed && !(await confirmRegistration(client, appId, name))) return null;
   await client.registerApp(appId, name);
   return client.createApiKey(appId, projectKeyName());
 }
@@ -456,9 +495,10 @@ async function createLinkedAppKey(
  * needed. canup.json is left as is; the app is registered only when CanUp
  * does not know it.
  */
-async function ensureProjectKey(
+export async function ensureProjectKey(
   { config, canupDir }: LoadedProject,
   nameOption: string | undefined,
+  { agreed = false }: { agreed?: boolean } = {},
 ): Promise<void> {
   const apiKey = loadApiKey(config.appId);
   const app = apiKey ? await appForProjectKey(config.appId, apiKey) : null;
@@ -472,7 +512,7 @@ async function ensureProjectKey(
 
   const credentials = await loadOrPerformLogin();
   const client = new CanupClient({ token: credentials.userKey });
-  const created = await createLinkedAppKey(client, config.appId, nameOption);
+  const created = await createLinkedAppKey(client, config.appId, nameOption, agreed);
   if (!created) {
     info(NOTHING_CHANGED_MESSAGE);
     return;
@@ -483,6 +523,42 @@ async function ensureProjectKey(
   success('Created a new API key for this app.');
   label('App ID', config.appId);
   showApiKey(prefix);
+}
+
+/**
+ * Link a folder to an app: a project key for it, the canup/ folder and
+ * canup.json. The key this computer keeps for the app, as when another folder
+ * links the same app, stays while CanUp accepts it, so `logout` can still
+ * revoke it; otherwise a new one is created, stored and returned.
+ */
+async function linkFolder(
+  client: CanupClient,
+  projectDir: string,
+  appId: string,
+): Promise<ApiKeyCreateResult | null> {
+  const keptKey = loadApiKey(appId);
+  const created =
+    keptKey && (await appForProjectKey(appId, keptKey))
+      ? null
+      : await client.createApiKey(appId, projectKeyName());
+  if (created) saveApiKey(appId, created.key, created.id);
+  mkdirSync(join(projectDir, CANUP_DIR, DEFAULT_ACTIONS_DIR), { recursive: true });
+  saveProjectConfig(projectDir, { appId });
+  return created;
+}
+
+/**
+ * Everything `init` does to a folder once its app is known, without a
+ * question: the person agreed to it before.
+ */
+export async function setUpFolder(
+  client: CanupClient,
+  projectDir: string,
+  appId: string,
+): Promise<void> {
+  await linkFolder(client, projectDir, appId);
+  await installUi(projectDir, true);
+  await addAgentNote(projectDir, false);
 }
 
 /**
@@ -572,7 +648,7 @@ export function registerInitCommand(program: Command): void {
             process.exit(USAGE_ERROR_EXIT_CODE);
             return;
           }
-          if (!appIdOption && !detected && !process.stdin.isTTY) {
+          if (!appIdOption && !detected && !canAsk()) {
             const canvaApps = await readCanvaApps();
             error(NO_APP_ID_MESSAGE);
             if (canvaApps.length > 0) {
@@ -588,7 +664,7 @@ export function registerInitCommand(program: Command): void {
           // already in the account keeps its name, so it is asked only for an
           // app to register.
           let canvaApps: CanvaApp[] | undefined;
-          if (!opts.name && !process.stdin.isTTY && !loadCredentials()) {
+          if (!opts.name && !canAsk() && !loadCredentials()) {
             canvaApps = await readCanvaApps();
             if (!canvaApps.some((app) => app.id === (appIdOption ?? detected))) {
               error(NO_APP_NAME_MESSAGE);
@@ -687,25 +763,10 @@ export function registerInitCommand(program: Command): void {
           }
           const appId = linked.id;
 
-          // d. A project key: the one this computer keeps for the app, as when
-          // another folder links the same app, while CanUp accepts it, so
-          // `logout` can still revoke it; a new one otherwise.
-          const keptKey = loadApiKey(appId);
-          const created =
-            keptKey && (await appForProjectKey(appId, keptKey))
-              ? null
-              : await client.createApiKey(appId, projectKeyName());
+          // d. Give this folder the app and a working key
+          const created = await linkFolder(client, projectDir, appId);
 
-          // e. Store a new key
-          if (created) saveApiKey(appId, created.key, created.id);
-
-          // f. Create canup/ folder structure with actions/ subdirectory
-          mkdirSync(join(projectDir, CANUP_DIR, DEFAULT_ACTIONS_DIR), { recursive: true });
-
-          // g. Save project config
-          saveProjectConfig(projectDir, { appId });
-
-          // h. Report the project, then what is left to do
+          // e. Report the project, then what is left to do
           reportExistingApp(linked, opts.name);
           success('App linked to CanUp');
           if (existing) {
@@ -722,14 +783,16 @@ export function registerInitCommand(program: Command): void {
               `the one this computer already keeps for this app (in ~/${CONFIG_HOME_DIR})`,
             );
 
-          // i. Install @canup/ui with the project's package manager
-          const uiInstallLeft = await installUi(opts.install);
+          // f. Install @canup/ui with the project's package manager
+          const uiInstallLeft = await installUi(projectDir, opts.install);
 
-          if (opts.agentsMd) await addAgentNote(projectDir);
+          if (opts.agentsMd && (await addAgentNote(projectDir, canAsk())) && !canAsk()) {
+            hint('To leave agent files alone, run init with --no-agents-md.');
+          }
 
           hint('Add the canup/ folder to your git repository.');
 
-          // j. What is left to do; an app joined from the account may have actions to pull
+          // g. What is left to do; an app joined from the account may have actions to pull
           const deployedCount = linked.alreadyRegistered
             ? (await client.listActions(appId)).filter((a) => a.deployed).length
             : 0;
@@ -755,7 +818,7 @@ export function registerInitCommand(program: Command): void {
             return;
           }
 
-          if (err instanceof LoginCancelledError || err instanceof LoginNeedsBrowserError) {
+          if (err instanceof LoginStoppedError) {
             error(err.message);
             process.exit(1);
             return;

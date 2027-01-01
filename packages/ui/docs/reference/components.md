@@ -24,21 +24,21 @@ import { ActionButton, ActionCredits, SubscriptionStatus } from '@canup/ui';
 
   ```text
   [ Your feature ] (button)
-  Used 1 of 3 Your App credits
+  Used 1 of 3 Your Canva App credits
   ```
 - **Out of credits.** The button is off, and the alert links to your plans. On screen:
 
   ```text
   [ Your feature ] (button, turned off)
-  You're out of Your App credits.
-  Get more Your App credits (link)
+  You're out of Your Canva App credits.
+  Get more Your Canva App credits (link)
   ```
 - **The run failed.** The next click clears the alert. The reason is in the browser console. On screen:
 
   ```text
   [ Your feature ] (button)
   Couldn't complete that. Please try again.
-  Used 1 of 3 Your App credits
+  Used 1 of 3 Your Canva App credits
   ```
 
 While the action runs, the button shows a spinner. When the browser is offline, the alert says “Couldn't connect. Check your internet connection and try again.” When CanUp doesn't answer for another reason, it says “Couldn't reach the server. Try again in a moment.”
@@ -65,24 +65,24 @@ It also takes the props of the App UI Kit's `Button`, such as `variant`, `stretc
 
 ### What users see
 
-- **Credits left.** The word before “credits” is daily, weekly or monthly, or none for credits that never refresh. With a limit of one, the line is singular: “Used 0 of 1 Your App credit”. Numbers follow the user's language. On screen:
+- **Credits left.** The word before “credits” is daily, weekly or monthly, or none for credits that never refresh. With a limit of one, the line is singular: “Used 0 of 1 Your Canva App credit”. Numbers follow the user's language. On screen:
 
   ```text
-  Used 2 of 10 Your App monthly credits
+  Used 2 of 10 Your Canva App monthly credits
   ```
 - **Out, not subscribed.** The link opens your plans, once Stripe is connected. On screen:
 
   ```text
-  You're out of Your App credits.
+  You're out of Your Canva App credits.
   Credits refresh Jan 7, 2027.
-  Get more Your App credits (link)
+  Get more Your Canva App credits (link)
   ```
 - **Out, subscribed.** For a team with a subscription, a paused or unpaid one included. On screen:
 
   ```text
-  You're out of Your App credits.
+  You're out of Your Canva App credits.
   Credits refresh Jan 7, 2027.
-  Manage Your App subscription (link)
+  Manage Your Canva App subscription (link)
   ```
 
 “Credits refresh” shows only for credits that refresh. For an action without a credit limit, it shows nothing. If the credits can't load, it says “Couldn't load your credits.” with **Try again**. For an action your app doesn't have, usually a mistyped name, it says “This feature isn't available.”
@@ -104,43 +104,43 @@ It also takes the props of the App UI Kit's `Button`, such as `variant`, `stretc
 - **Free.** No subscription. Until Stripe is connected, nothing shows. On screen:
 
   ```text
-  You're on Your App Free.
-  Subscribe to Your App (link)
+  You're on Your Canva App Free.
+  Subscribe to Your Canva App (link)
   ```
 - **Subscribed.** If it's canceled, “Subscription ends Jan 7, 2027.” shows under the first line. On screen:
 
   ```text
-  You're subscribed to Your App Pro.
-  Manage Your App subscription (link)
+  You're subscribed to Your Canva App Pro.
+  Manage Your Canva App subscription (link)
   Subscribed as hello@example.com.
   ```
 - **Trial.** Until the trial ends and the first payment goes through. If the trial was canceled, “Your subscription won't start after the trial.” shows under the date, which is then the day it ends. On screen:
 
   ```text
-  You're on a trial of Your App.
+  You're on a trial of Your Canva App.
   Trial ends Jan 7, 2027.
-  Manage Your App subscription (link)
+  Manage Your Canva App subscription (link)
   Subscribed as hello@example.com.
   ```
 - **Payment problem.** The team keeps the plan until that date, while Stripe tries the payment again. On screen:
 
   ```text
-  There's a problem with your Your App payment.
+  There's a problem with your Your Canva App payment.
   Update your card by Jan 7, 2027 to keep your subscription.
-  Manage Your App subscription (link)
+  Manage Your Canva App subscription (link)
   Subscribed as hello@example.com.
   ```
 - **On hold.** After that date, the team is on the free plan until the payment goes through. A paused subscription reads “…is paused.” and doesn't ask for a payment. On screen:
 
   ```text
-  Your Your App subscription is on hold because a payment is overdue.
+  Your Your Canva App subscription is on hold because a payment is overdue.
   You're on Free.
   Pay what's overdue to get your subscription back.
-  Manage Your App subscription (link)
+  Manage Your Canva App subscription (link)
   Subscribed as hello@example.com.
   ```
 
-**Manage Your App subscription** opens Stripe's billing portal for the member who subscribed. Other members of the team get the portal's sign-in page, where whoever has the billing email signs in. See [How subscribers manage their plan](../guides/get-paid-with-stripe.md#manage).
+**Manage Your Canva App subscription** opens Stripe's billing portal for the member who subscribed. Other members of the team get the portal's sign-in page, where whoever has the billing email signs in. See [How subscribers manage their plan](../guides/get-paid-with-stripe.md#manage).
 
 When an out-of-credits alert on the screen already has the link, `<SubscriptionStatus>` leaves its own out. If the plan can't load, it says “Couldn't load billing details.” with **Try again**.
 

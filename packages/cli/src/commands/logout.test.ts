@@ -5,6 +5,12 @@ import { test, output, client, spinner, tokenStore } from '#test/fixtures.js';
 import { readmeCommandDescription } from '#test/workspace.js';
 import { CanupClient } from '../api-client.js';
 
+const { mockForgetBackgroundLogin } = vi.hoisted(() => ({ mockForgetBackgroundLogin: vi.fn() }));
+
+vi.mock('../auth/background-login.js', () => ({
+  forgetBackgroundLogin: mockForgetBackgroundLogin,
+}));
+
 vi.mock('../auth/token-store.js', () => tokenStore);
 
 vi.mock('../api-client.js', () => ({
@@ -74,6 +80,8 @@ describe('logout command', () => {
     expect(tokenStore.clearCredentials).toHaveBeenCalled();
     expect(loggedOutLines()).toEqual(['Logged out.']);
     expect(processMocks.exit).not.toHaveBeenCalled();
+    // A sign-in still open in the browser must not log this machine in again.
+    expect(mockForgetBackgroundLogin).toHaveBeenCalledOnce();
   });
 
   test('revoke throws: still clears, still prints success', async ({ output: o, client: c }) => {

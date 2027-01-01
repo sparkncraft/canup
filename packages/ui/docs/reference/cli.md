@@ -2,7 +2,7 @@
 
 Every command of `@canup/cli`, with its options and where to do the same in the dashboard.
 
-Run them in your app's folder with `npx @canup/cli <command>`, on Node.js 22.13 or later, but not 23. The CLI is tested on macOS and Linux, not yet on Windows. Every command except `login`, `logout` and `whoami` needs `init` run once in the folder. `--help` after any command shows its help. Every request to CanUp has a time limit: 60 seconds, 3 minutes for `deploy`.
+Run them in your app's folder with `npx @canup/cli <command>`, on Node.js 22.13 or later, but not 23. The CLI is tested on macOS and Linux, not yet on Windows. Every command except `next`, `login`, `logout` and `whoami` needs the folder linked to your app first, with `init` or `next --name`. `--help` after any command shows its help. Every request to CanUp has a time limit: 60 seconds, 3 minutes for `deploy`.
 
 ## Account
 
@@ -36,6 +36,12 @@ Links this folder to your Canva app. Run it in your Canva app's folder, the one 
 - `--no-agents-md`: Leaves `AGENTS.md` and `CLAUDE.md` alone: no CanUp note for coding agents.
 
 **In the dashboard:** **Apps**, **Register Canva app**.
+
+### `next`
+
+Adds CanUp to this app one step at a time. Run it in your Canva app's folder, with `CANVA_APP_ID` in `.env`. Once you've agreed on the plan, it links the app, installs `@canup/ui` and adds the CanUp note to `AGENTS.md` or `CLAUDE.md`. Each time, it prints the next step, who does it and what to run after. It never asks and never waits, so a coding agent can run it at any time, also in a new session: see [Build with an AI agent](../build-with-ai.md).
+
+- `--name <name>`: Your app's name, which users see next to their credits. Pass it once you've agreed on the plan: `next` then links the app, or first gives you the sign-in link.
 
 ### `icon <file>`
 
@@ -224,11 +230,12 @@ Disconnects Stripe. Subscribers keep their plan until their billing period ends,
 - `-y`, `--yes` skips the confirmation on the commands that delete or disconnect, and on `stripe connect`.
 - `--cwd <path>` runs any command as if from that folder.
 - Exit codes: `0` it worked, `1` the command failed, `2` the command was written wrong.
+- Without a terminal, `login` and `init` don't wait for you to sign in: they print a link that works for an hour, and exit 1. Once you've signed in, run `init` again.
 - Without a terminal, `init` needs `--app-id` or `CANVA_APP_ID` in `.env`, and `--name` when it can't find the name in Canva. It adds the CanUp note to `AGENTS.md` without asking, unless you pass `--no-agents-md`, and installs `@canup/ui` unless you pass `--no-install`. `secrets set` and `stripe connect` read the value from what's piped in.
 
 ## In CI
 
-Set `CANUP_API_KEY` to an API key from your app's **Config**, **API keys**, and commit the `canup/` folder. `deploy` and the other commands that use your project need nothing else; the variable wins over a key `init` stored. `login` and `init` need a browser, so in CI they stop at once and say so. `stripe connect` and `stripe disconnect` need you logged in, not an app's key, so they don't run in CI: run them on your computer, or use **Config**, **Stripe** in the dashboard.
+Set `CANUP_API_KEY` to an API key from your app's **Config**, **API keys**, and commit the `canup/` folder. `deploy` and the other commands that use your project need nothing else; the variable wins over a key `init` stored. `login`, `init` and the sign-in step of `next` need a browser, so in CI they stop at once and say so. `stripe connect` and `stripe disconnect` need you logged in, not an app's key, so they don't run in CI: run them on your computer, or use **Config**, **Stripe** in the dashboard.
 
 To deploy from GitHub Actions on every push to `main`, add the key as a repository secret named `CANUP_API_KEY`, then commit this file:
 

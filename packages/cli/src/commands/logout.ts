@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { hostname } from 'node:os';
+import { forgetBackgroundLogin } from '../auth/background-login.js';
 import {
   revokeStoredProjectKey,
   revokeStoredUserKey,
@@ -44,7 +45,8 @@ function logoutMessage(projectKeys: number, revokedProjectKeys: number): string 
  * Register the `logout` command.
  *
  * Revokes this machine's user key and every project key stored on it on the
- * server (bounded, never blocking the logout), then deletes them all locally.
+ * server (bounded, never blocking the logout), then deletes them all locally,
+ * with any sign-in still waiting in the browser.
  * Logout always succeeds locally; a key that could not be revoked, or whose
  * file could not be read, is named with where to revoke it in the dashboard.
  */
@@ -61,6 +63,7 @@ export function registerLogoutCommand(program: Command): void {
         credentials ? revokeStoredUserKey(credentials) : undefined,
         Promise.all(projectKeys.map(revokeStoredProjectKey)),
       ]);
+      forgetBackgroundLogin();
       clearCredentials();
       clearApiKeys();
 

@@ -16,26 +16,18 @@ Your feature's button becomes CanUp's button, and each click uses one credit. Yo
 
   ```text
   [ Your feature ] (button)
-  Used 1 of 3 Your App credits
+  Used 1 of 3 Your Canva App credits
   ```
 - **None left.** The button stops and offers more. On screen:
 
   ```text
   [ Your feature ] (button, turned off)
-  You're out of Your App credits.
-  Get more Your App credits (link)
-  You're on Your App Free.
-  ```
-- **Subscribed.** The plan's credits apply. On screen:
-
-  ```text
-  [ Your feature ] (button)
-  Used 0 of 100 Your App monthly credits
-  You're subscribed to Your App Pro.
-  Manage Your App subscription (link)
+  You're out of Your Canva App credits.
+  Get more Your Canva App credits (link)
+  You're on Your Canva App Free.
   ```
 
-Paying happens on Stripe's page, with your Stripe account.
+From there they choose a plan and pay on Stripe's page, into your Stripe account: see [Get paid with Stripe](./guides/get-paid-with-stripe.md#paying).
 
 ## What CanUp covers
 
@@ -91,3 +83,5 @@ The terminal is quicker to copy, and it's what an AI agent uses. The dashboard s
 
 - It doesn't host or review your app. You build it and submit it to Canva as usual.
 - It isn't the seller. Your users pay you, into your Stripe account, and Stripe sends the receipts. CanUp doesn't email your users.
+- It doesn't sell one-time purchases. A paid plan is a monthly or yearly subscription.
+- It doesn't share a subscription between apps. Each app has its own plans.

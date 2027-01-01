@@ -1,5 +1,12 @@
 # @canup/cli
 
+## 0.3.3
+
+- `canup next` guides a coding agent, or you, through adding CanUp to an app. It does what it can, prints the one step that comes next and who does it, and ends: it never asks and never waits. Run it again at any time, in a new session too, and it says the step the app is really at. The sign-in link it gives keeps working for an hour after the command ends, so creating an account and confirming the email can take their time.
+- Without a terminal, as when a coding agent runs them, `canup init` and `canup login` no longer wait for the sign-in: they print the link, which works for an hour, and exit 1. Once you have signed in, run `canup init` again. Before, an agent that stopped the command while you were creating your account left you on a page that didn't open.
+- `canup init` and every command that asks before changing data ask only when both their input and their output are a terminal. Before, a coding agent that runs commands in a terminal of its own, with the output going elsewhere, waited forever on a question nobody saw.
+- A sandbox that doesn't let the CLI sign in, as some coding agents have, is reported as such, with what to do, instead of `listen EPERM`.
+
 ## 0.3.2
 
 - `canup pull` takes the deployed code into a file you haven't changed since your last pull or deploy, without `--force`: only the code on CanUp changed, so nothing of yours is lost. A file you did change is still kept, and the message now says how to see the difference.

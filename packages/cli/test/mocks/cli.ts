@@ -428,22 +428,32 @@ export function createPromptExitError(): Error {
 }
 
 // =============================================================================
-// MockIsTTY — Disposable helper for process.stdin.isTTY
+// MockIsTTY — Disposable helper for the terminal of a command
 // =============================================================================
 
 /**
- * Create a Disposable that temporarily overrides process.stdin.isTTY.
+ * Create a Disposable that temporarily overrides isTTY on process.stdin
+ * and process.stdout, as a shell does; pass
+ * `stdout` too for a coding agent's terminal whose output goes elsewhere.
  *
  * Usage with `using`:
  *   using _tty = mockIsTTY(true);
- *   // process.stdin.isTTY is now true
+ *   // both are now terminals
  *   // auto-restored when _tty goes out of scope
  */
-export function mockIsTTY(value: boolean | undefined): Disposable {
-  const original = process.stdin.isTTY;
-  Object.defineProperty(process.stdin, 'isTTY', { value, configurable: true });
+export function mockIsTTY(
+  value: boolean | undefined,
+  stdout: boolean | undefined = value,
+): Disposable {
+  const streams = [process.stdin, process.stdout];
+  const originals = streams.map((stream) => stream.isTTY);
+  const set = (stream: object, isTTY: boolean | undefined) =>
+    Object.defineProperty(stream, 'isTTY', { value: isTTY, configurable: true });
+  set(process.stdin, value);
+  set(process.stdout, stdout);
   return {
-    [Symbol.dispose]: () =>
-      Object.defineProperty(process.stdin, 'isTTY', { value: original, configurable: true }),
+    [Symbol.dispose]: () => {
+      streams.forEach((stream, index) => set(stream, originals[index]));
+    },
   };
 }

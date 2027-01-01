@@ -75,6 +75,7 @@ Run each one as `npx @canup/cli <command>`. Below, `canup` stands for that: the 
 | Command               | Description                                                                                                                                                            |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `canup init`          | Link the Canva app in this folder to CanUp (sign-in, app linking, installing `@canup/ui`). Re-run it to get a new API key on another machine or after a key is revoked |
+| `canup next`          | Add CanUp to this app step by step, as a coding agent does it: it does what it can, then says the next step and who does it. Run it again at any time                  |
 | `canup icon <file>`   | Set your app's icon from a square PNG or JPG. Your users see it, and its color, when they choose a plan and pay                                                        |
 | `canup login`         | Log in to CanUp in your browser                                                                                                                                        |
 | `canup logout`        | Log out: revoke the keys stored on this machine and remove them                                                                                                        |
@@ -141,6 +142,7 @@ You can edit and delete actions in the dashboard too. `pull` and `deploy` record
 - `canup status`, `canup actions list`, `canup actions logs`, `canup secrets list`, `canup deps list` and `canup stripe status` print JSON with `--json`. An action is `name`, with its `runtime`: `nodejs` for JavaScript and TypeScript, `python`, or `null` for a track-only action; a run names its `action`, `userId` and `brandId`, as an action's `context` does. `actions logs --json` ends with `nextCursor`: pass it to `--cursor` for the next page.
 - `canup actions remove`, `canup secrets remove`, `canup deps clear` and `canup stripe disconnect` ask for confirmation first; pass `--yes` (or `-y`) to skip the prompt, as you must where there is no terminal.
 - Where there is no terminal, `canup init` needs `--app-id` unless `.env` has `CANVA_APP_ID`, and `--name` unless Canva's CLI is logged in and knows the app.
+- Where there is no terminal, `canup init` and `canup login` don't wait for the sign-in: they print its link, which works for an hour, and exit 1. Once you have signed in, run `canup init` again.
 - Where there is no terminal, `canup init` adds the CanUp note for coding agents without asking. `--no-agents-md` leaves `AGENTS.md` and `CLAUDE.md` alone.
 - `canup init` installs `@canup/ui` with the package manager your lockfile or the `packageManager` field names, or npm. `--no-install` leaves it to you.
 - Exit codes: `0` success, `1` the command failed, `2` the command was called the wrong way.

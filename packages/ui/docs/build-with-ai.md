@@ -14,10 +14,10 @@ A coding agent can add CanUp to your app for you. It runs the commands and write
 Open your agent in your app's folder and paste:
 
 ```text
-Add CanUp to my Canva app: canup.link/llms.txt. Show me your plan before you change anything.
+Add CanUp to my Canva app: run `npx @canup/cli next` in its folder and do what it says. Show me your plan before you change anything.
 ```
 
-The prompt asks your agent for its plan before it changes anything, and points it to `canup.link/llms.txt`. That page tells the agent to read your app and send you the plan in one message, then to follow [Add CanUp to your app](./quickstart.md) one step at a time: it runs the commands itself, checks each step before the next, and stops for the steps that need you. It also lists every page of these docs.
+The prompt has your agent run `npx @canup/cli next`, which gives it one step at a time. The first is to read your app and send you its plan, before it changes anything. Then it runs the commands and writes the code itself, and stops for the steps that need you. If it stops halfway, paste the prompt again, in a new session too: it goes on from where your app is.
 
 > **You should see:**
 >
@@ -25,9 +25,9 @@ The prompt asks your agent for its plan before it changes anything, and points i
 
 ### 2. Do the steps that need you
 
-Once you say OK, your agent runs the commands and writes the code. It stops and asks you to:
+Once you say OK, your agent runs the commands and writes the code. It stops for you to sign in. When its part is done, it tells you what it changed and sends you the other steps in one message:
 
-- Sign in to CanUp, in your browser.
+- Sign in to CanUp, or create a free account, in your browser. Then click **Authorize**. Use the link your agent sends you, on the computer it runs on: it works for an hour. An agent that runs in the cloud can't sign you in this way: use one that runs on your own computer.
 - [Connect Stripe](./quickstart.md#stripe), in the dashboard or in your own terminal, so the key stays out of the chat.
 - [Create the paid plan](./quickstart.md#plan), in the dashboard. Plans are only there.
 - [Try your app in Canva](./quickstart.md#pay) and pay with a test card.
@@ -36,11 +36,11 @@ If an action of yours needs a secret, such as an API key, set it yourself too, a
 
 > **You should see:**
 >
-> In Canva, after the test payment: **You're subscribed to Your App Pro.** under your button. Your agent then tells you what's done and what's left for you.
+> In Canva, after the test payment: **You're subscribed to Your Canva App Pro.** under your button.
 
 ## The CanUp note in AGENTS.md
 
-Agents read a file such as `AGENTS.md` or `CLAUDE.md` at the start of each session. `npx @canup/cli init` adds this note to your project's `AGENTS.md`, or to `CLAUDE.md` if that's the only one it has, so every session reads CanUp's docs before it touches CanUp code:
+Agents read a file such as `AGENTS.md` or `CLAUDE.md` at the start of each session. `npx @canup/cli next` and `init` add this note to your project's `AGENTS.md`, or to `CLAUDE.md` if that's the only one it has, so every session reads CanUp's docs before it touches CanUp code:
 
 ```md
 <!-- BEGIN:canup -->
@@ -53,15 +53,15 @@ This Canva app uses CanUp for credits, payments, backend code and analytics (`@c
 <!-- END:canup -->
 ```
 
-- In a terminal, `init` asks first. When your agent runs it, it adds the note and says so.
+- In a terminal, `init` asks first. `next` doesn't ask: your agent's plan says it will add the note.
 - When your project has both, the note goes in `CLAUDE.md` too, unless it imports `AGENTS.md`: Claude Code reads only `CLAUDE.md`.
 - Running `init` again keeps the note between its two markers up to date, and leaves the rest of the file alone.
-- To leave those files alone, run `npx @canup/cli init --no-agents-md`.
+- To leave those files alone, run `npx @canup/cli init --no-agents-md` yourself before you give your agent the prompt.
 
 ## These docs, for agents
 
 - **In your project**: `@canup/ui` brings these docs as Markdown in `node_modules/@canup/ui/docs/`, for the version you installed, starting from its `llms.txt`. The note above points there. Nothing in that folder reaches your app's bundle.
-- `canup.link/llms.txt`: what to do to add CanUp, and every page with a line about it. The prompt points here.
+- `canup.link/llms.txt`: what to do to add CanUp, and every page with a line about it.
 - `canup.link/llms-full.txt`: every page in one file.
 - **A page's Markdown**: add `.md` to the page's address, as in `canup.link/docs/quickstart.md`. An agent that asks for Markdown, with the header `Accept: text/markdown`, gets it at the page's own address too.
 

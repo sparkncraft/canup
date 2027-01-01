@@ -18,7 +18,7 @@ A new action starts at 3 in total on Free. In total means once per team, ever: s
 
 ## Add a paid plan
 
-Connect Stripe first, as in [Get paid with Stripe](./get-paid-with-stripe.md). Until then, **Plans** shows **Connect Stripe** in place of **New plan**.
+[Connect Stripe](../quickstart.md#stripe) first. Until then, **Plans** shows **Connect Stripe** in place of **New plan**.
 
 1. In **Plans**, click **New plan**, give it a name, then **Create plan**. The plan opens on **Edit**.
 2. Fill in **Description** and **Marketing features**. People read them when they choose a plan.
@@ -33,6 +33,12 @@ Connect Stripe first, as in [Get paid with Stripe](./get-paid-with-stripe.md). U
 
 ## Offer more than one plan
 
+With more than one paid plan or price, people see this page before they pay:
+
+[Screenshot: The plan page: Choose your plan, with Pro at $5.00 a month and 100 credits, and Studio at $15.00 a month and 500 credits.](https://canup.link/screenshots/choose-light.png)
+
+Two plans, Pro and Studio, as an example.
+
 In **Plans**, drag your paid plans into order of price, cheapest first. A move to a later plan counts as an upgrade:
 
 Free → Pro ($5 / month) → Studio ($15 / month)
@@ -42,7 +48,7 @@ Free is always first. Moving to the right is an upgrade.
 - An upgrade is paid at once, for the difference, and the new plan's credits apply at once: what the team already used in the current period still counts.
 - A downgrade starts at the end of the period, and what the team used on the higher plan still counts.
 
-Subscribers change plan from **Manage Your App subscription**, in your app.
+Subscribers change plan from **Manage Your Canva App subscription**, in your app.
 
 ## Keep a feature for paying teams
 
