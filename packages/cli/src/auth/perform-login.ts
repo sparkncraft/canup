@@ -25,6 +25,18 @@ const isCiRun = (): boolean => {
   return ci !== undefined && !NOT_CI_VALUES.has(ci.toLowerCase());
 };
 
+/** Stop a login in a CI run, where nobody can open its link. */
+export function refuseLoginInCi(): void {
+  if (isCiRun()) throw new LoginNeedsBrowserError();
+}
+
+export interface LoginOptions {
+  /** How long to wait for the person; {@link LOGIN_TIMEOUT_MINUTES} by default. */
+  minutes?: number;
+  /** Takes the link instead of the terminal, for a login nobody watches. */
+  onLink?: (url: string) => void;
+}
+
 /**
  * Perform the full OAuth login flow (authorization code with PKCE):
  *
@@ -42,14 +54,17 @@ const isCiRun = (): boolean => {
  * it throws {@link LoginNeedsBrowserError} at once, rather than wait for a
  * browser nobody will open.
  */
-export async function performLogin(): Promise<UserCredentials> {
-  if (isCiRun()) throw new LoginNeedsBrowserError();
+export async function performLogin({
+  minutes = LOGIN_TIMEOUT_MINUTES,
+  onLink,
+}: LoginOptions = {}): Promise<UserCredentials> {
+  refuseLoginInCi();
   const apiUrl = process.env.CANUP_URL ?? DEFAULT_CANUP_URL;
   const previous = loadCredentials();
   const host = osHostname();
   const state = randomBytes(STATE_NONCE_BYTES).toString('hex');
   const pkce = createPkcePair();
-  const { port, callbackPromise, close } = await startCallbackServer(state);
+  const { port, callbackPromise, close } = await startCallbackServer(state, minutes);
 
   let callback: AuthorizationCallback;
   try {
@@ -61,11 +76,15 @@ export async function performLogin(): Promise<UserCredentials> {
     url.searchParams.set('code_challenge_method', PKCE_CHALLENGE_METHOD);
     const targetUrl = url.toString();
 
-    info('Opening your browser to sign in to CanUp...');
-    console.log(`If the browser does not open, go to:\n\n  ${targetUrl}\n`);
+    if (onLink) {
+      onLink(targetUrl);
+    } else {
+      info('Opening your browser to sign in to CanUp...');
+      console.log(`If the browser does not open, go to:\n\n  ${targetUrl}\n`);
+    }
     await openBrowser(targetUrl);
     info(
-      `Waiting for you to finish in the browser (up to ${LOGIN_TIMEOUT_MINUTES} minutes). Press Ctrl-C to stop.`,
+      `Waiting for you to finish in the browser (up to ${minutes} minutes). Press Ctrl-C to stop.`,
     );
 
     callback = await callbackPromise;

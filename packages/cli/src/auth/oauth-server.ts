@@ -18,8 +18,16 @@ export interface CallbackServerResult {
   close: () => void;
 }
 
+/** A login that ended with a message that says it all, printed as it is. */
+export class LoginStoppedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LoginStoppedError';
+  }
+}
+
 /** The user cancelled the login in the browser. */
-export class LoginCancelledError extends Error {
+export class LoginCancelledError extends LoginStoppedError {
   constructor() {
     super('Login cancelled.');
     this.name = 'LoginCancelledError';
@@ -27,12 +35,28 @@ export class LoginCancelledError extends Error {
 }
 
 /** Signing in needs a person at a browser, which a CI run doesn't have. */
-export class LoginNeedsBrowserError extends Error {
+export class LoginNeedsBrowserError extends LoginStoppedError {
   constructor() {
     super(
       `Logging in needs a browser, and this is a CI run. Commands that use your app, such as deploy, work there with ${API_KEY_ENV} set to an API key from ${APP_KEYS_PAGE}.`,
     );
     this.name = 'LoginNeedsBrowserError';
+  }
+}
+
+/** True for an error that says the system refused the operation, as an agent's sandbox does. */
+export function isRefusedBySystem(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return code === 'EPERM' || code === 'EACCES';
+}
+
+/** A sandbox that lets the CLI neither listen for the browser's answer nor save the login. */
+export class LoginRefusedBySystemError extends LoginStoppedError {
+  constructor() {
+    super(
+      "Something on this computer, such as a coding agent's sandbox, doesn't let CanUp sign in. Allow this command to run outside the sandbox, or run it in your own terminal.",
+    );
+    this.name = 'LoginRefusedBySystemError';
   }
 }
 
@@ -49,8 +73,8 @@ interface CallbackErr {
 type CallbackOutcome = CallbackOk | CallbackErr;
 
 /** Long enough to sign up by email and verify the address before approving. */
-const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
-export const LOGIN_TIMEOUT_MINUTES = LOGIN_TIMEOUT_MS / (60 * 1000);
+export const LOGIN_TIMEOUT_MINUTES = 10;
+const MS_PER_MINUTE = 60 * 1000;
 
 /**
  * Start a local HTTP callback server for receiving the OAuth redirect.
@@ -66,9 +90,12 @@ export const LOGIN_TIMEOUT_MINUTES = LOGIN_TIMEOUT_MS / (60 * 1000);
  * - GET /callback?error=<other>        -> rejects with the error
  * - GET /callback without code         -> 400 page, keeps waiting
  *
- * Automatically times out after LOGIN_TIMEOUT_MINUTES.
+ * Automatically times out after `minutes`.
  */
-export function startCallbackServer(expectedState: string): Promise<CallbackServerResult> {
+export function startCallbackServer(
+  expectedState: string,
+  minutes = LOGIN_TIMEOUT_MINUTES,
+): Promise<CallbackServerResult> {
   return new Promise((resolveStart, rejectStart) => {
     let resolveOutcome: (outcome: CallbackOutcome) => void;
 
@@ -137,7 +164,7 @@ export function startCallbackServer(expectedState: string): Promise<CallbackServ
             200,
             'success',
             'You’re signed in',
-            'Return to your terminal to continue. You can close this tab.',
+            'Go back to your terminal or your coding agent to continue. You can close this tab.',
           );
           resolveOutcome!({ ok: true, result: { code } });
           return;
@@ -160,12 +187,10 @@ export function startCallbackServer(expectedState: string): Promise<CallbackServ
     const timeout = setTimeout(() => {
       resolveOutcome!({
         ok: false,
-        error: new Error(
-          `Login timed out. No callback received within ${LOGIN_TIMEOUT_MINUTES} minutes.`,
-        ),
+        error: new Error(`Login timed out. No callback received within ${minutes} minutes.`),
       });
       server.close();
-    }, LOGIN_TIMEOUT_MS);
+    }, minutes * MS_PER_MINUTE);
 
     void outcomePromise.then(() => {
       clearTimeout(timeout);
@@ -186,7 +211,8 @@ export function startCallbackServer(expectedState: string): Promise<CallbackServ
     });
 
     server.on('error', (err) => {
-      rejectStart(err);
+      clearTimeout(timeout);
+      rejectStart(isRefusedBySystem(err) ? new LoginRefusedBySystemError() : err);
     });
   });
 }

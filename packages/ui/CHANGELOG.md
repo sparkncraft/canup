@@ -1,5 +1,11 @@
 # @canup/ui
 
+## 0.3.3
+
+Released with `@canup/cli` 0.3.3. No change to the API.
+
+- The docs in `docs/` have a new prompt to paste into a coding agent: it runs `npx @canup/cli next`, which gives the agent one step at a time.
+
 ## 0.3.2
 
 Released with `@canup/cli` 0.3.2. No change to the API.

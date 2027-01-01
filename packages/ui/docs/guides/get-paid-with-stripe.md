@@ -4,58 +4,55 @@ People pay you through your own Stripe account, and the money goes straight to y
 
 ## Connect Stripe
 
-Already done in [Add CanUp to your app](../quickstart.md)? Skip to the next section.
-
-**In the terminal**
-
-```sh
-npx @canup/cli stripe connect
-```
-
-It prints two links, **Test key** and **Live key**. Open **Test key**: Stripe opens with the key's name and permissions filled in. Click **Create key**, copy the key and paste it in the terminal.
-
-> **You should see:**
->
-> `✓ Stripe connected in test mode`
-
-**In the dashboard**
-
-Open your app, then **Config** and **Stripe**. Click **Create a test key**: Stripe opens with the key's name and permissions filled in. Click **Create key**, copy the key, paste it, then click **Connect in test mode**.
-
-[Screenshot: The Stripe page in Config, with Create a test key highlighted and a test key pasted.](https://canup.link/screenshots/stripe-light.png)
-
-> **You should see:**
->
-> **Stripe connected**
+Connect Stripe in test mode as in [step 4 of Add CanUp to your app](../quickstart.md#stripe). You need your own Stripe account: [check that Stripe is available in your country](https://stripe.com/global).
 
 - The key has limited access: only the permissions CanUp needs. Real payments take only this kind of key.
-- More than one Stripe account? Switch to this app's account in Stripe before you open the link.
+- More than one Stripe account? Switch to this app's account in Stripe before you create the key.
 - There's nothing else to set up in Stripe. CanUp adds the webhook that keeps subscriptions in step, and sets up the page where subscribers manage their plan.
 
 ## What your users see when they pay
 
-1. In your app, they click **Subscribe to Your App** or, when their credits run out, **Get more Your App credits**. Canva opens the next page in their browser.
-2. If you sell more than one plan or price, they choose one here. With one plan and one price, they skip this page.
+- **1. In your app.** A link opens the browser. On screen:
 
-[Screenshot: The plan page: Choose your plan, with Pro at $5.00 a month and 100 credits, and Studio at $15.00 a month and 500 credits.](https://canup.link/screenshots/choose-light.png)
+  ```text
+  [ Your feature ] (button, turned off)
+  You're out of Your Canva App credits.
+  Get more Your Canva App credits (link)
+  You're on Your Canva App Free.
+  ```
+- **2. Choose a plan.** With one plan and one price, there's nothing to choose and this page is skipped. On screen:
 
-Two plans, Pro and Studio, as an example.
+  ```text
+  Choose your plan
+  Pro, $5.00 / month, 100 credits
+  Studio, $15.00 / month, 500 credits
+  ```
+- **3. Pay.** On Stripe's page, with your app's name and icon. A page then confirms the subscription, or the free trial. On screen:
 
-3. They pay on Stripe's payment page, which shows your app's name and icon. If the plan has a free trial and the team never subscribed to your app before, the trial starts: Stripe takes the card now and charges it when the trial ends.
-4. A page confirms it: **You're subscribed**, or **Your free trial has started**. Back in Canva, your app shows the new plan and credits by itself.
+  ```text
+  Your Canva App
+  Subscribe to Pro
+  $5.00 per month
+  [ Subscribe ] (button)
+  ```
+- **4. Back in your app.** The new plan and credits show by themselves. On screen:
 
-Where Canva doesn't allow payments, as in its iOS app, your app asks them to open it in a web browser instead.
+  ```text
+  [ Your feature ] (button)
+  Used 0 of 100 Your Canva App monthly credits
+  You're subscribed to Your Canva App Pro.
+  Manage Your Canva App subscription (link)
+  ```
 
-> **To try it:**
->
-> In **Plans**, click **See what your users see** to see the plan page. To go all the way, subscribe from your app in Canva and pay with the test card `4242 4242 4242 4242`, any future date and any CVC.
+- **A free trial**, if the plan has one, starts at checkout for a team that never subscribed to your app before: Stripe takes the card now and charges it when the trial ends.
+- **Where Canva doesn't allow payments**, as in its iOS app, your app asks people to open it in a web browser instead.
 
 ## How subscribers manage their plan
 
-**Manage Your App subscription**, in your app, opens Stripe's billing page. CanUp sets it up, so subscribers can:
+**Manage Your Canva App subscription**, in your app, opens Stripe's billing page. CanUp sets it up, so subscribers can:
 
 - cancel: the plan stays until the end of the period they paid for, then the team is back on Free;
-- move to another plan: an upgrade is charged at once, for the difference, and what they already used in the current period still counts; a downgrade starts at the end of the period;
+- move to another plan: see [what happens to the price and the credits](./plans-and-credits.md#several);
 - update their card and see their invoices;
 - change their billing email, address and tax ID.
 

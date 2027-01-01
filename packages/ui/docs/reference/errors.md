@@ -33,7 +33,7 @@ With `onError`, the button shows no message of its own when the action fails, so
 
 Without `onError`, `<ActionButton>` shows one of these under the button:
 
-- **Out of credits**: No error. The button turns off, and the credits line says “You're out of Your App credits.” with a way to get more.
+- **Out of credits**: No error. The button turns off, and the credits line says “You're out of Your Canva App credits.” with a way to get more.
 - **Offline**: “Couldn't connect. Check your internet connection and try again.”
 - **No answer from CanUp**: “Couldn't reach the server. Try again in a moment.”
 - `APP_MONTHLY_CAP_EXCEEDED`: “This app is temporarily unavailable.”

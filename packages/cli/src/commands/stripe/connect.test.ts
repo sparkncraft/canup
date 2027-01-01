@@ -400,12 +400,12 @@ describe('stripe connect command', () => {
       ]);
     });
 
-    test('without a terminal or --yes, says what it would cost and to pass --yes', async ({
+    test('where nobody sees the question and without --yes, says what it would cost and to pass --yes', async ({
       client,
       output,
       processMocks,
     }) => {
-      using _tty = mockIsTTY(undefined);
+      using _tty = mockIsTTY(true, false);
       mockReadSecretInput.mockResolvedValue('rk_test_other');
       client.connectStripe.mockRejectedValue(otherTestAccount());
 

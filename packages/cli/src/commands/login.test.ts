@@ -1,11 +1,20 @@
 import { describe, expect, vi } from 'vitest';
 import { CanupError } from '@canup/contracts';
 import { test } from '#test/fixtures.js';
+import { mockIsTTY } from '#test/mocks/cli.js';
 import { readmeCommandDescription } from '#test/workspace.js';
 import { LoginCancelledError, LoginNeedsBrowserError } from '../auth/oauth-server.js';
 
-const { mockPerformLogin } = vi.hoisted(() => ({
+const { mockPerformLogin, mockBackgroundLoginLink, mockRunBackgroundLogin } = vi.hoisted(() => ({
   mockPerformLogin: vi.fn(),
+  mockBackgroundLoginLink: vi.fn(),
+  mockRunBackgroundLogin: vi.fn(),
+}));
+
+vi.mock('../auth/background-login.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../auth/background-login.js')>()),
+  backgroundLoginLink: mockBackgroundLoginLink,
+  runBackgroundLogin: mockRunBackgroundLogin,
 }));
 
 vi.mock('../auth/perform-login.js', () => ({
@@ -14,6 +23,7 @@ vi.mock('../auth/perform-login.js', () => ({
 
 describe('login command', () => {
   test('invokes performLogin and emits no extra success message', async ({ processMocks }) => {
+    using _tty = mockIsTTY(true);
     mockPerformLogin.mockResolvedValue({ userKey: 'cnup_x', keyId: 'apikey_x' });
 
     const { Command } = await import('commander');
@@ -30,7 +40,39 @@ describe('login command', () => {
     expect(processMocks.log).not.toHaveBeenCalledWith('Logged in successfully!');
   });
 
+  test('--background is the process that holds the sign-in, and only that', async () => {
+    const { Command } = await import('commander');
+    const { registerLoginCommand } = await import('../commands/login.js');
+    const program = new Command();
+    registerLoginCommand(program);
+
+    await program.parseAsync(['login', '--background'], { from: 'user' });
+
+    expect(mockRunBackgroundLogin).toHaveBeenCalledOnce();
+    expect(mockBackgroundLoginLink).not.toHaveBeenCalled();
+    expect(mockPerformLogin).not.toHaveBeenCalled();
+  });
+
+  test('without a terminal it gives a link that lasts, and waits for nobody', async ({
+    processMocks,
+  }) => {
+    mockBackgroundLoginLink.mockResolvedValue('https://canup.link/cli/login?port=1');
+    const { Command } = await import('commander');
+    const { registerLoginCommand } = await import('../commands/login.js');
+    const program = new Command();
+    registerLoginCommand(program);
+
+    await program.parseAsync(['login'], { from: 'user' });
+
+    expect(processMocks.error).toHaveBeenCalledWith(
+      expect.stringContaining('  https://canup.link/cli/login?port=1\n'),
+    );
+    expect(processMocks.exit).toHaveBeenCalledWith(1);
+    expect(mockPerformLogin).not.toHaveBeenCalled();
+  });
+
   test('handles login timeout', async ({ processMocks }) => {
+    using _tty = mockIsTTY(true);
     mockPerformLogin.mockRejectedValue(
       new Error('Login timed out. No callback received within 10 minutes.'),
     );
@@ -50,6 +92,8 @@ describe('login command', () => {
   test('prints exactly "Login cancelled." when the login is cancelled in the browser', async ({
     processMocks,
   }) => {
+    using _tty = mockIsTTY(true);
+
     mockPerformLogin.mockRejectedValue(new LoginCancelledError());
 
     const { Command } = await import('commander');
@@ -65,6 +109,7 @@ describe('login command', () => {
   });
 
   test('in a CI run, prints only why it stopped and what works there', async ({ processMocks }) => {
+    using _tty = mockIsTTY(true);
     mockPerformLogin.mockRejectedValue(new LoginNeedsBrowserError());
 
     const { Command } = await import('commander');
@@ -82,6 +127,7 @@ describe('login command', () => {
   });
 
   test('shows the API message when the login code is rejected', async ({ processMocks }) => {
+    using _tty = mockIsTTY(true);
     mockPerformLogin.mockRejectedValue(
       new CanupError(
         'INVALID_CLI_LOGIN_CODE',
@@ -105,6 +151,7 @@ describe('login command', () => {
   });
 
   test('handles non-Error thrown value', async ({ processMocks }) => {
+    using _tty = mockIsTTY(true);
     mockPerformLogin.mockRejectedValue('raw string error');
 
     const { Command } = await import('commander');
@@ -120,6 +167,7 @@ describe('login command', () => {
   });
 
   test('the login description matches the README', async () => {
+    using _tty = mockIsTTY(true);
     const { Command } = await import('commander');
     const { registerLoginCommand } = await import('../commands/login.js');
     const program = new Command();
@@ -129,6 +177,7 @@ describe('login command', () => {
   });
 
   test('handles general login error', async ({ processMocks }) => {
+    using _tty = mockIsTTY(true);
     mockPerformLogin.mockRejectedValue(new Error('Port in use'));
 
     const { Command } = await import('commander');

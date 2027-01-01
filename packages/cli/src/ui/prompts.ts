@@ -1,5 +1,6 @@
 import { confirm } from '@inquirer/prompts';
 import { readStdinPipe, reduceHiddenInput, type HiddenInputState } from '../lib/input.js';
+import { canAsk } from '../lib/terminal.js';
 import { USAGE_ERROR_EXIT_CODE } from '../lib/exit-codes.js';
 import { error, hint, info } from './output.js';
 
@@ -42,7 +43,7 @@ export async function confirmDestructive(
 ): Promise<boolean> {
   if (yes) return true;
 
-  if (!process.stdin.isTTY) {
+  if (!canAsk()) {
     error('This command changes data and needs confirmation.');
     hint('Run it in a terminal, or pass `--yes`.');
     process.exit(USAGE_ERROR_EXIT_CODE);
@@ -103,7 +104,7 @@ export function readHiddenInput(prompt: string): Promise<string> {
 /**
  * Acquire a sensitive value using the standard precedence: an explicit
  * `--value` flag (CI/scripting), then a piped stdin (non-TTY), then an
- * interactive hidden prompt. The flag is honored whenever it is present —
+ * interactive hidden prompt, unless nobody would see it. The flag is honored whenever it is present —
  * including an explicit empty string — so callers apply their own
  * empty-value guard on the result.
  */
@@ -113,5 +114,11 @@ export async function readSecretInput(
 ): Promise<string> {
   if (flagValue !== undefined) return flagValue;
   if (!process.stdin.isTTY) return readStdinPipe();
+  if (!process.stderr.isTTY) {
+    error('The value is typed in a terminal, and nobody would see the question here.');
+    hint('Run it in a terminal, or pipe the value in.');
+    process.exit(USAGE_ERROR_EXIT_CODE);
+    return '';
+  }
   return readHiddenInput(prompt);
 }

@@ -80,6 +80,7 @@ const LINKED_PROJECT = {
 // Local mocks referenced in vi.mock() factories -- must be hoisted
 const {
   mockPerformLogin,
+  mockBackgroundLoginLink,
   mockSaveProjectConfig,
   mockMkdirSync,
   mockExistsSync,
@@ -93,6 +94,7 @@ const {
   mockIsUnknownToCanva,
 } = vi.hoisted(() => ({
   mockPerformLogin: vi.fn(),
+  mockBackgroundLoginLink: vi.fn(),
   mockSaveProjectConfig: vi.fn(),
   mockMkdirSync: vi.fn(),
   mockExistsSync: vi.fn().mockReturnValue(false),
@@ -109,6 +111,11 @@ const {
 }));
 
 vi.mock('../auth/token-store.js', () => tokenStore);
+
+vi.mock('../auth/background-login.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../auth/background-login.js')>()),
+  backgroundLoginLink: mockBackgroundLoginLink,
+}));
 
 vi.mock('../auth/perform-login.js', () => ({
   performLogin: mockPerformLogin,
@@ -351,6 +358,7 @@ describe('init command', () => {
       output,
       processMocks,
     }) => {
+      using _tty = mockIsTTY(true);
       projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
       tokenStore.loadApiKey.mockReturnValue(null);
       tokenStore.loadCredentials.mockReturnValue(null);
@@ -377,6 +385,7 @@ describe('init command', () => {
     });
 
     test('creates nothing when the login fails', async ({ output, processMocks }) => {
+      using _tty = mockIsTTY(true);
       projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
       tokenStore.loadApiKey.mockReturnValue(null);
       tokenStore.loadCredentials.mockReturnValue(null);
@@ -394,6 +403,7 @@ describe('init command', () => {
       output,
       processMocks,
     }) => {
+      using _tty = mockIsTTY(true);
       projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
       tokenStore.loadApiKey.mockReturnValue(null);
       tokenStore.loadCredentials.mockReturnValue(null);
@@ -413,12 +423,31 @@ describe('init command', () => {
       projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
       tokenStore.loadApiKey.mockReturnValue(null);
       tokenStore.loadCredentials.mockReturnValue(null);
-      mockPerformLogin.mockRejectedValue(new LoginNeedsBrowserError());
+      mockBackgroundLoginLink.mockRejectedValue(new LoginNeedsBrowserError());
 
       await runInit([]);
 
       expect(output.error).toHaveBeenCalledExactlyOnceWith(new LoginNeedsBrowserError().message);
       expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(client.createApiKey).not.toHaveBeenCalled();
+    });
+
+    test('without a terminal it gives a link that lasts, and waits for nobody', async ({
+      output,
+      processMocks,
+    }) => {
+      projectConfig.loadProjectConfig.mockReturnValue(LINKED_PROJECT);
+      tokenStore.loadApiKey.mockReturnValue(null);
+      tokenStore.loadCredentials.mockReturnValue(null);
+      mockBackgroundLoginLink.mockResolvedValue('https://canup.link/cli/login?port=1');
+
+      await runInit([]);
+
+      const [message] = output.error.mock.calls[0] as [string];
+      expect(message).toContain('  https://canup.link/cli/login?port=1\n');
+      expect(message).toContain('run the same command again');
+      expect(processMocks.exit).toHaveBeenCalledWith(1);
+      expect(mockPerformLogin).not.toHaveBeenCalled();
       expect(client.createApiKey).not.toHaveBeenCalled();
     });
 
@@ -1261,6 +1290,8 @@ describe('init command', () => {
   });
 
   test('auto-triggers login when no session token exists', async ({ output, processMocks }) => {
+    using _tty = mockIsTTY(true);
+    answerAgentsQuestion(false);
     tokenStore.loadCredentials.mockReturnValue(null);
     mockPerformLogin.mockResolvedValue({ userKey: 'cnup_auto', keyId: 'apikey_auto' });
     projectConfig.loadProjectConfig.mockReturnValue(null);
@@ -2256,3 +2287,37 @@ function hintsStartingWith(output: { hint: Mock }, prefix: string): string[] {
     .map(([text]) => String(text))
     .filter((text) => text.startsWith(prefix));
 }
+
+describe('missingUiCommand', () => {
+  const installedIn = (...paths: string[]) => {
+    mockExistsSync.mockImplementation((path: string) => paths.includes(path));
+  };
+  const UI_MANIFEST = 'node_modules/@canup/ui/package.json';
+
+  test.for([
+    ['in the app', `/repo/app/${UI_MANIFEST}`],
+    ['above it, as in a workspace', `/repo/${UI_MANIFEST}`],
+  ])('is null when it is installed %s', async ([, path]) => {
+    installedIn(path);
+    const { missingUiCommand } = await import('./init.js');
+    expect(missingUiCommand('/repo/app')).toBeNull();
+  });
+
+  test("with Yarn's Plug'n'Play, is null only when package.json lists it", async () => {
+    installedIn('/repo/.pnp.cjs');
+    const { missingUiCommand } = await import('./init.js');
+    mockReadFileSync.mockReturnValue('{}');
+    expect(missingUiCommand('/repo/app')).not.toBeNull();
+    mockReadFileSync.mockReturnValue('{"dependencies":{"@canup/ui":"^0.3.0"}}');
+    expect(missingUiCommand('/repo/app')).toBeNull();
+  });
+
+  test('adds it, or installs what package.json already lists', async () => {
+    installedIn();
+    const { missingUiCommand } = await import('./init.js');
+    mockReadFileSync.mockReturnValue('{}');
+    expect(missingUiCommand('/repo/app')).toBe('npm install @canup/ui');
+    mockReadFileSync.mockReturnValue('{"dependencies":{"@canup/ui":"^0.3.0"}}');
+    expect(missingUiCommand('/repo/app')).toBe('npm install');
+  });
+});

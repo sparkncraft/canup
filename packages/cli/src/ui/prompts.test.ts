@@ -30,6 +30,15 @@ describe('confirmDestructive', () => {
     expect(mockConfirm).not.toHaveBeenCalled();
   });
 
+  test('with the output going elsewhere it refuses too, as nobody sees the question', async ({
+    processMocks,
+  }) => {
+    using _tty = mockIsTTY(true, false);
+
+    expect(await confirmDestructive(QUESTION, {})).toBe(false);
+    expect(processMocks.exit).toHaveBeenCalledWith(2);
+  });
+
   test('with --yes it proceeds without asking', async ({ output, processMocks }) => {
     using _tty = mockIsTTY(undefined);
 
@@ -137,6 +146,10 @@ describe('readSecretInput', () => {
     });
     using _stdinSpy = vi.spyOn(process, 'stdin', 'get').mockReturnValue(fakeStdin as never);
     using _stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    vi.stubGlobal(
+      'process',
+      Object.create(process, { stderr: { value: { isTTY: true, write: vi.fn() } } }),
+    );
 
     vi.resetModules();
     const { readSecretInput } = await import('./prompts.js');
@@ -148,6 +161,29 @@ describe('readSecretInput', () => {
     dataHandler('\r');
 
     expect(await promise).toBe('hi');
+  });
+});
+
+describe('a terminal for the input only, as some coding agents give', () => {
+  test('a secret is never asked for where nobody sees the question', async () => {
+    const exit = vi.fn();
+    const stdin = Object.assign(new EventEmitter(), { isTTY: true, setRawMode: vi.fn() });
+    vi.stubGlobal(
+      'process',
+      Object.create(process, {
+        stdin: { value: stdin },
+        stderr: { value: { isTTY: false, write: vi.fn() } },
+        exit: { value: exit },
+      }),
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.resetModules();
+    const { readSecretInput } = await import('./prompts.js');
+
+    await readSecretInput(undefined, { prompt: 'Enter: ' });
+
+    expect(exit).toHaveBeenCalledWith(2);
+    expect(stdin.setRawMode).not.toHaveBeenCalled();
   });
 });
 

@@ -3,7 +3,11 @@ import { describe, expect, vi, type Mock } from 'vitest';
 import { CanupError, type CliTokenRequest } from '@canup/contracts';
 import { test as baseTest, output, client, tokenStore } from '#test/fixtures.js';
 import { CanupClient } from '../api-client.js';
-import { LoginCancelledError, LoginNeedsBrowserError } from './oauth-server.js';
+import {
+  LOGIN_TIMEOUT_MINUTES,
+  LoginCancelledError,
+  LoginNeedsBrowserError,
+} from './oauth-server.js';
 import { challengeFor } from './pkce.js';
 
 const { mockStartCallbackServer, mockOpen } = vi.hoisted(() => ({
@@ -305,7 +309,23 @@ describe('performLogin', () => {
 
     const sentState = captureOpenedUrl().params.get('state');
     expect(sentState).toBeTruthy();
-    expect(mockStartCallbackServer).toHaveBeenCalledWith(sentState);
+    expect(mockStartCallbackServer).toHaveBeenCalledWith(sentState, LOGIN_TIMEOUT_MINUTES);
+  });
+
+  test('a login nobody watches hands over its link and waits as long as asked', async ({
+    processMocks,
+  }) => {
+    mockStartCallbackServer.mockImplementation(async () => approvingCallbackServer());
+    const onLink = vi.fn();
+    const minutes = 60;
+
+    const { performLogin } = await import('../auth/perform-login.js');
+    await performLogin({ minutes, onLink });
+
+    const { href, params } = captureOpenedUrl();
+    expect(onLink).toHaveBeenCalledExactlyOnceWith(href);
+    expect(mockStartCallbackServer).toHaveBeenCalledWith(params.get('state'), minutes);
+    expect(processMocks.log).not.toHaveBeenCalledWith(expect.stringContaining(href));
   });
 
   test('a cancelled login rejects with exactly `Login cancelled.` and saves nothing', async ({

@@ -1,6 +1,8 @@
+import { Server } from 'node:net';
 import { describe, expect, vi } from 'vitest';
 import { test as baseTest } from 'vitest';
 import {
+  LoginRefusedBySystemError,
   LoginCancelledError,
   startCallbackServer,
   type CallbackServerResult,
@@ -182,6 +184,17 @@ describe('OAuth Callback Server', () => {
     await expect(server.current.callbackPromise).rejects.toThrow(
       'OAuth error: <b>server_error</b>',
     );
+  });
+
+  test('a system that refuses to listen, as a sandbox does, is explained', async () => {
+    vi.spyOn(Server.prototype, 'listen').mockImplementation(function (this: Server) {
+      queueMicrotask(() => {
+        this.emit('error', Object.assign(new Error('listen EPERM'), { code: 'EPERM' }));
+      });
+      return this;
+    });
+
+    await expect(startCallbackServer(STATE)).rejects.toThrow(LoginRefusedBySystemError);
   });
 
   test('returns 404 for non-callback paths', async ({ server }) => {

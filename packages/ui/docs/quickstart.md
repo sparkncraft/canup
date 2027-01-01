@@ -5,10 +5,10 @@ Add a button to your Canva app that people can use a few times for free, then su
 **Using an AI agent?** Paste this, and it does the steps for you.
 
 ```text
-Add CanUp to my Canva app: canup.link/llms.txt. Show me your plan before you change anything.
+Add CanUp to my Canva app: run `npx @canup/cli next` in its folder and do what it says. Show me your plan before you change anything.
 ```
 
-It stops when a step needs you: signing in, Stripe, the paid plan, and trying the app in Canva. [Build with an AI agent](./build-with-ai.md) has more.
+It stops when a step needs you: signing in or creating a free account, Stripe, the paid plan, and trying the app in Canva. [Build with an AI agent](./build-with-ai.md) has more.
 
 ## Before you start
 
@@ -26,13 +26,15 @@ The names and numbers on this page are examples: `your-feature`, `Pro`, the pric
 
 **In the terminal**
 
+Are you a coding agent? Run `npx @canup/cli next` instead of following this page: it gives one step at a time, with the code and the links.
+
 In your app's folder, run:
 
 ```sh
 npx @canup/cli init
 ```
 
-It opens your browser to sign in. Then it takes your app's name from Canva if it can, or asks for it: your users see that name next to their credits. Next, it installs `@canup/ui`, CanUp's components, with your package manager. Last, it offers a short note in `AGENTS.md` or `CLAUDE.md`, so coding agents read CanUp's current docs: see [The CanUp note](./build-with-ai.md#note).
+It opens your browser to sign in or create a free account, and waits up to 10 minutes: keep it running until you click **Authorize**. Then it takes your app's name from Canva if it can, or asks for it: your users see that name next to their credits. Next, it installs `@canup/ui`, CanUp's components, with your package manager. Last, it offers a short note in `AGENTS.md` or `CLAUDE.md`, so coding agents read CanUp's current docs: see [The CanUp note](./build-with-ai.md#note).
 
 > **You should see:**
 >
@@ -44,7 +46,7 @@ If the install fails, `init` shows why and puts the command to run first in its 
 
 In the [dashboard](https://canup.link/apps), click **Register Canva app**. Paste your app's ID from Canva's Developer Portal and give it a name: your users see that name next to their credits. Then click **Register app**.
 
-[Screenshot: The Register Canva app window in the CanUp dashboard, with the app ID and the name Your App filled in.](https://canup.link/screenshots/register-light.png)
+[Screenshot: The Register Canva app window in the CanUp dashboard, with the app ID and the name Your Canva App filled in.](https://canup.link/screenshots/register-light.png)
 
 In your app's folder, add CanUp's components:
 
@@ -117,13 +119,13 @@ In Chrome, click **Allow** when it asks to let Canva reach your local network. I
 >
 >   ```text
 >   [ Your feature ] (button)
->   Used 0 of 3 Your App credits
+>   Used 0 of 3 Your Canva App credits
 >   ```
 > - After three clicks, on screen:
 >
 >   ```text
 >   [ Your feature ] (button, turned off)
->   You're out of Your App credits.
+>   You're out of Your Canva App credits.
 >   ```
 
 If your app has tests, as the starter kit does, give them a stand-in for CanUp: see [In tests](./reference/components.md#tests).
@@ -174,14 +176,14 @@ In the [dashboard](https://canup.link/apps), open your app, then **Plans**:
 >
 > ```text
 > [ Your feature ] (button, turned off)
-> You're out of Your App credits.
-> Get more Your App credits (link)
-> You're on Your App Free.
+> You're out of Your Canva App credits.
+> Get more Your Canva App credits (link)
+> You're on Your Canva App Free.
 > ```
 
 ### 6. Pay with a test card
 
-Click **Get more Your App credits**, or **Subscribe to Your App** if you still have free credits, and let Canva open the page. On Stripe's payment page, use the card `4242 4242 4242 4242` with any future date and any CVC.
+Click **Get more Your Canva App credits**, or **Subscribe to Your Canva App** if you still have free credits, and let Canva open the page. On Stripe's payment page, use the card `4242 4242 4242 4242` with any future date and any CVC.
 
 > **You should see, back in Canva:**
 >
@@ -189,9 +191,9 @@ Click **Get more Your App credits**, or **Subscribe to Your App** if you still h
 >
 > ```text
 > [ Your feature ] (button)
-> Used 0 of 100 Your App monthly credits
-> You're subscribed to Your App Pro.
-> Manage Your App subscription (link)
+> Used 0 of 100 Your Canva App monthly credits
+> You're subscribed to Your Canva App Pro.
+> Manage Your Canva App subscription (link)
 > ```
 
 ## Next

@@ -6,6 +6,11 @@ export function canupUrl(): string {
   return process.env.CANUP_URL ?? DEFAULT_CANUP_URL;
 }
 
+/** The dashboard page of an app's plans. */
+export function plansPageUrl(appId: string): string {
+  return `${canupUrl()}/apps/${appId}/plans`;
+}
+
 /** The dashboard page where an app connects Stripe and turns on real payments. */
 export function stripePageUrl(appId: string): string {
   return `${canupUrl()}/apps/${appId}/config/stripe`;

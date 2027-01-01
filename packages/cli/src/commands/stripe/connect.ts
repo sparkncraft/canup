@@ -7,6 +7,7 @@ import { error, hint, info } from '../../ui/output.js';
 import { reportApiError } from '../../ui/api-errors.js';
 import { createSpinner } from '../../ui/spinner.js';
 import { stripePageUrl } from '../../lib/payments.js';
+import { canAsk } from '../../lib/terminal.js';
 
 /** Full-access (`sk_`) and limited-access (`rk_`) secret keys name their kind before the mode. */
 const STRIPE_KEY_PREFIX = /^([sr])k_(test|live)_/;
@@ -55,7 +56,7 @@ const OTHER_ACCOUNT_RISK =
  * or the answer in a terminal. Without either it stops, naming `--yes`.
  */
 async function leaveTestSubscribers(yes: boolean | undefined): Promise<boolean> {
-  if (!yes && !process.stdin.isTTY) {
+  if (!yes && !canAsk()) {
     error(OTHER_ACCOUNT_RISK);
     hint('To connect it anyway, run it again with `--yes`.');
     process.exit(USAGE_ERROR_EXIT_CODE);
@@ -111,7 +112,7 @@ export function registerStripeConnectAction(stripeCommand: Command): void {
         return;
       }
 
-      const prompting = options.value === undefined && process.stdin.isTTY;
+      const prompting = options.value === undefined && canAsk();
       if (prompting) {
         showCreateKeyLinks(status);
         hint(CREATE_KEY_STEPS);
